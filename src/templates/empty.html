@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>MyTube</title>
+  <link rel="icon" href="/static/logo.svg">
+  <link rel="stylesheet" href="/static/watch.css">
+</head>
+<body>
+  <main class="empty">
+    <a class="brand" href="/"><img src="/static/logo.svg" alt="">MyTube</a>
+    {% if download_id %}
+    <h1>Adding {{ download_id }} to your library</h1>
+    {% include "download.html" %}
+    <a href="{{ url_for('watch') }}">Back to local videos</a>
+    {% else %}
+    <h1>{{ "Watch a video" if home else "No local videos yet" }}</h1>
+    <form action="{{ url_for('watch') }}">
+      <label for="video-id">Enter a YouTube video ID to download and watch it here.</label>
+      <div class="copy-row">
+        <input id="video-id" name="v" required pattern="[a-zA-Z0-9_\-]{11}"
+               title="11 letters, digits, hyphens or underscores" placeholder="DHqoavjUulU">
+        <button class="pill white">Watch</button>
+      </div>
+    </form>
+    <a href="{{ url_for('watch') }}">{{ "Watch a local video" if home else "Refresh" }}</a>
+    {% endif %}
+  </main>
+</body>
+</html>

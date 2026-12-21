@@ -1,0 +1,233 @@
+import json
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from yt_dlp import parse_options
+
+from app import create_app
+
+
+class WatchTest(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.app = create_app({"TESTING": True, "VIDEOS": self.root})
+        self.client = self.app.test_client()
+        self.id = "Abc-d_12345"
+        self.folder = self.root / ("yt" + self.id)
+        self.folder.mkdir()
+        self.base = self.folder / self.folder.name
+        self.path = f"/media/{self.id}/{self.folder.name}"
+        self.video = self.base.with_suffix(".webm")
+        self.video.write_bytes(b"0123456789")
+
+    def page(self, path="/watch"):
+        response = self.client.get(path)
+        self.assertEqual(response.status_code, 200)
+        html = response.get_data(as_text=True)
+        start = '<script id="watch-data" type="application/json">'
+        return json.loads(html.split(start)[1].split("</script>")[0])
+
+    def write_json(self, extension, data):
+        self.base.with_suffix(extension).write_text(json.dumps(data), encoding="utf-8")
+
+    def test_only_watch_renders_the_player(self):
+        home = self.client.get("/")
+        self.assertEqual(home.status_code, 200)
+        self.assertNotIn(b"<video", home.data)
+        self.assertNotIn(b"watch-data", home.data)
+        self.assertIn(b'href="/watch"', home.data)
+        self.assertIn(b'<video id="video"', self.client.get("/watch").data)
+        self.assertEqual(self.page()["video"]["url"], "/watch?v=" + self.id)
+
+    def test_watch_escapes_text_and_excludes_private_fields(self):
+        self.write_json(".info.json", {
+            "title": "</script><script>throw 1</script>",
+            "formats": [{"url": "private video URL"}],
+            "channel": "Example", "fps": 60, "height": 1080,
+            "chapters": [{"title": "First", "start_time": 0}],
+        })
+        self.write_json(".comments.json", [
+            {"id": "1", "text": "First!", "author_thumbnail": "https://example.com/private"},
+            {"id": "2", "text": "Second!", "parent": "1", "extra": "private"},
+        ])
+        response = self.client.get("/watch?v=" + self.id)
+        self.assertNotIn(b"<script>throw", response.data)
+        self.assertNotIn(b"private", response.data)
+        self.assertIn("frame-ancestors 'none'", response.headers["Content-Security-Policy"])
+        data = self.page()
+        self.assertEqual(data["comments"][1]["parent"], "1")
+        self.assertEqual(data["video"]["chapters"][0]["title"], "First")
+        self.assertEqual(data["video"]["channel"], "Example")
+
+    def test_ranges_and_caption_type(self):
+        with self.client.get(self.path + ".webm", headers={"Range": "bytes=2-4"}) as response:
+            self.assertEqual(response.status_code, 206)
+            self.assertEqual(response.data, b"234")
+            self.assertEqual(response.headers["Content-Range"], "bytes 2-4/10")
+        with self.client.get(self.path + ".webm", headers={"Range": "bytes=11-12"}) as response:
+            self.assertEqual(response.status_code, 416)
+        self.base.with_suffix(".en.vtt").write_text("WEBVTT\n")
+        with self.client.get(self.path + ".en.vtt") as response:
+            self.assertEqual(response.mimetype, "text/vtt")
+
+    def test_only_playback_assets_are_public(self):
+        self.write_json(".info.json", {"url": "secret"})
+        self.write_json(".comments.json", [{"id": "test"}])
+        self.base.with_suffix(".en.vtt").symlink_to(self.base.with_suffix(".info.json"))
+        self.base.with_suffix(".part.webm").write_bytes(b"pending")
+        for ext in (".info.json", ".comments.json", ".part.webm", ".en.vtt"):
+            with self.subTest(ext=ext):
+                self.assertEqual(self.client.get(self.path + ext).status_code, 404)
+        for path in ("/watch?v=../app", "/watch?v=0000000000!",
+                     "/media/../app.py", "/media/" + self.id + "/%2e%2e%2Fapp.py"):
+            self.assertEqual(self.client.get(path).status_code, 404)
+
+    def test_selects_local_video_and_tracks(self):
+        another = self.root / "yt22222222222"
+        another.mkdir()
+        (another / (another.name + ".mp4")).write_bytes(b"second video")
+        for ext in (".720p.webm", ".en.vtt", ".dub.es.vtt", ".dub.es.m4a"):
+            self.base.with_suffix(ext).touch()
+        page = self.page("/watch?v=" + self.id)
+        self.assertEqual(page["video"]["id"], self.id)
+        self.assertEqual(page["sources"][1]["height"], 720)
+        self.assertEqual(page["audio"][0]["lang"], "es")
+        self.assertEqual({(t["lang"], t["dub"]) for t in page["tracks"]},
+                         {("en", False), ("es", True)})
+        self.assertEqual(page["related"][0]["url"], "/watch?v=22222222222")
+        self.assertEqual(self.page()["video"]["id"], "22222222222")
+
+    def test_no_download_or_incomplete_download(self):
+        self.video.unlink()
+        self.assertIn(b"No local videos", self.client.get("/watch").data)
+        self.video.touch()
+        self.base.with_suffix(".info.json").write_text('{"title":')
+        data = self.page()
+        self.assertEqual(data["comments"], [])
+        self.assertEqual(data["video"]["title"], self.id)
+        self.assertEqual(data["tracks"], [])
+
+    def download(self, video_id):
+        return self.client.post("/watch/download/" + video_id, headers={"X-MyTube": "watch"})
+
+    def download_options(self, command):
+        # Resolve the real config files without contacting YouTube.
+        parsed = parse_options(command[3:])
+        self.assertEqual(parsed.urls, ["https://www.youtube.com/watch?v=" + self.id])
+        self.assertTrue(parsed.ydl_opts["noplaylist"])
+        self.assertFalse(parsed.ydl_opts["getcomments"])
+        return parsed.ydl_opts
+
+    @patch("subprocess.run")
+    def test_visit_downloads_missing_video_and_metadata_once(self, run):
+        self.video.unlink()
+        self.write_json(".comments.json", [{"id": "saved", "text": "Already here"}])
+        path = "/watch?v=" + self.id + "&t=42"
+        response = self.client.get(path)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"/static/download.js", response.data)
+        self.assertIn(("/watch/download/" + self.id).encode(), response.data)
+        run.assert_not_called()
+
+        def fetch(command, *, cwd, **kwargs):
+            options = self.download_options(command)
+            self.assertFalse(options["skip_download"])
+            self.assertTrue(options["writeinfojson"])
+            self.assertTrue(options["writethumbnail"])
+            self.assertTrue(options["writesubtitles"])
+            stage = Path(cwd) / self.folder.name
+            stage.mkdir()
+            base = stage / self.base.name
+            base.with_suffix(".webm").write_bytes(b"video")
+            base.with_suffix(".info.json").write_text('{"title":"New video"}')
+            base.with_suffix(".webp").write_bytes(b"image")
+            base.with_suffix(".en.vtt").write_text("WEBVTT\n")
+            self.assertEqual(self.client.get(self.path + ".webm").status_code, 404)
+            self.assertEqual(self.download(self.id).status_code, 202)
+
+        run.side_effect = fetch
+        self.assertEqual(self.download(self.id).status_code, 204)
+        self.assertEqual(self.download(self.id).status_code, 204)
+        run.assert_called_once()
+        self.assertNotIn(b"/static/download.js", self.client.get(path).data)
+        data = self.page(path)
+        self.assertEqual(data["video"]["title"], "New video")
+        self.assertEqual(data["video"]["thumbnail"], self.path + ".webp")
+        self.assertEqual(data["tracks"][0]["lang"], "en")
+        self.assertEqual(data["comments"], [{"id": "saved", "text": "Already here"}])
+        with self.client.get(data["sources"][0]["url"]) as media:
+            self.assertEqual(media.data, b"video")
+
+    @patch("subprocess.run")
+    def test_download_only_missing_files(self, run):
+        def fetch(command, *, cwd, **kwargs):
+            options = self.download_options(command)
+            stage = Path(cwd) / self.folder.name
+            stage.mkdir()
+            base = stage / self.base.name
+            if options["skip_download"]:
+                self.assertTrue(options["writeinfojson"])
+                base.with_suffix(".info.json").write_text('{"title":"Updated"}')
+            else:
+                self.assertFalse(options["writeinfojson"])
+                base.with_suffix(".mp4").write_bytes(b"mp4")
+
+        run.side_effect = fetch
+        self.base.with_suffix(".info.json").write_text('{"title":')
+        self.assertIn(b"/static/download.js", self.client.get("/watch?v=" + self.id).data)
+        self.assertEqual(self.download(self.id).status_code, 204)
+        self.assertEqual(self.video.read_bytes(), b"0123456789")
+        self.assertEqual(self.page()["video"]["title"], "Updated")
+        self.video.unlink()
+        self.assertEqual(self.download(self.id).status_code, 204)
+        self.assertEqual(self.page()["video"]["title"], "Updated")
+        self.assertEqual(self.page()["sources"][0]["url"], self.path + ".mp4")
+        self.assertEqual(run.call_count, 2)
+
+    @patch("subprocess.run")
+    def test_failure_discards_unfinished_download_and_allows_retry(self, run):
+        self.video.unlink()
+
+        def fail(command, *, cwd, **kwargs):
+            stage = Path(cwd) / self.folder.name
+            stage.mkdir()
+            (stage / self.video.name).write_bytes(b"partial")
+            raise subprocess.CalledProcessError(1, ["private detail"])
+
+        run.side_effect = fail
+        response = self.download(self.id)
+        self.assertEqual(response.status_code, 502)
+        self.assertNotIn(b"private detail", response.data)
+        self.assertEqual(list(self.folder.iterdir()), [])
+        run.side_effect = None
+        self.assertEqual(self.download(self.id).status_code, 502)
+        self.assertEqual(run.call_count, 2)
+
+    @patch("subprocess.run")
+    def test_download_rejects_invalid_requests(self, run):
+        self.assertEqual(self.client.post("/watch/download/" + self.id).status_code, 403)
+        self.assertEqual(self.download("not-an-id").status_code, 404)
+        self.assertEqual(self.download("bad%20ID12345").status_code, 404)
+        link = self.root / "yt00000000000"
+        link.symlink_to(self.folder, target_is_directory=True)
+        self.assertEqual(self.client.get("/watch?v=00000000000").status_code, 404)
+        self.assertEqual(self.download("00000000000").status_code, 404)
+        run.assert_not_called()
+
+    def test_related_videos_open_in_mytube_without_becoming_downloads(self):
+        with patch("src.library.EXTRAS", self.root):
+            extras = self.root / self.id
+            extras.mkdir()
+            (extras / "related.json").write_text('[{"id":"22222222222","title":"Next"}]')
+            item = self.page()["related"][0]
+            self.assertEqual(item["url"], "/watch?v=22222222222")
+            self.assertFalse(item.get("local"))
+
+
+if __name__ == "__main__":
+    unittest.main()

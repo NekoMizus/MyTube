@@ -1,0 +1,7 @@
+<div id="download" data-url="{{ url_for('download_video', video_id=download_id) }}">
+  <progress aria-label="Download in progress"></progress>
+  <span role="status">{{ "Downloading video details…" if video else "Downloading video and details…" }}</span>
+  <button class="pill" hidden>Retry</button>
+</div>
+<noscript>Enable JavaScript to download from YouTube.</noscript>
+<script type="module" src="/static/download.js"></script>

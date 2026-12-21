@@ -1,0 +1,152 @@
+{% macro icon(name, extra="") -%}
+<svg class="icon {{ extra }}" aria-hidden="true"><use href="/static/icons.svg#{{ name }}"/></svg>
+{%- endmacro %}
+{% macro tool(id, name, label) -%}
+<button id="{{ id }}" aria-label="{{ label }}" data-tip="{{ label }}">{{ icon(name) }}</button>
+{%- endmacro %}
+{% set video = data.video %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>{{ video.title }} - MyTube</title>
+  <link rel="icon" href="/static/logo.svg">
+  <link rel="stylesheet" href="/static/watch.css">
+  <link rel="stylesheet" href="/static/player.css">
+  <script id="watch-data" type="application/json">{{ data|tojson }}</script>
+  <script type="module" src="/static/watch.js"></script>
+</head>
+<body>
+<header>
+  <div class="header-group">
+    <button class="circle" id="nav" aria-label="Menu">{{ icon("menu") }}</button>
+    <a class="brand" href="/" aria-label="MyTube home"><img src="/static/logo.svg" alt="">MyTube</a>
+  </div>
+  <div class="header-group search-group">
+    <button class="circle" id="back" aria-label="Back">{{ icon("back") }}</button>
+    <form id="search" role="search">
+      <input id="query" type="search" aria-label="Search" placeholder="Search" autocomplete="off">
+      <button type="submit" aria-label="Search" title="Search">{{ icon("search") }}</button>
+      <div class="popup" id="suggestions" hidden></div>
+    </form>
+    <button class="circle pill" id="voice" title="Search with your voice" aria-label="Voice search">{{ icon("mic") }}</button>
+  </div>
+  <div class="header-group account">
+    <button class="circle" id="mobile-search" aria-label="Search">{{ icon("search") }}</button>
+    <button class="pill" id="create">{{ icon("plus") }}Create</button>
+    <button class="circle" id="notifications" aria-label="Notifications" title="Notifications">{{ icon("bell") }}</button>
+    <button id="account" aria-label="Account"><img src="/static/avatar.svg" alt=""></button>
+  </div>
+</header>
+<main id="watch">
+  <div id="stage">
+    <canvas width="40" height="24" id="glow" aria-hidden="true"></canvas>
+    <section id="player" aria-label="Video player" tabindex="0">
+      <video id="video" playsinline preload="metadata" {% if video.poster %}poster="{{ video.poster }}"{% endif %}
+        src="{{ data.sources[0].url }}" aria-label="{{ video.title }}">
+        {% for track in data.tracks %}
+        <track src="{{ track.url }}" kind="subtitles" srclang="{{ track.lang }}" label="{{ track.lang }}">
+        {% endfor %}
+      </video>
+      <div id="captions" dir="auto"></div>
+      <div class="osd" id="feedback" role="status" hidden></div>
+      <div id="buffering" hidden></div>
+      <div id="ending" hidden></div>
+      <div id="screen-title">{{ video.title }}</div>
+      <div id="controls">
+        <div id="timeline" role="slider" aria-label="Seek" tabindex="0" aria-valuemin="0">
+          <div id="preview" hidden><div class="tile"></div><strong></strong><span></span></div>
+          <div id="track"><div id="segments"></div><span id="marker"></span></div>
+        </div>
+        <div class="control-row">
+          {{ tool("play", "play", "Play (k)") }}
+          {{ tool("next", "next", "Next (Shift+N)") }}
+          <div id="sound">
+            {{ tool("mute", "volume", "Mute (m)") }}
+            <div id="volume-slider">
+              <input aria-label="Volume" id="volume" type="range" min="0" max="100" value="100">
+            </div>
+          </div>
+          <button id="time" data-tip="Show remaining time"></button>
+          <button id="chapter" data-tip="Chapters"><span></span>{{ icon("chevron") }}</button>
+          <div class="grow"></div>
+          <button id="autoplay" aria-label="Autoplay off" data-mode="off">
+            {{ icon("pause", "off") }}{{ icon("play", "autoplay") }}{{ icon("loop", "loop") }}
+          </button>
+          {{ tool("cc", "cc", "Subtitles/closed captions (c)") }}
+          {{ tool("settings", "settings", "Settings") }}
+          {{ tool("mini", "mini", "Miniplayer (i)") }}
+          {{ tool("theater", "theater", "Theater mode (t)") }}
+          {{ tool("full", "full", "Full screen (f)") }}
+        </div>
+      </div>
+      <div id="settings-menu" class="popup" hidden></div>
+    </section>
+  </div>
+  <section id="details" aria-label="Video details">
+    <h1>{{ video.title }}</h1>
+    {% if download_id %}{% include "download.html" %}{% endif %}
+    <div class="meta">
+      <div class="owner">
+        <button id="channel">
+          <span class="avatar">{{ video.channel[0] }}{% if video.avatar %}<img src="{{ video.avatar }}" alt="">{% endif %}</span>
+          <span class="channel-text"><strong>{{ video.channel }}{% if video.channel_is_verified %} {{ icon("verified") }}{% endif %}</strong>
+            <span class="secondary" id="subscribers"></span></span>
+        </button>
+        <button id="subscribe" class="pill">Subscribe</button>
+      </div>
+      <div class="actions">
+        <div class="rating">
+          <button id="like" class="pill" aria-label="Like this video" title="I like this">{{ icon("like") }}<span></span></button>
+          <button id="dislike" class="pill" aria-label="Dislike this video" title="I dislike this">{{ icon("like", "flip") }}</button>
+        </div>
+        <button class="pill" id="share">{{ icon("share") }}Share</button>
+        <button class="pill" id="save">{{ icon("save") }}<span>Save</span></button>
+        <button class="pill circle" id="more" aria-label="More actions">{{ icon("more") }}</button>
+      </div>
+    </div>
+    <div class="description" id="description">
+      <div id="stats"></div>
+      <span id="summary"></span>
+      <button id="expand">...more</button>
+      <div id="expanded" hidden>
+        <div class="prose" id="description-text"></div>
+        <div id="chapter-list"></div>
+        <button class="pill" id="transcript">Show transcript</button>
+        <button id="collapse">Show less</button>
+      </div>
+    </div>
+    <section id="comments">
+      <div class="comments-heading">
+        <h2 id="comment-count"></h2>
+        <button id="sort">{{ icon("sort") }}Sort by</button>
+      </div>
+      <div class="new-comment">
+        <img class="avatar" src="/static/avatar.svg" alt="">
+        <div id="composer" class="grow"></div>
+      </div>
+      <div id="threads"></div>
+    </section>
+  </section>
+  <aside id="related" aria-label="Related videos">
+    <section id="panel" hidden>
+      <div class="panel-head"><h2></h2><button class="circle" aria-label="Close panel">{{ icon("close") }}</button></div>
+      <div class="panel-content"></div>
+    </section>
+    <nav id="topics" aria-label="Filter related videos">
+      <button aria-label="Previous topics" class="circle" hidden>{{ icon("chevron") }}</button>
+      <div id="filters"></div>
+      <button aria-label="More topics" class="circle" hidden>{{ icon("chevron") }}</button>
+    </nav>
+    <div id="recommendations"></div>
+  </aside>
+</main>
+<div class="popup" id="popup" hidden></div>
+<dialog id="dialog" aria-labelledby="dialog-title">
+  <div class="panel-head"><h2 id="dialog-title"></h2><button class="circle" aria-label="Close">{{ icon("close") }}</button></div>
+  <div id="dialog-body"></div>
+</dialog>
+<div id="toast" role="status" hidden></div>
+</body>
+</html>
