@@ -63,8 +63,9 @@ header>.header-group:first-child {min-width:186px}
 #suggestions {top:48px;left:0;right:0}
 .account {gap:12px}
 #create {padding:0 16px 0 12px;gap:6px}
-#account {margin:0 4px 0 8px;border-radius:50%}
-#account img {width:32px;height:32px}
+#account {margin:0 4px 0 8px;width:32px;height:32px;font-size:16px}
+.account-name {font-weight:600;padding:8px 16px 12px;border-bottom:1px solid #ffffff26;overflow-wrap:anywhere}
+#popup form {border-bottom:1px solid #ffffff26}
 #back,#mobile-search {display:none}
 /* Watch page */
 #watch {

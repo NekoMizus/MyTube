@@ -1,22 +1,16 @@
 import json
-from pathlib import Path
-from tempfile import TemporaryDirectory
-import unittest
 from unittest.mock import patch
 
-from app import create_app
+from support import SignedInTest
 
 
-class HomeTest(unittest.TestCase):
+class HomeTest(SignedInTest):
     def setUp(self):
-        temp = TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name)
+        super().setUp()
         self.extras = self.root / "extras"
         extras = patch("src.library.EXTRAS", self.extras)
         extras.start()
         self.addCleanup(extras.stop)
-        self.client = create_app({"TESTING": True, "VIDEOS": self.root}).test_client()
 
     def add_video(self, key, **info):
         folder = self.root / ("yt" + key)

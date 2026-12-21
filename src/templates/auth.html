@@ -1,0 +1,47 @@
+{% extends "account-base.html" %}
+{% set titles = {"setup":"Create your admin account", "approval":"Request an account", "closed":"Signups are closed",
+                 "invite":"Join with an invite", "open":"Create an account"} %}
+{% set heading = "Sign in" if login else titles[mode] %}
+{% block title %}{{ heading }}{% endblock %}
+{% block main %}
+<main class="auth">
+  {{ brand() }}
+  <h1>{{ heading }}</h1>
+  {% if login %}
+    <p>Continue to your MyTube library.</p>
+  {% elif mode == "setup" %}
+    <p>The first account is the only admin. Its username and password can’t be changed, so save them somewhere safe.</p>
+  {% elif mode == "approval" %}
+    <p>The admin will review your request before your account is created.</p>
+  {% elif mode == "invite" %}
+    <p>Enter the single-use code you received from the admin.</p>
+  {% elif mode == "closed" %}
+    <p>Ask the admin to create an account for you.</p>
+  {% endif %}
+  {{ notices(error) }}
+  {% if login or mode != "closed" %}
+  <form method="post">
+    {{ csrf() }}
+    {% if not login %}
+    <input type="hidden" name="mode" value="{{ mode }}">
+    {% if mode == "invite" %}
+    <label class="field">Invite code<input name="invite" autocomplete="off" required></label>
+    {% endif %}
+    {% endif %}
+    {{ username() }}
+    {{ password(new=not login) }}
+    {% if not login %}{{ password("Confirm password", "confirm") }}{% endif %}
+    <button class="pill primary">
+      {{ "Sign in" if login else "Send request" if mode == "approval" else "Create admin account" if mode == "setup" else "Create account" }}
+    </button>
+  </form>
+  {% endif %}
+  {% if login and mode != "closed" %}
+  <p class="auth-link">New to MyTube? <a href="{{ url_for('auth.signup', next=target) }}">{{ titles[mode] }}</a></p>
+  {% elif login %}
+  <p class="auth-link">Signups are closed. Contact the admin for access.</p>
+  {% elif mode != "setup" %}
+  <p class="auth-link">Already have an account? <a href="{{ url_for('auth.login', next=target) }}">Sign in</a></p>
+  {% endif %}
+</main>
+{% endblock %}

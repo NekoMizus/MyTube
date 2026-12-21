@@ -1,0 +1,58 @@
+CREATE TABLE IF NOT EXISTS categories (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    watch INTEGER NOT NULL,
+    download INTEGER NOT NULL,
+    comments INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    signup TEXT NOT NULL CHECK (signup IN ('open', 'approval', 'invite', 'closed')),
+    default_category INTEGER NOT NULL REFERENCES categories,
+    secret BLOB NOT NULL
+);
+
+-- The first row is the only administrator. It never inherits category changes.
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    password_hash TEXT NOT NULL,
+    category_id INTEGER REFERENCES categories,
+    watch INTEGER,
+    download INTEGER,
+    comments INTEGER,
+    CHECK ((id = 1) = (category_id IS NULL))
+);
+CREATE TRIGGER IF NOT EXISTS lock_admin_update BEFORE UPDATE ON users WHEN OLD.id = 1
+BEGIN
+    SELECT RAISE(ABORT, 'The admin account is locked');
+END;
+CREATE TRIGGER IF NOT EXISTS lock_admin_delete BEFORE DELETE ON users WHEN OLD.id = 1
+BEGIN
+    SELECT RAISE(ABORT, 'The admin account is locked');
+END;
+
+CREATE TABLE IF NOT EXISTS requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    password_hash TEXT NOT NULL,
+    created TEXT NOT NULL DEFAULT CURRENT_DATE
+);
+
+CREATE TABLE IF NOT EXISTS invites (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    digest BLOB NOT NULL UNIQUE,
+    expires TEXT NOT NULL DEFAULT (datetime('now', '+7 days'))
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+    digest BLOB PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users,
+    expires TEXT NOT NULL DEFAULT (datetime('now', '+30 days'))
+);
+
+CREATE TABLE IF NOT EXISTS auth_attempts (
+    source BLOB NOT NULL,
+    attempted TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

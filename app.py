@@ -4,8 +4,11 @@ from pathlib import Path
 import subprocess
 from threading import Lock
 
-from flask import Flask, abort, render_template, request, send_from_directory
+from flask import Flask, abort, g, render_template, request, send_from_directory
 
+from src.accounts import init_accounts
+from src.admin import admin
+from src.auth import auth
 from src.download import download
 from src.library import home_data, library, public_asset, video_info, watch_data
 from src.prepare import VIDEO_ID, VIDEOS
@@ -13,9 +16,16 @@ from src.prepare import VIDEO_ID, VIDEOS
 
 def create_app(config=None):
     app = Flask(__name__, static_folder="src/static", template_folder="src/templates")
-    app.config["VIDEOS"] = VIDEOS
+    app.config.from_mapping(
+        VIDEOS=VIDEOS, DATABASE=Path(app.instance_path) / "accounts.sqlite3",
+        SESSION_COOKIE_NAME="mytube", SESSION_COOKIE_SAMESITE="Lax",
+        MAX_CONTENT_LENGTH=16 * 1024,
+    )
     if config:
         app.config.update(config)
+    init_accounts(app)
+    app.register_blueprint(auth)
+    app.register_blueprint(admin)
     download_lock = Lock()
 
     def video_folder(video_id):
@@ -28,10 +38,13 @@ def create_app(config=None):
 
     @app.after_request
     def protect(response):
+        if request.endpoint != "static":
+            response.cache_control.no_store = True
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; media-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; "
+            "default-src 'self'; media-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; "
+            "base-uri 'none'; form-action 'self'; "
             "style-src 'self' 'unsafe-inline'; img-src 'self' https://i.ytimg.com "
             "https://yt3.ggpht.com https://yt3.googleusercontent.com"
         )
@@ -39,7 +52,8 @@ def create_app(config=None):
 
     @app.get("/")
     def home():
-        return render_template("home.html", data=home_data(Path(app.config["VIDEOS"])))
+        data = home_data(Path(app.config["VIDEOS"]), allow_download="download" in g.permissions)
+        return render_template("home.html", data=data)
 
     @app.get("/watch")
     def watch():
@@ -48,15 +62,18 @@ def create_app(config=None):
         if video_id is None:
             return render_template("empty.html")
         folder = video_folder(video_id)
+        can_download = "download" in g.permissions
         if video_id not in videos:
+            if not can_download:
+                return render_template("denied.html", message="You can only watch videos already in the library."), 403
             return render_template("empty.html", download_id=video_id)
-        return render_template("watch.html", data=watch_data(videos, video_id),
-                               download_id=video_id if not video_info(folder) else None)
+        data = watch_data(videos, video_id, allow_download=can_download, allow_comments="comments" in g.permissions)
+        return render_template("watch.html", data=data,
+                               download_id=video_id if can_download and not video_info(folder) else None)
 
     @app.post("/watch/download/<video_id>")
     def download_video(video_id):
-        # Require a same-origin script request, not a form submission or a prefetch.
-        if request.headers.get("X-MyTube") != "watch":
+        if "download" not in g.permissions or request.headers.get("X-MyTube") != "watch":
             abort(403)
         folder = video_folder(video_id)
         if not download_lock.acquire(blocking=False):

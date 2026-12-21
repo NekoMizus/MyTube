@@ -7,7 +7,7 @@ const votes = storage.get('votes:' + info.id, {});
 let newest = false;
 const all = button('Show all comments', () => $('#comments').classList.add('all'), 'pill');
 all.id = 'all-comments';
-$('#comments').append(all);
+$('#comments')?.append(all);
 const lines = new ResizeObserver(entries => {
   for (const {target} of entries) {
     if (target.classList.contains('folded') && target.nextElementSibling) {
@@ -186,13 +186,15 @@ function render(expandId) {
   if (expandId) document.getElementById('comment-' + expandId)?.querySelector('.replies-button')?.click();
 }
 
-$('#sort').onclick = () => {
+$('#sort')?.addEventListener('click', () => {
   const choose = value => { newest = value; render(); };
   menu($('#sort'),menuItem(!newest ? 'check' : '', 'Top comments', () => choose(false)),
        menuItem(newest ? 'check' : '', 'Newest first', () => choose(true)));
-};
-editor($('#composer'),null,render);
-const target = data.comments.concat(posts).find(row => '#comment-' + row.id === location.hash);
-if (target) $('#comments').classList.add('all');
-render(target?.parent);
-if (target) requestAnimationFrame(() => document.getElementById('comment-' + target.id)?.scrollIntoView({block:'center'}));
+});
+if ($('#comments')) {
+  editor($('#composer'),null,render);
+  const target = data.comments.concat(posts).find(row => '#comment-' + row.id === location.hash);
+  if (target) $('#comments').classList.add('all');
+  render(target?.parent);
+  if (target) requestAnimationFrame(() => document.getElementById('comment-' + target.id)?.scrollIntoView({block:'center'}));
+}

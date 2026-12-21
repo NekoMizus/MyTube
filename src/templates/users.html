@@ -1,0 +1,45 @@
+{% extends "settings.html" %}
+{% set active = "admin.users" %}
+{% set heading = "Users" %}
+{% block action %}
+<a class="pill primary" href="{{ url_for('admin.new_user') }}">{{ icon("plus") }}Add user</a>
+{% endblock %}
+{% block content %}
+{% if pending or policy.signup == "approval" %}
+<section>
+  <h2>Pending requests ({{ pending|length }})</h2>
+  {% if not pending %}<p>New signup requests will appear here.</p>
+  {% elif policy.signup != "approval" %}<p>Choose Closed signups on the <a href="{{ url_for('admin.signups') }}">Signups page</a> to approve requests.</p>
+  {% else %}<p>Approved users join the default category.</p>{% endif %}
+  {% for item in pending %}
+  <form method="post" action="{{ url_for('admin.review', request_id=item.id) }}" class="row">
+    {{ csrf() }}
+    <div><strong>{{ item.username }}</strong><p>Requested {{ item.created }}</p></div>
+    <div class="buttons">
+      <button name="decision" value="reject" class="pill">Reject</button>
+      {% if policy.signup == "approval" %}<button name="decision" value="approve" class="pill white">Approve</button>{% endif %}
+    </div>
+  </form>
+  {% endfor %}
+</section>
+{% endif %}
+<section>
+  <h2>Accounts ({{ members|length }})</h2>
+  {% for member in members %}
+  <div class="row">
+    <div class="profile">
+      <span class="avatar">{{ member.username[0]|upper }}</span>
+      <div>
+        <strong>{{ member.username }}</strong>
+        <p>{{ "Admin" if member.id == 1 else member.category }}{% if member.custom %} · Custom permissions{% endif %}</p>
+      </div>
+    </div>
+    {% if member.id == 1 %}
+    <span class="status">{{ icon("lock") }}Locked</span>
+    {% else %}
+    <a class="pill" aria-label="Edit {{ member.username }}" href="{{ url_for('admin.edit_user', user_id=member.id) }}">Edit</a>
+    {% endif %}
+  </div>
+  {% endfor %}
+</section>
+{% endblock %}

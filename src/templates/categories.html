@@ -1,0 +1,22 @@
+{% extends "settings.html" %}
+{% set active = "admin.categories" %}
+{% set heading = "Categories" %}
+{% block action %}
+<a class="pill primary" href="{{ url_for('admin.edit_category') }}">{{ icon("plus") }}Add category</a>
+{% endblock %}
+{% block content %}
+<p>Each user inherits permissions from one category. You can override them for individual <a href="{{ url_for('admin.users') }}">users</a>.</p>
+<section>
+  {% for c in categories %}
+  <div class="row category">
+    <div>
+      <strong>{{ c.name }}</strong>{% if policy.default_category == c.id %}<span class="tag">Default</span>{% endif %}
+      <p>{{ c.members }} {{ "user" if c.members == 1 else "users" }} ·
+        {% for key, (name, detail) in permissions.items() if c[key] %}{{ name }}{% if not loop.last %}, {% endif %}{% else %}No permissions{% endfor %}
+      </p>
+    </div>
+    <a class="pill" aria-label="Edit {{ c.name }}" href="{{ url_for('admin.edit_category', category=c.id) }}">Edit</a>
+  </div>
+  {% endfor %}
+</section>
+{% endblock %}

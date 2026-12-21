@@ -1,0 +1,34 @@
+{% extends "account-base.html" %}
+{% macro actions(button, cancel=None) -%}
+<div class="buttons">
+  {% if cancel %}<a class="pill" href="{{ url_for(cancel) }}">Cancel</a>{% endif %}
+  <button class="pill primary">{{ button }}</button>
+</div>
+{%- endmacro %}
+{% macro tab(endpoint, name, symbol) -%}
+<a href="{{ url_for(endpoint) }}" {% if endpoint == active %}aria-current="page"{% endif %}>{{ icon(symbol) }}{{ name }}</a>
+{%- endmacro %}
+{% block title %}{{ heading }} · Settings{% endblock %}
+{% block main %}
+<div class="settings">
+  <nav aria-label="Settings">
+    <h2>Settings</h2>
+    {{ tab("auth.account", "Account", "person") }}
+    {% if g.admin %}
+    <h3>Admin panel</h3>
+    {{ tab("admin.signups", "Signups", "ticket") }}
+    {{ tab("admin.users", "Users", "users") }}
+    {{ tab("admin.categories", "Categories", "layers") }}
+    {% endif %}
+  </nav>
+  <main>
+    {% if back %}<a class="return" href="{{ url_for(active) }}">{{ icon("back") }}{{ back }}</a>{% endif %}
+    <div class="row title-row">
+      <h1>{{ heading }}</h1>
+      {% block action %}{% endblock %}
+    </div>
+    {{ notices(error) }}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+{% endblock %}

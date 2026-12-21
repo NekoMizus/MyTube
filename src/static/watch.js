@@ -198,7 +198,8 @@ const watchLater = () => showList('Watch later',list.filter(v => saved.includes(
 const subscribed = () => list.filter(v => subscriptions.includes(v.uploader_id || v.channel) ||
   (v.channel === info.channel && subscriptions.includes(channel)));
 function accountMenu(anchor) {
-  menu(anchor,menuItem('home','Home','/'),menuItem('download','Downloads',() => showList('Downloads',list.filter(v => v.local))),
+  menu(anchor,$('#account-options').content.cloneNode(true),
+    menuItem('home','Home','/'),menuItem('download','Downloads',() => showList('Downloads',list.filter(v => v.local))),
     menuItem('bell','Subscriptions',() => showList('Subscriptions',subscribed())),
     menuItem('clock','Watch later', watchLater),menuItem('like','Liked videos',() =>
       showList('Liked videos',list.filter(v => storage.get('rating:' + v.id,0) === 1))),

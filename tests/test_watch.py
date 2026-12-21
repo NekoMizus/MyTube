@@ -1,22 +1,17 @@
 import json
 from pathlib import Path
 import subprocess
-from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
 from yt_dlp import parse_options
 
-from app import create_app
+from support import SignedInTest
 
 
-class WatchTest(unittest.TestCase):
+class WatchTest(SignedInTest):
     def setUp(self):
-        temp = TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name)
-        self.app = create_app({"TESTING": True, "VIDEOS": self.root})
-        self.client = self.app.test_client()
+        super().setUp()
         self.id = "Abc-d_12345"
         self.folder = self.root / ("yt" + self.id)
         self.folder.mkdir()
@@ -113,7 +108,7 @@ class WatchTest(unittest.TestCase):
         self.assertEqual(data["tracks"], [])
 
     def download(self, video_id):
-        return self.client.post("/watch/download/" + video_id, headers={"X-MyTube": "watch"})
+        return self.client.post("/watch/download/" + video_id, headers={"X-MyTube": "watch", "X-CSRF-Token": self.token})
 
     def download_options(self, command):
         # Resolve the real config files without contacting YouTube.

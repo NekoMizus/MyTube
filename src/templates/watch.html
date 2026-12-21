@@ -88,6 +88,7 @@
         <button id="collapse">Show less</button>
       </div>
     </div>
+    {% if 'comments' in g.permissions %}
     <section id="comments">
       <div class="comments-heading">
         <h2 id="comment-count"></h2>
@@ -99,6 +100,7 @@
       </div>
       <div id="threads"></div>
     </section>
+    {% endif %}
   </section>
   <aside id="related" aria-label="Related videos">
     <section id="panel" hidden>

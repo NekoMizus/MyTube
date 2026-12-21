@@ -63,7 +63,7 @@ export function setupHeader(list, onSearch) {
     const text = query.value.trim();
     const results = text ? matches(list, text).slice(0,7) : [];
     suggestions.replaceChildren(...results.map(v => menuItem('search',v.title,v.url)));
-    if (!results.length && /^[a-zA-Z0-9_-]{11}$/.test(text)) {
+    if ($('#create') && !results.length && /^[a-zA-Z0-9_-]{11}$/.test(text)) {
       suggestions.append(menuItem('download','Download and watch ' + text, '/watch?v=' + text));
     }
     suggestions.hidden = !suggestions.childElementCount;
@@ -113,7 +113,7 @@ export function setupHeader(list, onSearch) {
   };
 }
 
-$('#create').onclick = () => {
+$('#create')?.addEventListener('click', () => {
   const input = el('input');
   input.type = 'file';
   input.accept = 'video/*';
@@ -132,4 +132,4 @@ $('#create').onclick = () => {
   modal('Add a video', form,
     el('p','','Or preview a video from your device.'),el('br'),button('Select file',() => input.click(),'pill'));
   form.querySelector('input').focus();
-};
+});

@@ -11,8 +11,16 @@ async function download() {
   status.textContent = message;
   try {
     const response = await fetch(panel.dataset.url, {
-      method: 'POST', mode: 'same-origin', headers: {'X-MyTube': 'watch'}
+      method: 'POST', mode: 'same-origin', headers: {'X-MyTube': 'watch', 'X-CSRF-Token': panel.dataset.csrf}
     });
+    if (response.status === 401 || response.status === 403) {
+      status.textContent = 'Reload to check your sign-in and download permissions.';
+      progress.hidden = true;
+      action.hidden = false;
+      action.textContent = 'Reload';
+      action.onclick = () => location.reload();
+      return;
+    }
     if (response.status === 202) {
       status.textContent = 'Waiting for a download to finish…';
       setTimeout(download, Number(response.headers.get('Retry-After')) * 1000);

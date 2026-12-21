@@ -1,0 +1,33 @@
+{% extends "settings.html" %}
+{% set active = "admin.users" %}
+{% set back = "Users" %}
+{% set heading = member.username if member else "Add user" %}
+{% block content %}
+<form method="post">
+  {{ csrf() }}
+  {% if not member %}
+    {{ username() }}
+    {{ password() }}
+    {{ password("Confirm password", "confirm") }}
+  {% endif %}
+  {{ choose_category(categories, request.form.get("category", member.category_id if member else policy.default_category)|int) }}
+  {% if member %}
+  <section>
+    <h2>Individual permissions</h2>
+    <p>Inherit follows the category. Allow and Deny override it for this user, even after a category change.</p>
+    {% for key, (name, detail) in permissions.items() %}
+    <div class="row override">
+      <div><strong>{{ name }}</strong><p>{{ detail }}</p></div>
+      <select name="{{ key }}" aria-label="{{ name }}">
+        <option value="inherit" {% if member[key] == none %}selected{% endif %}>Inherit</option>
+        <option value="allow" {% if member[key] == 1 %}selected{% endif %}>Allow</option>
+        <option value="deny" {% if member[key] == 0 %}selected{% endif %}>Deny</option>
+      </select>
+    </div>
+    {% endfor %}
+    <small>Watching must be allowed to use any video features.</small>
+  </section>
+  {% endif %}
+  {{ actions("Save changes" if member else "Create account", active) }}
+</form>
+{% endblock %}

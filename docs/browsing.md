@@ -2,7 +2,8 @@
 
 ## Home
 
-Open [Home](http://127.0.0.1:5000/) to see downloaded videos, then videos with
+Sign in and open [Home](http://127.0.0.1:5000/) to see downloaded videos.
+With the [Add videos permission](accounts.md), you also see videos with
 only metadata and related suggestions. Each video appears once. Opening a
 suggestion starts the normal download on the watch page. **Downloads** lists
 only videos with a local media file.
@@ -22,8 +23,9 @@ file from your device in **Create** opens a temporary preview.
   from history keeps its playback position and files.
 
 History, progress, ratings, subscriptions, saved videos, hidden suggestions
-and new comments stay in this browser. They do not change a YouTube account.
-Shared links point to your local server.
+and new comments stay in this browser, separated by MyTube account. The
+admin keeps the browser’s existing library preferences and history. Shared
+links point to your local server and require sign-in.
 
 ## Where the feed comes from
 

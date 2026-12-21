@@ -1,0 +1,10 @@
+{% extends "account-base.html" %}
+{% block title %}Access restricted{% endblock %}
+{% block main %}
+<main class="auth">
+  {{ icon("lock") }}
+  <h1>Access restricted</h1>
+  <p>{{ message }}</p>
+  <a class="pill primary" href="{{ url_for('auth.account') }}">View account settings</a>
+</main>
+{% endblock %}

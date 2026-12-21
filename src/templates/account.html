@@ -1,0 +1,38 @@
+{% extends "settings.html" %}
+{% set active = "auth.account" %}
+{% set heading = "Account" %}
+{% block content %}
+<div class="profile">
+  <span class="avatar">{{ g.user.username[0]|upper }}</span>
+  <div>
+    <strong>{{ g.user.username }}</strong>
+    <p>{{ "Admin · Locked" if g.admin else g.user.category }}</p>
+  </div>
+</div>
+{% if g.admin %}
+<p>The first account has full access. Its credentials and permissions are locked.</p>
+{% endif %}
+<section>
+  <h2>Your permissions</h2>
+  {% for key, (name, detail) in permissions.items() %}
+  <div class="row">
+    <div><strong>{{ name }}</strong><p>{{ detail }}</p></div>
+    {% set allowed = key in g.permissions %}
+    <span class="status {{ 'allowed' if allowed }}">{{ icon("check" if allowed else "close") }}{{ "Allowed" if allowed else "Denied" }}</span>
+  </div>
+  {% endfor %}
+  {% if "watch" not in g.permissions %}<p>Library access is required to use any video features.</p>{% endif %}
+</section>
+{% if not g.admin %}
+<section>
+  <h2>Change password</h2>
+  <form method="post">
+    {{ csrf() }}
+    {{ password("Current password", "current", False) }}
+    {{ password("New password") }}
+    {{ password("Confirm new password", "confirm") }}
+    {{ actions("Change password") }}
+  </form>
+</section>
+{% endif %}
+{% endblock %}

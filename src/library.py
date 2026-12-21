@@ -126,32 +126,36 @@ def related_videos(folder, known):
         yield card(item, key, thumb, local=False)
 
 
-def recommendations(videos, video_id):
+def recommendations(videos, video_id, allow_download):
     related = [summary(path)[0] for key, path in videos.items() if key != video_id]
-    related.extend(related_videos(videos[video_id], videos))
+    if allow_download:
+        related.extend(related_videos(videos[video_id], videos))
     return related
 
 
-def home_data(root: Path) -> dict:
+def home_data(root: Path, *, allow_download: bool) -> dict:
     """Prefer playable files, then metadata-only entries, then related videos."""
     items = {}
     sources = []
     for key, folder in video_folders(root):
         local = bool(original(folder))
+        if not local and not allow_download:
+            continue
         item, info = summary(folder, local=local)
         if not local and not info:
             continue
         if public_asset(folder.parent, key, "channel.jpg"):
             item["avatar"] = media_url(folder, "channel.jpg")
         items[key] = item
-        sources.append(folder)
+        if allow_download:
+            sources.append(folder)
     for folder in sources:
         for item in related_videos(folder, items):
             items[item["id"]] = item
     return {"videos": sorted(items.values(), key=lambda item: not item["local"])}
 
 
-def watch_data(videos, video_id):
+def watch_data(videos, video_id, *, allow_download, allow_comments):
     folder = videos[video_id]
     extras = EXTRAS / video_id
     current, info = summary(folder)
@@ -171,6 +175,14 @@ def watch_data(videos, video_id):
             tracks.append({"lang": match[2], "dub": bool(match[1]), "url": url})
         elif match := AUDIO.fullmatch(suffix):
             audio.append({"lang": match[1], "url": url})
+    comments = read_comments(folder) if allow_comments else []
+    current["avatar"] = files.get("channel.jpg") or next(
+        (c.get("avatar") for c in comments if c.get("author_is_uploader")), None)
+    return {"video": current, "sources": sources, "tracks": tracks, "audio": audio,
+            "comments": comments, "related": recommendations(videos, video_id, allow_download)}
+
+
+def read_comments(folder):
     comments = []
     for row in read_json(folder / (folder.name + ".comments.json"), []):
         if not isinstance(row, dict) or not row.get("id"):
@@ -181,7 +193,4 @@ def watch_data(videos, video_id):
                 ("https://yt3.ggpht.com/", "https://yt3.googleusercontent.com/")):
             comment["avatar"] = avatar
         comments.append(comment)
-    current["avatar"] = files.get("channel.jpg") or next(
-        (c.get("avatar") for c in comments if c.get("author_is_uploader")), None)
-    return {"video": current, "sources": sources, "tracks": tracks, "audio": audio,
-            "comments": comments, "related": recommendations(videos, video_id)}
+    return comments

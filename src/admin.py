@@ -1,0 +1,210 @@
+"""Admin-only signup policy, requests, invitations and permissions."""
+
+import secrets
+import sqlite3
+
+from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
+
+from .accounts import (PERMISSIONS, FormError, category_id, create_account, database,
+                       digest, settings, transaction)
+
+admin = Blueprint("admin", __name__, url_prefix="/settings")
+MODES = {
+    "open": ("Open signups", "Anyone can create an account and sign in immediately.", "globe"),
+    "approval": ("Closed signups", "Anyone can apply. You approve each request before an account is created.", "users"),
+    "invite": ("Invite only", "A single-use invite code is required to sign up.", "ticket"),
+    "closed": ("Closed", "Only you can create accounts from the Users page.", "lock"),
+}
+
+
+@admin.before_request
+def require_admin():
+    if not g.admin:
+        abort(403)
+
+
+@admin.context_processor
+def admin_context():
+    return {"permissions": PERMISSIONS, "policy": settings(),
+            "request_count": database().execute("SELECT count(*) FROM requests").fetchone()[0],
+            "categories": database().execute("""
+                SELECT c.*, count(u.id) AS members FROM categories c
+                LEFT JOIN users u ON u.category_id = c.id GROUP BY c.id ORDER BY c.name
+            """).fetchall()}
+
+
+def saved(endpoint, message):
+    flash(message)
+    return redirect(url_for("admin." + endpoint))
+
+
+def signup_page(error=None, code=None, invite_id=None):
+    invites = database().execute("""
+        SELECT id, expires FROM invites WHERE expires > CURRENT_TIMESTAMP ORDER BY id DESC
+    """).fetchall()
+    return render_template("signups.html", modes=MODES, invites=invites, code=code, invite_id=invite_id, error=error)
+
+
+@admin.route("/signups", methods=["GET", "POST"])
+def signups():
+    if request.method == "POST":
+        mode = request.form.get("signup")
+        if mode not in MODES:
+            abort(400)
+        try:
+            with transaction() as db:
+                category = category_id(request.form.get("category"))
+                db.execute("UPDATE settings SET signup = ?, default_category = ?", (mode, category))
+        except FormError as exc:
+            return signup_page(error=str(exc))
+        return saved("signups", "Signup settings saved.")
+    return signup_page()
+
+
+@admin.post("/invites")
+def invite():
+    code = secrets.token_urlsafe(18)
+    with transaction() as db:
+        if settings()["signup"] != "invite":
+            abort(403)
+        db.execute("DELETE FROM invites WHERE expires <= CURRENT_TIMESTAMP")
+        invite_id = db.execute("INSERT INTO invites (digest) VALUES (?)", (digest(code),)).lastrowid
+    return signup_page(code=code, invite_id=invite_id)
+
+
+@admin.post("/invites/<int:invite_id>/revoke")
+def revoke(invite_id):
+    with database() as db:
+        if not db.execute("DELETE FROM invites WHERE id = ?", (invite_id,)).rowcount:
+            abort(404)
+    return saved("signups", "Invite revoked.")
+
+
+@admin.get("/users")
+def users():
+    db = database()
+    members = db.execute("""
+        SELECT u.id, u.username, c.name AS category,
+               u.watch IS NOT NULL OR u.download IS NOT NULL OR u.comments IS NOT NULL AS custom
+        FROM users u LEFT JOIN categories c ON u.category_id = c.id ORDER BY u.id != 1, u.username
+    """).fetchall()
+    pending = db.execute("SELECT id, username, created FROM requests ORDER BY id").fetchall()
+    return render_template("users.html", members=members, pending=pending)
+
+
+@admin.post("/requests/<int:request_id>")
+def review(request_id):
+    decision = request.form.get("decision")
+    if decision not in ("approve", "reject"):
+        abort(400)
+    with transaction() as db:
+        if decision == "approve":
+            policy = settings()
+            if policy["signup"] != "approval":
+                abort(403)
+            db.execute("""
+                INSERT INTO users (username, password_hash, category_id)
+                SELECT username, password_hash, ? FROM requests WHERE id = ?
+            """, (policy["default_category"], request_id))
+        if not db.execute("DELETE FROM requests WHERE id = ?", (request_id,)).rowcount:
+            abort(404)
+    return saved("users", "Account created." if decision == "approve" else "Request rejected.")
+
+
+@admin.route("/users/new", methods=["GET", "POST"])
+def new_user():
+    error = None
+    if request.method == "POST":
+        try:
+            create_account(request.form, by_admin=True)
+        except FormError as exc:
+            error = str(exc)
+        else:
+            return saved("users", "Account created.")
+    return render_template("user.html", error=error)
+
+
+@admin.route("/users/<int:user_id>", methods=["GET", "POST"])
+def edit_user(user_id):
+    if user_id == 1:
+        abort(403)
+    member = database().execute("""
+        SELECT username, category_id, watch, download, comments FROM users WHERE id = ?
+    """, (user_id,)).fetchone()
+    if not member:
+        abort(404)
+    error = None
+    if request.method == "POST":
+        choices = {"inherit": None, "allow": 1, "deny": 0}
+        try:
+            overrides = {key: choices[request.form[key]] for key in PERMISSIONS}
+            with transaction() as db:
+                overrides.update(category=category_id(request.form.get("category")), user_id=user_id)
+                db.execute("""
+                    UPDATE users SET category_id = :category, watch = :watch, download = :download, comments = :comments
+                    WHERE id = :user_id AND id != 1
+                """, overrides)
+        except KeyError:
+            abort(400)
+        except FormError as exc:
+            error = str(exc)
+        else:
+            return saved("users", "User permissions saved.")
+    return render_template("user.html", member=member, error=error)
+
+
+@admin.get("/categories")
+def categories():
+    return render_template("categories.html")
+
+
+@admin.route("/categories/new", methods=["GET", "POST"])
+@admin.route("/categories/<int:category>", methods=["GET", "POST"])
+def edit_category(category=None):
+    db = database()
+    current = None
+    if category is not None:
+        current = db.execute("SELECT * FROM categories WHERE id = ?", (category,)).fetchone()
+        if not current:
+            abort(404)
+    error = None
+    if request.method == "POST":
+        name = request.form.get("name", "").strip()
+        values = {key: key in request.form for key in PERMISSIONS}
+        values.update(name=name, category=category)
+        if not 1 <= len(name) <= 40:
+            error = "Use 1 to 40 characters for the category name."
+        elif name.casefold() == "admin":
+            error = "Admin is reserved for the first account."
+        else:
+            try:
+                with db:
+                    if current:
+                        changed = db.execute("""
+                            UPDATE categories SET name = :name, watch = :watch, download = :download,
+                                comments = :comments WHERE id = :category
+                        """, values)
+                        if not changed.rowcount:
+                            abort(404)
+                    else:
+                        db.execute("""
+                            INSERT INTO categories (name, watch, download, comments)
+                            VALUES (:name, :watch, :download, :comments)
+                        """, values)
+            except sqlite3.IntegrityError:
+                error = "That category name is already in use."
+            else:
+                return saved("categories", "Category saved.")
+    return render_template("category.html", category=current, error=error)
+
+
+@admin.post("/categories/<int:category>/delete")
+def delete_category(category):
+    try:
+        with database() as db:
+            if not db.execute("DELETE FROM categories WHERE id = ?", (category,)).rowcount:
+                abort(404)
+    except sqlite3.IntegrityError:
+        flash("Reassign users and change the default before deleting a category in use.", "error")
+        return redirect(url_for("admin.categories"))
+    return saved("categories", "Category deleted.")

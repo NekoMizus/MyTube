@@ -1,4 +1,4 @@
-import { $, data, info, el, icon, button, clock, clamp, storage, search, shortcuts } from './ui.js';
+import { $, data, info, el, icon, button, clock, clamp, storage, storagePrefix, search, shortcuts } from './ui.js';
 import { closeSettings, setSpeed, setupBookmarks } from './settings.js';
 import { setVolume, toggleMute, captionStyle, toggleCaptions, transcript } from './tracks.js';
 
@@ -342,11 +342,11 @@ export function setNext(item) {
 export function goTo(item) {
   if (!item) return;
   savePosition();
-  sessionStorage.setItem('previousVideo', info.url);
+  sessionStorage.setItem(storagePrefix + 'previousVideo', info.url);
   location.assign(item.url + '&play=1');
 }
 function previousVideo() {
-  const prev = sessionStorage.getItem('previousVideo');
+  const prev = sessionStorage.getItem(storagePrefix + 'previousVideo');
   const item = data.related.find(item => item.local && item.url === prev);
   if (item) goTo(item);
 }

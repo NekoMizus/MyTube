@@ -8,7 +8,7 @@
 <dialog id="drawer" aria-label="Navigation">
   <div class="header-group">
     <button class="circle" aria-label="Close menu">{{ icon("menu") }}</button>
-    <a class="brand" href="/"><img src="/static/logo.svg" alt="">MyTube</a>
+    {{ brand() }}
   </div>
 </dialog>
 <nav id="sidebar" aria-label="Main navigation">
@@ -28,6 +28,8 @@
   </div>
   <div class="library-tools">
     <a href="{{ url_for('watch') }}">{{ icon("play") }}Watch a local video</a>
+    <a href="{{ url_for('auth.account') }}">{{ icon("settings") }}Settings</a>
+    {% if g.admin %}<a href="{{ url_for('admin.signups') }}">{{ icon("users") }}Admin panel</a>{% endif %}
     <button id="help">{{ icon("keys") }}Keyboard shortcuts</button>
   </div>
 </nav>
@@ -39,13 +41,15 @@
     {{ icon("search") }}
     <h2></h2>
     <p></p>
+    {% if 'download' in g.permissions %}
     {% with form_id="search-video-id" %}{% include "video-form.html" %}{% endwith %}
+    {% endif %}
     <a class="pill" href="/">Back to home</a>
   </div>
   <button class="pill" id="restore" hidden>Restore hidden videos</button>
   {% if data.videos %}
   <noscript>
-    {% include "video-form.html" %}
+    {% if 'download' in g.permissions %}{% include "video-form.html" %}{% endif %}
     {% for item in data.videos %}
       <a class="menu-item" href="{{ item.url }}">{{ item.title }}</a>
     {% endfor %}
@@ -53,8 +57,13 @@
   {% else %}
   <section class="empty-feed" id="welcome">
     {{ icon("subscriptions") }}
+    {% if 'download' in g.permissions %}
     <h1>Watch your first video</h1>
     {% include "video-form.html" %}
+    {% else %}
+    <h1>No videos yet</h1>
+    <p>Videos added to your library will appear here.</p>
+    {% endif %}
   </section>
   {% endif %}
 </main>

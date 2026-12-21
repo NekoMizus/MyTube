@@ -16,7 +16,7 @@
     <a href="{{ url_for('home') }}">Back to home</a>
     {% else %}
     <h1>No local videos yet</h1>
-    {% include "video-form.html" %}
+    {% if 'download' in g.permissions %}{% include "video-form.html" %}{% endif %}
     <a href="{{ url_for('watch') }}">Refresh</a>
     {% endif %}
   </main>

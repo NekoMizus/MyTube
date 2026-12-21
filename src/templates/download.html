@@ -1,4 +1,4 @@
-<div id="download" data-url="{{ url_for('download_video', video_id=download_id) }}">
+<div id="download" data-url="{{ url_for('download_video', video_id=download_id) }}" data-csrf="{{ csrf_token() }}">
   <progress aria-label="Download in progress"></progress>
   <span role="status">{{ "Downloading video details…" if video else "Downloading video and details…" }}</span>
   <button class="pill" hidden>Retry</button>

@@ -1,0 +1,62 @@
+# Accounts and permissions
+
+Create the first account locally before letting anyone else connect. It is
+the only admin and always has full access. Its username, password and
+permissions are locked. There is no admin password reset.
+
+Choose your avatar → **Settings** to see your access. Members can change
+their password here, which signs them out of other sessions. Usernames
+are case-insensitive and passwords must be 12–128 characters long.
+
+## Manage signups
+
+Choose **Admin panel → Signups** to save a signup mode and a default
+category for new accounts. Changing the default leaves existing users in
+their current category. You can always create an account directly under
+**Users → Add user**.
+
+| Mode | How someone joins |
+| --- | --- |
+| Open signups | Create an account and sign in immediately. |
+| Closed signups | Submit a request. The account is created only when you approve it under **Users**. |
+| Invite only | Enter a single-use code from the admin when signing up. |
+| Closed | The admin creates every account. This is the initial setting. |
+
+Pending requests reserve the username until approved or rejected. Switching
+modes keeps pending requests, but approval requires **Closed signups**.
+
+After saving **Invite only**, select **Create code** on the Signups page.
+Copy the code before leaving the page and share it privately. Codes expire
+after seven days, work only in invite-only mode and can be revoked by number.
+
+## Set permissions
+
+Under **Categories**, create or edit a set of permissions. Each member
+belongs to one category. You can delete an empty category after choosing
+another default.
+
+| Permission | What it allows |
+| --- | --- |
+| Watch videos | Browse, search and play the shared library. Required for other video features. |
+| Add videos | Run server downloads of YouTube videos and metadata, including missing details. |
+| View comments | Read downloaded comments and write comments and replies in this browser. |
+
+The initial **Members** category allows watching and comments. Users can
+still save a copy of a playable video to their device without **Add videos**.
+
+Use **Users → Edit** to change a member’s category or override individual
+permissions. **Inherit** follows the category. **Allow** and **Deny** take
+priority even after a category change. Changes apply on the next request.
+Refresh an open page to update its controls.
+
+## Local data
+
+MyTube creates `instance/accounts.sqlite3` automatically. Keep this file
+private and include it in backups. It contains password hashes, signup
+requests, invitation records, permissions, sessions and the signing key.
+Deleting it reopens first-account setup. Videos are shared across accounts.
+[Browser history and preferences](browsing.md) stay on each device.
+
+Sign out from the avatar menu to end a session. Sessions expire after
+30 days at most. MyTube accepts up to 20 sign-in, signup and password
+change submissions combined per minute from one address.

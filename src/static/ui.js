@@ -4,16 +4,19 @@ export const info = data.video;
 export const clamp = (n, min, max) => Math.max(min, Math.min(n, max));
 const counts = new Intl.NumberFormat('en-US', {notation:'compact', maximumSignificantDigits:3, roundingMode:'trunc'});
 export const compact = n => counts.format(n);
+// Keep the original local library preferences for the first account.
+const userId = document.body.dataset.user;
+export const storagePrefix = userId === '1' ? 'mytube:' : 'mytube:user:' + userId + ':';
 export const storage = {
   get(key, fallback) {
     try {
-      const value = JSON.parse(localStorage.getItem('mytube:' + key));
+      const value = JSON.parse(localStorage.getItem(storagePrefix + key));
       if (Array.isArray(fallback) && !Array.isArray(value)) return fallback;
       return value ?? fallback;
     } catch { return fallback; }
   },
   set(key, value) {
-    try { localStorage.setItem('mytube:' + key, JSON.stringify(value)); }
+    try { localStorage.setItem(storagePrefix + key, JSON.stringify(value)); }
     catch { toast("Couldn't save this change in your browser"); }
   }
 };

@@ -1,0 +1,38 @@
+{% extends "settings.html" %}
+{% set active = "admin.categories" %}
+{% set back = "Categories" %}
+{% set heading = "Edit category" if category else "Add category" %}
+{% block content %}
+<form method="post">
+  {{ csrf() }}
+  <label class="field">Category name
+    <input name="name" required maxlength="40" autofocus value="{{ request.form.get('name', category.name if category else '') }}">
+  </label>
+  <section>
+    <h2>Permissions</h2>
+    <p>Changes apply to all users in this category unless they have an individual override.</p>
+    {% for key, (name, detail) in permissions.items() %}
+    <label class="row">
+      <span><strong>{{ name }}</strong><small>{{ detail }}</small></span>
+      {% set enabled = key in request.form if request.method == "POST" else category and category[key] %}
+      <input type="checkbox" name="{{ key }}" {% if enabled %}checked{% endif %}>
+    </label>
+    {% endfor %}
+    <small>Watching must be allowed to use any video features.</small>
+  </section>
+  {{ actions("Save changes" if category else "Create category", active) }}
+</form>
+{% if category and category.id != policy.default_category %}
+<section>
+  {% set current = categories|selectattr("id", "equalto", category.id)|first %}
+  {% if current.members %}
+  <p>Move all users to another category before deleting this one.</p>
+  {% else %}
+  <form method="post" action="{{ url_for('admin.delete_category', category=category.id) }}">
+    {{ csrf() }}
+    <button class="pill danger">{{ icon("trash") }}Delete category</button>
+  </form>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}
