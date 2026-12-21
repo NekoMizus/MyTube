@@ -1,5 +1,6 @@
-import { $, data, info, el, icon, button, clock, compact, ago, menuItem, menu, modal, copy, toast, storage, search, shortcuts } from './ui.js';
+import { $, data, info, el, icon, button, clock, compact, ago, menuItem, menu, modal, toast, storage, shortcuts } from './ui.js';
 import { seek, openPanel, goTo, setNext, setPlaybackMode } from './player.js';
+import { setupHeader, setupTopicScroll, share, toggleList } from './browse.js';
 import { prose } from './comments.js';
 
 const video = $('#video');
@@ -13,14 +14,6 @@ const exactDate = date?.toLocaleDateString('en-US', {month:'short',day:'numeric'
 const views = info.view_count || 0;
 const stats = $('#stats');
 const description = info.description || '';
-
-function toggleList(collection, key, value) {
-  const index = collection.indexOf(value);
-  if (index >= 0) collection.splice(index,1);
-  else collection.push(value);
-  storage.set(key,collection);
-  return index === -1;
-}
 
 function save(item) {
   const added = toggleList(saved,'saved',item.id);
@@ -67,30 +60,7 @@ $('#like').onclick = () => rate(1);
 $('#dislike').onclick = () => rate(-1);
 rate();
 
-function share(item) {
-  const link = new URL(item.url,location.origin);
-  const field = el('input');
-  field.type = 'url';
-  field.value = link.href;
-  field.readOnly = true;
-  field.ariaLabel = 'Video link';
-  field.onclick = () => field.select();
-  const row = el('div','copy-row',field,button('Copy',() => copy(field.value),'pill blue'));
-  const options = [];
-  if (item.id === info.id) {
-    const time = Math.floor(video.currentTime);
-    const check = el('input');
-    check.type = 'checkbox';
-    check.onchange = () => {
-      if (check.checked) link.searchParams.set('t',time);
-      else link.searchParams.delete('t');
-      field.value = link.href;
-    };
-    options.push(el('label','',check,' Start at ' + clock(time)));
-  }
-  modal('Share',row,...options);
-}
-$('#share').onclick = () => share(info);
+$('#share').onclick = () => share(info, video);
 $('#more').onclick = () => {
   const download = menuItem('download','Download',data.sources[0].url);
   download.download = '';
@@ -207,14 +177,7 @@ for (const name of topics) {
   }));
 }
 $('#topics').hidden = !data.related.length;
-function arrows() {
-  $('#topics>button:first-child').hidden = filters.scrollLeft < 2;
-  $('#topics>button:last-child').hidden = filters.scrollLeft + filters.clientWidth >= filters.scrollWidth - 2;
-}
-$('#topics>button:first-child').onclick = () => filters.scrollBy(-200,0);
-$('#topics>button:last-child').onclick = () => filters.scrollBy(200,0);
-filters.onscroll = arrows;
-new ResizeObserver(arrows).observe(filters);
+setupTopicScroll(filters);
 recommendations();
 
 function showList(name,items,empty='No videos here yet.') {
@@ -244,65 +207,7 @@ function accountMenu(anchor) {
 $('#nav').onclick = $('#account').onclick = e => accountMenu(e.currentTarget);
 $('#notifications').onclick = () => showList('Latest from your subscriptions',
   subscribed().sort((a,b) => b.timestamp - a.timestamp),'Subscribe to a channel to see new videos here.');
-$('#create').onclick = () => {
-  const input = el('input');
-  input.type = 'file';
-  input.accept = 'video/*';
-  input.onchange = () => {
-    if (!input.files[0]) return;
-    const url = URL.createObjectURL(input.files[0]);
-    const preview = el('video');
-    preview.src = url;
-    preview.controls = true;
-    preview.style.width = '100%';
-    video.pause();
-    modal(input.files[0].name,preview);
-    $('#dialog').addEventListener('close', () => { preview.pause(); URL.revokeObjectURL(url); },{once:true});
-  };
-  modal('Add a video',menuItem('download','Download by YouTube video ID','/'),
-    el('p','','Or preview a video from your device.'),el('br'),button('Select file',() => input.click(),'pill white'));
-};
 
-const query = $('#query');
-const suggestions = $('#suggestions');
-function matches() {
-  const words = query.value.trim().toLowerCase().split(/\s+/);
-  return list.filter(v => words.every(w => [v.title,v.channel,v.topic].join(' ').toLowerCase().includes(w)));
-}
-function closeSearch() {
-  suggestions.hidden = true;
-  $('header').classList.remove('searching');
-  query.blur();
-}
-query.oninput = () => {
-  suggestions.replaceChildren(...matches().slice(0,7).map(v => menuItem('search',v.title,v.url)));
-  suggestions.hidden = !query.value || !suggestions.childElementCount;
-};
-query.onfocus = query.oninput;
-query.onkeydown = event => {
-  if (event.key === 'Escape') closeSearch();
-  if (event.key === 'ArrowDown') suggestions.firstElementChild?.focus();
-};
-$('#search').onsubmit = e => {
-  e.preventDefault();
-  if (!query.value.trim()) return query.focus();
-  closeSearch();
-  showList('Search results',matches(),'No matching videos. Try a different title, channel or topic.');
-};
-$('#mobile-search').onclick = search;
-$('#back').onclick = closeSearch;
-document.addEventListener('pointerdown', e => {
-  if (!e.target.closest('.search-group')) closeSearch();
+setupHeader(list, matches => {
+  showList('Search results', matches, 'No matching videos. Try a different title, channel or topic.');
 });
-$('#voice').onclick = () => {
-  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!Recognition) return toast('Voice search is unavailable in this browser');
-  const speech = new Recognition();
-  speech.onresult = e => {
-    query.value = e.results[0][0].transcript;
-    $('#search').requestSubmit();
-  };
-  speech.onstart = () => toast('Listening…');
-  speech.onerror = () => toast('Voice search unavailable. Check microphone access.');
-  speech.start();
-};

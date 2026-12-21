@@ -1,7 +1,9 @@
-"""Read local download snapshots, exposing only watch-page data."""
+"""Read local download snapshots, exposing only public page data."""
 
+from datetime import datetime, timezone
 from functools import lru_cache
 import json
+import math
 from pathlib import Path
 import re
 
@@ -14,20 +16,23 @@ IMAGE_TYPES = ("webp", "jpg", "png", "jpeg", "avif")
 QUALITY = re.compile(r"(\d{2,4})p\.(?:webm|mp4)")
 CAPTIONS = re.compile(r"(dub\.)?([a-zA-Z0-9_-]{2,32})\.vtt")
 AUDIO = re.compile(r"dub\.([a-zA-Z0-9_-]{2,32})\.(?:opus|m4a|mp3|ogg|webm)")
-SUMMARY = ("title", "channel", "duration", "view_count", "timestamp", "upload_date",
-           "channel_is_verified")
-DETAILS = ("channel_follower_count", "uploader_id", "description", "like_count",
+TEXT_FIELDS = ("title", "channel", "uploader_id", "upload_date", "topic")
+NUMBER_FIELDS = ("duration", "view_count", "timestamp")
+SUMMARY = TEXT_FIELDS + NUMBER_FIELDS + ("channel_is_verified",)
+DETAILS = ("channel_follower_count", "description", "like_count",
            "chapters", "fps", "height", "language")
 COMMENT = ("id", "parent", "author", "text", "like_count", "timestamp", "_time_text",
            "author_is_uploader", "is_favorited", "is_pinned", "author_is_verified")
 
 
+def video_folders(root):
+    for folder in sorted(root.glob("yt*")):
+        if VIDEO_ID.fullmatch(folder.name[2:]) and not folder.is_symlink() and folder.is_dir():
+            yield folder.name[2:], folder
+
+
 def library(root):
-    return {
-        folder.name[2:]: folder
-        for folder in sorted(root.glob("yt*"))
-        if VIDEO_ID.fullmatch(folder.name[2:]) and not folder.is_symlink() and original(folder)
-    }
+    return {key: folder for key, folder in video_folders(root) if original(folder)}
 
 
 def public_asset(root, video_id, filename):
@@ -65,7 +70,12 @@ def pick(data, keys):
 @lru_cache(maxsize=128)
 def metadata(path, mtime):
     # Discard the large format lists and signed stream URLs before caching.
-    return pick(read_json(path, {}), SUMMARY + DETAILS)
+    raw = read_json(path, {})
+    info = pick(raw, SUMMARY + DETAILS)
+    categories = raw.get("categories")
+    if isinstance(categories, list) and categories and isinstance(categories[0], str):
+        info.setdefault("topic", categories[0])
+    return info
 
 
 def media_url(folder, filename):
@@ -77,29 +87,68 @@ def video_info(folder):
     return metadata(path, path.stat().st_mtime_ns if path.is_file() else None)
 
 
-def summary(folder):
+def card(info, video_id, thumbnail, *, local):
+    item = {key: info[key] for key in TEXT_FIELDS if isinstance(info.get(key), str)}
+    for key in NUMBER_FIELDS:
+        value = info.get(key)
+        if type(value) is int or (type(value) is float and math.isfinite(value)):
+            item[key] = value
+    if isinstance(info.get("channel_is_verified"), bool):
+        item["channel_is_verified"] = info["channel_is_verified"]
+    if "timestamp" not in item and "upload_date" in item:
+        try:
+            date = datetime.strptime(item["upload_date"], "%Y%m%d")
+            item["timestamp"] = int(date.replace(tzinfo=timezone.utc).timestamp())
+        except ValueError:
+            pass
+    item.update(id=video_id, thumbnail=thumbnail, url=url_for("watch", v=video_id), local=local)
+    item["title"] = item.get("title") or video_id
+    item["channel"] = item.get("channel") or ("Local video" if local else "YouTube")
+    return item
+
+
+def summary(folder, *, local=True):
     info = video_info(folder)
+    thumb = next((media_url(folder, p.name) for ext in IMAGE_TYPES + ("poster.webp",)
+                  if (p := folder / f"{folder.name}.{ext}").is_file() and not p.is_symlink()), "")
+    return card(info, folder.name[2:], thumb, local=local), info
+
+
+def related_videos(folder, known):
     video_id = folder.name[2:]
-    thumb = next((media_url(folder, p.name) for ext in IMAGE_TYPES
-                  if (p := folder / f"{folder.name}.{ext}").is_file()), "")
-    return {**pick(info, SUMMARY), "id": video_id, "title": info.get("title") or video_id,
-            "channel": info.get("channel") or "Local video", "thumbnail": thumb,
-            "url": url_for("watch", v=video_id), "local": True}, info
-
-
-def recommendations(videos, video_id, extras):
-    folder = videos[video_id]
-    related = [summary(path)[0] for key, path in videos.items() if key != video_id]
-    for item in read_json(extras / "related.json", []):
+    for item in read_json(EXTRAS / video_id / "related.json", []):
         key = item.get("id") if isinstance(item, dict) else None
-        if not isinstance(key, str) or not VIDEO_ID.fullmatch(key) or key in videos:
+        if not isinstance(key, str) or not VIDEO_ID.fullmatch(key) or key in known:
             continue
         cached = f"related-{key}.jpg"
-        thumb = (media_url(folder, cached) if (folder / cached).is_file()
+        thumb = (media_url(folder, cached) if public_asset(folder.parent, video_id, cached)
                  else f"https://i.ytimg.com/vi/{key}/mqdefault.jpg")
-        related.append({**item, "url": url_for("watch", v=key), "local": False,
-                        "thumbnail": thumb})
+        yield card(item, key, thumb, local=False)
+
+
+def recommendations(videos, video_id):
+    related = [summary(path)[0] for key, path in videos.items() if key != video_id]
+    related.extend(related_videos(videos[video_id], videos))
     return related
+
+
+def home_data(root: Path) -> dict:
+    """Prefer playable files, then metadata-only entries, then related videos."""
+    items = {}
+    sources = []
+    for key, folder in video_folders(root):
+        local = bool(original(folder))
+        item, info = summary(folder, local=local)
+        if not local and not info:
+            continue
+        if public_asset(folder.parent, key, "channel.jpg"):
+            item["avatar"] = media_url(folder, "channel.jpg")
+        items[key] = item
+        sources.append(folder)
+    for folder in sources:
+        for item in related_videos(folder, items):
+            items[item["id"]] = item
+    return {"videos": sorted(items.values(), key=lambda item: not item["local"])}
 
 
 def watch_data(videos, video_id):
@@ -135,4 +184,4 @@ def watch_data(videos, video_id):
     current["avatar"] = files.get("channel.jpg") or next(
         (c.get("avatar") for c in comments if c.get("author_is_uploader")), None)
     return {"video": current, "sources": sources, "tracks": tracks, "audio": audio,
-            "comments": comments, "related": recommendations(videos, video_id, extras)}
+            "comments": comments, "related": recommendations(videos, video_id)}

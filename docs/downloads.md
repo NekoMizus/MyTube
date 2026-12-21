@@ -1,0 +1,55 @@
+# Downloads and playback files
+
+## Manual downloads and optional comments
+
+To download individual parts manually, run the corresponding command from
+the project root. The watch page uses `watch.conf` for a new video and
+`video.conf` or `metadata.conf` for missing files. If only metadata is
+missing, the video can play while MyTube fetches the details. The optional
+comments command uses `mv`.
+
+```sh
+url='https://www.youtube.com/watch?v=DHqoavjUulU'
+yt-dlp --config-locations config/yt-dlp/video.conf "$url"
+yt-dlp --config-locations config/yt-dlp/metadata.conf "$url"
+yt-dlp --config-locations config/yt-dlp/comments.conf "$url"
+```
+
+To use the local checkout with its virtual environment, replace `yt-dlp` in
+these commands with `.ai/venv/bin/python .ai/yt-dlp/yt_dlp/__main__.py`.
+
+Files go in `src/videos/yt<id>/` with the prefix `yt<id>`.
+
+- **Video** saves one file with sound. It prefers WebM and falls back to the best available format.
+- **Metadata** saves the info JSON, one thumbnail and English subtitles when available. It keeps existing files. For videos with dubbed audio, add `--sub-langs=-en,en-orig` to select the original English transcription if listed.
+- **Comments** replaces `.comments.json` with one JSON array of comments and replies. Each reply's `parent` is the ID of its parent comment.
+
+## Add playback options
+
+The original plays immediately in browsers that support its codecs. To make
+a poster, seek previews and lower resolutions, run FFmpeg through the helper
+after downloading the video and metadata.
+
+```sh
+python -m src.prepare DHqoavjUulU
+```
+
+This skips existing outputs. Use `--heights 360 720` to select resolutions
+or `--heights` alone to skip video encoding. Refresh the page when finished.
+Auto quality uses the original local file. Stable volume uses the browser's
+audio compressor. Choose WebVTT captions under **Subtitles/CC** and dubbed
+audio under **Audio track**. The player detects these tracks and additional
+resolutions by filename in the video folder.
+
+| Example filename | Player option |
+| --- | --- |
+| `ytDHqoavjUulU.720p.webm` | 720p quality |
+| `ytDHqoavjUulU.en.vtt` | English subtitles |
+| `ytDHqoavjUulU.dub.es.m4a` | Spanish audio |
+| `ytDHqoavjUulU.dub.es.vtt` | Spanish captions matching the dub |
+
+Language codes and filenames above illustrate the convention. Only tracks
+on disk are available. Use audio files synchronized to the full video.
+The player prefers chapters from the info JSON. For videos without chapters,
+add an array of `{"start_time": 0, "title": "Introduction"}` entries in
+`src/extras/<id>/chapters.json`, ordered by start time in seconds.

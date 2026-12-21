@@ -1,44 +1,15 @@
-{% macro icon(name, extra="") -%}
-<svg class="icon {{ extra }}" aria-hidden="true"><use href="/static/icons.svg#{{ name }}"/></svg>
-{%- endmacro %}
+{% extends "base.html" %}
 {% macro tool(id, name, label) -%}
 <button id="{{ id }}" aria-label="{{ label }}" data-tip="{{ label }}">{{ icon(name) }}</button>
 {%- endmacro %}
 {% set video = data.video %}
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <title>{{ video.title }} - MyTube</title>
-  <link rel="icon" href="/static/logo.svg">
-  <link rel="stylesheet" href="/static/watch.css">
+{% block title %}{{ video.title }} - MyTube{% endblock %}
+{% block head %}
   <link rel="stylesheet" href="/static/player.css">
   <script id="watch-data" type="application/json">{{ data|tojson }}</script>
   <script type="module" src="/static/watch.js"></script>
-</head>
-<body>
-<header>
-  <div class="header-group">
-    <button class="circle" id="nav" aria-label="Menu">{{ icon("menu") }}</button>
-    <a class="brand" href="/" aria-label="MyTube home"><img src="/static/logo.svg" alt="">MyTube</a>
-  </div>
-  <div class="header-group search-group">
-    <button class="circle" id="back" aria-label="Back">{{ icon("back") }}</button>
-    <form id="search" role="search">
-      <input id="query" type="search" aria-label="Search" placeholder="Search" autocomplete="off">
-      <button type="submit" aria-label="Search" title="Search">{{ icon("search") }}</button>
-      <div class="popup" id="suggestions" hidden></div>
-    </form>
-    <button class="circle pill" id="voice" title="Search with your voice" aria-label="Voice search">{{ icon("mic") }}</button>
-  </div>
-  <div class="header-group account">
-    <button class="circle" id="mobile-search" aria-label="Search">{{ icon("search") }}</button>
-    <button class="pill" id="create">{{ icon("plus") }}Create</button>
-    <button class="circle" id="notifications" aria-label="Notifications" title="Notifications">{{ icon("bell") }}</button>
-    <button id="account" aria-label="Account"><img src="/static/avatar.svg" alt=""></button>
-  </div>
-</header>
+{% endblock %}
+{% block main %}
 <main id="watch">
   <div id="stage">
     <canvas width="40" height="24" id="glow" aria-hidden="true"></canvas>
@@ -134,19 +105,8 @@
       <div class="panel-head"><h2></h2><button class="circle" aria-label="Close panel">{{ icon("close") }}</button></div>
       <div class="panel-content"></div>
     </section>
-    <nav id="topics" aria-label="Filter related videos">
-      <button aria-label="Previous topics" class="circle" hidden>{{ icon("chevron") }}</button>
-      <div id="filters"></div>
-      <button aria-label="More topics" class="circle" hidden>{{ icon("chevron") }}</button>
-    </nav>
+    {{ topics("Filter related videos") }}
     <div id="recommendations"></div>
   </aside>
 </main>
-<div class="popup" id="popup" hidden></div>
-<dialog id="dialog" aria-labelledby="dialog-title">
-  <div class="panel-head"><h2 id="dialog-title"></h2><button class="circle" aria-label="Close">{{ icon("close") }}</button></div>
-  <div id="dialog-body"></div>
-</dialog>
-<div id="toast" role="status" hidden></div>
-</body>
-</html>
+{% endblock %}

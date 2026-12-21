@@ -1,13 +1,16 @@
 export const $ = selector => document.querySelector(selector);
-export const data = JSON.parse($('#watch-data').textContent);
+export const data = JSON.parse($('#watch-data, #home-data').textContent);
 export const info = data.video;
 export const clamp = (n, min, max) => Math.max(min, Math.min(n, max));
 const counts = new Intl.NumberFormat('en-US', {notation:'compact', maximumSignificantDigits:3, roundingMode:'trunc'});
 export const compact = n => counts.format(n);
 export const storage = {
   get(key, fallback) {
-    try { return JSON.parse(localStorage.getItem('mytube:' + key)) ?? fallback; }
-    catch { return fallback; }
+    try {
+      const value = JSON.parse(localStorage.getItem('mytube:' + key));
+      if (Array.isArray(fallback) && !Array.isArray(value)) return fallback;
+      return value ?? fallback;
+    } catch { return fallback; }
   },
   set(key, value) {
     try { localStorage.setItem('mytube:' + key, JSON.stringify(value)); }

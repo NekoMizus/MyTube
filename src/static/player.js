@@ -89,6 +89,12 @@ video.addEventListener('play', () => {
   control('#play','pause','Pause (k)');
   showControls();
 });
+video.addEventListener('playing', () => {
+  const recent = storage.get('history', []);
+  if (recent[0] !== info.id) {
+    storage.set('history', [info.id, ...recent.filter(id => id !== info.id)]);
+  }
+});
 video.addEventListener('pause', () => {
   control('#play','play','Play (k)');
   showControls();

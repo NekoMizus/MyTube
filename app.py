@@ -1,4 +1,4 @@
-"""Local MyTube watch page."""
+"""Local MyTube library and watch pages."""
 
 from pathlib import Path
 import subprocess
@@ -7,7 +7,7 @@ from threading import Lock
 from flask import Flask, abort, render_template, request, send_from_directory
 
 from src.download import download
-from src.library import library, public_asset, video_info, watch_data
+from src.library import home_data, library, public_asset, video_info, watch_data
 from src.prepare import VIDEO_ID, VIDEOS
 
 
@@ -39,7 +39,7 @@ def create_app(config=None):
 
     @app.get("/")
     def home():
-        return render_template("empty.html", home=True)
+        return render_template("home.html", data=home_data(Path(app.config["VIDEOS"])))
 
     @app.get("/watch")
     def watch():

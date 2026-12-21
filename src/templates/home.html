@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block head %}
+  <link rel="stylesheet" href="/static/home.css">
+  <script id="home-data" type="application/json">{{ data|tojson }}</script>
+  <script type="module" src="/static/home.js"></script>
+{% endblock %}
+{% block main %}
+<dialog id="drawer" aria-label="Navigation">
+  <div class="header-group">
+    <button class="circle" aria-label="Close menu">{{ icon("menu") }}</button>
+    <a class="brand" href="/"><img src="/static/logo.svg" alt="">MyTube</a>
+  </div>
+</dialog>
+<nav id="sidebar" aria-label="Main navigation">
+  <div>
+    <a href="/" data-feed="home">{{ icon("home") }}Home</a>
+    <a href="?feed=subscriptions" data-feed="subscriptions">{{ icon("subscriptions") }}Subscriptions</a>
+  </div>
+  <div>
+    <h2>You</h2>
+    <a href="?feed=history" data-feed="history">{{ icon("history") }}History</a>
+    <a href="?feed=saved" data-feed="saved">{{ icon("clock") }}Watch later</a>
+    <a href="?feed=liked" data-feed="liked">{{ icon("like") }}Liked videos</a>
+    <a href="?feed=downloads" data-feed="downloads">{{ icon("download") }}Downloads</a>
+  </div>
+  <div id="channels" hidden>
+    <h2>Channels</h2>
+  </div>
+  <div class="library-tools">
+    <a href="{{ url_for('watch') }}">{{ icon("play") }}Watch a local video</a>
+    <button id="help">{{ icon("keys") }}Keyboard shortcuts</button>
+  </div>
+</nav>
+<main id="home">
+  {{ topics("Filter videos") }}
+  <h1 id="heading" hidden></h1>
+  <section id="grid" aria-label="Videos"></section>
+  <div id="no-results" class="empty-feed" role="status" hidden>
+    {{ icon("search") }}
+    <h2></h2>
+    <p></p>
+    {% with form_id="search-video-id" %}{% include "video-form.html" %}{% endwith %}
+    <a class="pill" href="/">Back to home</a>
+  </div>
+  <button class="pill" id="restore" hidden>Restore hidden videos</button>
+  {% if data.videos %}
+  <noscript>
+    {% include "video-form.html" %}
+    {% for item in data.videos %}
+      <a class="menu-item" href="{{ item.url }}">{{ item.title }}</a>
+    {% endfor %}
+  </noscript>
+  {% else %}
+  <section class="empty-feed" id="welcome">
+    {{ icon("subscriptions") }}
+    <h1>Watch your first video</h1>
+    {% include "video-form.html" %}
+  </section>
+  {% endif %}
+</main>
+{% endblock %}
