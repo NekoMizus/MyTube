@@ -1,196 +1,182 @@
-"""Read local download snapshots, exposing only public page data."""
+"""Build the public Home and Watch data from the shared SQLite catalog."""
 
-from datetime import datetime, timezone
-from functools import lru_cache
-import json
-import math
 from pathlib import Path
-import re
+from threading import Lock
 
-from flask import url_for
+from flask import current_app, url_for
 
-from .prepare import VIDEO_ID, VIDEO_TYPES, original
+from .accounts import database
+from .catalog import (AUDIO, CAPTIONS, COMMENT_FLAGS, QUALITY, SUMMARY, import_library,
+                      import_video, modified)
 
 EXTRAS = Path(__file__).parent / "extras"
-IMAGE_TYPES = ("webp", "jpg", "png", "jpeg", "avif")
-QUALITY = re.compile(r"(\d{2,4})p\.(?:webm|mp4)")
-CAPTIONS = re.compile(r"(dub\.)?([a-zA-Z0-9_-]{2,32})\.vtt")
-AUDIO = re.compile(r"dub\.([a-zA-Z0-9_-]{2,32})\.(?:opus|m4a|mp3|ogg|webm)")
-TEXT_FIELDS = ("title", "channel", "uploader_id", "upload_date", "topic")
-NUMBER_FIELDS = ("duration", "view_count", "timestamp")
-SUMMARY = TEXT_FIELDS + NUMBER_FIELDS + ("channel_is_verified",)
-DETAILS = ("channel_follower_count", "description", "like_count",
-           "chapters", "fps", "height", "language")
-COMMENT = ("id", "parent", "author", "text", "like_count", "timestamp", "_time_text",
-           "author_is_uploader", "is_favorited", "is_pinned", "author_is_verified")
 
 
-def video_folders(root):
-    for folder in sorted(root.glob("yt*")):
-        if VIDEO_ID.fullmatch(folder.name[2:]) and not folder.is_symlink() and folder.is_dir():
-            yield folder.name[2:], folder
+def init_library(app):
+    app.extensions["library_lock"] = Lock()
+    with app.app_context():
+        database().executescript(Path(__file__).with_suffix(".sql").read_text(encoding="utf-8"))
+        sync_library(force=True)
+
+    @app.cli.command("import-library")
+    def import_downloads():
+        """Index manual downloads and changes to existing playback files."""
+        sync_library(force=True)
+        count = database().execute("SELECT count(*) FROM imports").fetchone()[0]
+        print(f"Indexed {count} video folders.")
 
 
-def library(root):
-    return {key: folder for key, folder in video_folders(root) if original(folder)}
+def sync_library(*, force=False):
+    """Index manual downloads on startup and when new folders appear."""
+    root = Path(current_app.config["VIDEOS"])
+    state = current_app.extensions
+    with state["library_lock"]:
+        stamp = modified(root)
+        if force or state.get("library_stamp") != stamp:
+            import_library(root, EXTRAS)
+            state["library_stamp"] = stamp
 
 
-def public_asset(root, video_id, filename):
-    if not VIDEO_ID.fullmatch(video_id):
-        return None
-    folder = root / f"yt{video_id}"
-    path = folder / filename
-    if folder.is_symlink() or path.is_symlink() or not path.is_file():
-        return None
-    if re.fullmatch(r"channel\.jpg|related-[\w-]{11}\.jpg", filename):
-        return path
-    if filename.startswith(folder.name + "."):
-        suffix = filename[len(folder.name) + 1:]
-        if (suffix in VIDEO_TYPES + IMAGE_TYPES + ("poster.webp", "previews.jpg")
-                or QUALITY.fullmatch(suffix) or CAPTIONS.fullmatch(suffix)
-                or AUDIO.fullmatch(suffix)):
-            return path
-    return None
+def index_download(folder, info=None):
+    with current_app.extensions["library_lock"]:
+        import_video(folder, EXTRAS, info=info)
 
 
-def read_json(path, fallback):
-    if not path.is_file() or path.is_symlink():
-        return fallback
-    try:
-        value = json.loads(path.read_text(encoding="utf-8"))
-    except (ValueError, OSError):
-        return fallback
-    return value if isinstance(value, type(fallback)) else fallback
+def media_url(video_id, filename):
+    return url_for("media", video_id=video_id, filename=filename)
 
 
-def pick(data, keys):
-    return {key: data[key] for key in keys if key in data}
-
-
-@lru_cache(maxsize=128)
-def metadata(path, mtime):
-    # Discard the large format lists and signed stream URLs before caching.
-    raw = read_json(path, {})
-    info = pick(raw, SUMMARY + DETAILS)
-    categories = raw.get("categories")
-    if isinstance(categories, list) and categories and isinstance(categories[0], str):
-        info.setdefault("topic", categories[0])
-    return info
-
-
-def media_url(folder, filename):
-    return url_for("media", video_id=folder.name[2:], filename=filename)
-
-
-def video_info(folder):
-    path = folder / (folder.name + ".info.json")
-    return metadata(path, path.stat().st_mtime_ns if path.is_file() else None)
-
-
-def card(info, video_id, thumbnail, *, local):
-    item = {key: info[key] for key in TEXT_FIELDS if isinstance(info.get(key), str)}
-    for key in NUMBER_FIELDS:
-        value = info.get(key)
-        if type(value) is int or (type(value) is float and math.isfinite(value)):
-            item[key] = value
-    if isinstance(info.get("channel_is_verified"), bool):
-        item["channel_is_verified"] = info["channel_is_verified"]
-    if "timestamp" not in item and "upload_date" in item:
-        try:
-            date = datetime.strptime(item["upload_date"], "%Y%m%d")
-            item["timestamp"] = int(date.replace(tzinfo=timezone.utc).timestamp())
-        except ValueError:
-            pass
-    item.update(id=video_id, thumbnail=thumbnail, url=url_for("watch", v=video_id), local=local)
-    item["title"] = item.get("title") or video_id
+def card(row, *, suggestion=False):
+    item = {key: row[key] for key in SUMMARY if row[key] is not None}
+    if "channel_is_verified" in item:
+        item["channel_is_verified"] = bool(item["channel_is_verified"])
+    key = row["id"]
+    local = not suggestion and bool(row["original"])
+    item.update(id=key, url=url_for("watch", v=key), local=local)
+    item["title"] = item.get("title") or key
     item["channel"] = item.get("channel") or ("Local video" if local else "YouTube")
+    if suggestion:
+        item["thumbnail"] = (media_url(row["video_id"], row["thumbnail"]) if row["thumbnail"]
+                             else f"https://i.ytimg.com/vi/{key}/mqdefault.jpg")
+        return item
+    if row["channel_id"]:
+        item["channel_id"] = row["channel_id"]
+    if row["cached_avatar"]:
+        item["avatar"] = url_for("channels.thumbnail", key=row["channel_id"])
+    elif row["avatar"]:
+        item["avatar"] = media_url(key, row["avatar"])
+    if row["list_position"] is not None:
+        item["list_position"] = row["list_position"]
+    item["thumbnail"] = media_url(key, row["thumbnail"]) if row["thumbnail"] else ""
+    if not item["thumbnail"] and row["cached_thumbnail"]:
+        item["thumbnail"] = url_for("channels.thumbnail", key=key)
     return item
 
 
-def summary(folder, *, local=True):
-    info = video_info(folder)
-    thumb = next((media_url(folder, p.name) for ext in IMAGE_TYPES + ("poster.webp",)
-                  if (p := folder / f"{folder.name}.{ext}").is_file() and not p.is_symlink()), "")
-    return card(info, folder.name[2:], thumb, local=local), info
+def add_suggestions(items, video_id=None):
+    # Home has already selected every listing. Watch has only selected local videos.
+    listings = {}
+    if video_id:
+        listings = {row["id"]: row for row in database().execute("""
+            SELECT * FROM video_cards WHERE original IS NULL AND (has_info OR list_position IS NOT NULL)
+                AND id IN (SELECT id FROM related_videos WHERE video_id = ?)
+        """, (video_id,))}
+    for row in database().execute("""
+        SELECT r.*, f.filename AS thumbnail FROM related_videos r JOIN videos v ON v.id = r.video_id
+        LEFT JOIN video_files f ON f.video_id = r.video_id AND f.filename = 'related-' || r.id || '.jpg'
+        WHERE (v.original IS NOT NULL OR v.has_info) AND (? IS NULL OR r.video_id = ?)
+        ORDER BY r.video_id, r.position
+    """, (video_id, video_id)):
+        key = row["id"]
+        if key not in items and key != video_id:
+            items[key] = card(listings[key]) if key in listings else card(row, suggestion=True)
 
 
-def related_videos(folder, known):
-    video_id = folder.name[2:]
-    for item in read_json(EXTRAS / video_id / "related.json", []):
-        key = item.get("id") if isinstance(item, dict) else None
-        if not isinstance(key, str) or not VIDEO_ID.fullmatch(key) or key in known:
-            continue
-        cached = f"related-{key}.jpg"
-        thumb = (media_url(folder, cached) if public_asset(folder.parent, video_id, cached)
-                 else f"https://i.ytimg.com/vi/{key}/mqdefault.jpg")
-        yield card(item, key, thumb, local=False)
-
-
-def recommendations(videos, video_id, allow_download):
-    related = [summary(path)[0] for key, path in videos.items() if key != video_id]
+def home_data(*, allow_download, channel):
+    sync_library()
+    rows = database().execute("""
+        SELECT * FROM video_cards
+        WHERE original IS NOT NULL OR (? AND (has_info OR list_position IS NOT NULL))
+        ORDER BY original IS NULL, list_position IS NOT NULL, list_position, id
+    """, (allow_download,))
+    items = {row["id"]: card(row) for row in rows}
     if allow_download:
-        related.extend(related_videos(videos[video_id], videos))
-    return related
+        add_suggestions(items)
+
+    channels = []
+    for row in database().execute("""
+        SELECT id, name, handle, subscribers, verified, videos_updated,
+               CASE WHEN id = ? OR handle = ? THEN description END AS description,
+               EXISTS (SELECT 1 FROM thumbnails WHERE id = c.id) AS cached_avatar
+        FROM channels c
+        WHERE ? OR EXISTS (SELECT 1 FROM videos WHERE channel_id = c.id AND original IS NOT NULL)
+        ORDER BY name COLLATE NOCASE
+    """, (channel, channel, allow_download)):
+        profile = {"channel_id": row["id"], "channel": row["name"], "uploader_id": row["handle"],
+                   "channel_follower_count": row["subscribers"], "channel_is_verified": bool(row["verified"]),
+                   "description": row["description"], "listed": row["videos_updated"] is not None}
+        if row["cached_avatar"]:
+            profile["avatar"] = url_for("channels.thumbnail", key=row["id"])
+        channels.append(profile)
+    return {"videos": list(items.values()), "channels": channels}
 
 
-def home_data(root: Path, *, allow_download: bool) -> dict:
-    """Prefer playable files, then metadata-only entries, then related videos."""
-    items = {}
-    sources = []
-    for key, folder in video_folders(root):
-        local = bool(original(folder))
-        if not local and not allow_download:
-            continue
-        item, info = summary(folder, local=local)
-        if not local and not info:
-            continue
-        if public_asset(folder.parent, key, "channel.jpg"):
-            item["avatar"] = media_url(folder, "channel.jpg")
-        items[key] = item
-        if allow_download:
-            sources.append(folder)
-    for folder in sources:
-        for item in related_videos(folder, items):
-            items[item["id"]] = item
-    return {"videos": sorted(items.values(), key=lambda item: not item["local"])}
+def first_video():
+    query = "SELECT min(id) FROM videos WHERE original IS NOT NULL"
+    video_id = database().execute(query).fetchone()[0]
+    if video_id is None:
+        # A manual download may have finished inside a previously empty folder.
+        sync_library(force=True)
+        video_id = database().execute(query).fetchone()[0]
+    return video_id
 
 
-def watch_data(videos, video_id, *, allow_download, allow_comments):
-    folder = videos[video_id]
-    extras = EXTRAS / video_id
-    current, info = summary(folder)
-    files = {p.name: media_url(folder, p.name) for p in folder.iterdir()
-             if public_asset(folder.parent, video_id, p.name)}
-    current.update(pick(info, DETAILS))
-    current["poster"] = files.get(folder.name + ".poster.webp", current["thumbnail"])
-    current["previews"] = files.get(folder.name + ".previews.jpg")
-    current["chapters"] = info.get("chapters") or read_json(extras / "chapters.json", [])
-    sources = [{"height": info.get("height"), "url": files[original(folder).name]}]
+def read_comments(video_id):
+    comments = []
+    for row in database().execute("SELECT * FROM comments WHERE video_id = ? ORDER BY position", (video_id,)):
+        comments.append({key: bool(row[key]) if key in COMMENT_FLAGS else row[key]
+                         for key in row.keys() if key not in ("position", "video_id") and row[key] is not None})
+    return comments
+
+
+def watch_data(video_id, *, allow_download, allow_comments):
+    db = database()
+    row = db.execute("""
+        SELECT c.*, v.description, v.like_count, v.fps, v.height, v.language
+        FROM video_cards c JOIN videos v USING (id)
+        WHERE c.id = ? AND c.original IS NOT NULL
+    """, (video_id,)).fetchone()
+    if not row:
+        return None
+    current = card(row)
+    for key in ("description", "like_count", "fps", "height", "language", "channel_follower_count"):
+        if row[key] is not None:
+            current[key] = row[key]
+    files = {name: media_url(video_id, name) for name, in db.execute(
+        "SELECT filename FROM video_files WHERE video_id = ? ORDER BY filename", (video_id,))}
+    prefix = f"yt{video_id}."
+    current["poster"] = files.get(prefix + "poster.webp", current["thumbnail"])
+    current["previews"] = files.get(prefix + "previews.jpg")
+    current["chapters"] = [dict(chapter) for chapter in db.execute("""
+        SELECT title, start_time, end_time FROM chapters WHERE video_id = ? ORDER BY position
+    """, (video_id,))]
+    sources = [{"height": row["height"], "url": media_url(video_id, row["original"])}]
     tracks, audio = [], []
-    for name, url in sorted(files.items()):
-        suffix = name.removeprefix(folder.name + ".")
+    for name, url in files.items():
+        suffix = name.removeprefix(prefix)
         if match := QUALITY.fullmatch(suffix):
             sources.append({"height": int(match[1]), "url": url})
         elif match := CAPTIONS.fullmatch(suffix):
             tracks.append({"lang": match[2], "dub": bool(match[1]), "url": url})
         elif match := AUDIO.fullmatch(suffix):
             audio.append({"lang": match[1], "url": url})
-    comments = read_comments(folder) if allow_comments else []
-    current["avatar"] = files.get("channel.jpg") or next(
-        (c.get("avatar") for c in comments if c.get("author_is_uploader")), None)
+    comments = read_comments(video_id) if allow_comments else []
+    if not current.get("avatar"):
+        current["avatar"] = next((c.get("avatar") for c in comments if c.get("author_is_uploader")), None)
+    related = {r["id"]: card(r) for r in db.execute("""
+        SELECT * FROM video_cards WHERE original IS NOT NULL AND id != ? ORDER BY id
+    """, (video_id,))}
+    if allow_download:
+        add_suggestions(related, video_id)
     return {"video": current, "sources": sources, "tracks": tracks, "audio": audio,
-            "comments": comments, "related": recommendations(videos, video_id, allow_download)}
-
-
-def read_comments(folder):
-    comments = []
-    for row in read_json(folder / (folder.name + ".comments.json"), []):
-        if not isinstance(row, dict) or not row.get("id"):
-            continue
-        comment = pick(row, COMMENT)
-        avatar = row.get("author_thumbnail") or ""
-        if isinstance(avatar, str) and avatar.startswith(
-                ("https://yt3.ggpht.com/", "https://yt3.googleusercontent.com/")):
-            comment["avatar"] = avatar
-        comments.append(comment)
-    return comments
+            "comments": comments, "related": list(related.values()), "has_info": bool(row["has_info"])}

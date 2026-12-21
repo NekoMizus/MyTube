@@ -252,3 +252,10 @@ kbd {font:500 14px Roboto,sans-serif;color:#ccc;white-space:nowrap}
   .actions #save span {display:none}
   .comment .avatar {width:30px;height:30px}
 }
+
+.create-options {border-top:1px solid #ffffff26;margin-top:20px;padding-top:8px}
+.channel-form [role=status] {font-size:14px;line-height:1.5}
+[role=status] a {color:var(--link)}
+.channel-about {white-space:pre-line;line-height:1.6}
+.owner,#channel,.channel-text {min-width:0}
+.channel-text {overflow-wrap:anywhere}

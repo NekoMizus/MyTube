@@ -1,7 +1,6 @@
 """Generate optional offline playback assets next to a yt-dlp download."""
 
 import argparse
-import json
 from pathlib import Path
 import re
 import subprocess
@@ -32,12 +31,10 @@ def render(source, suffix, *options):
     temporary.replace(output)
 
 
-def prepare(folder, heights):
+def prepare(folder, heights, info):
     source = original(folder)
     if not source:
         raise SystemExit(f"No video in {folder}")
-    info_path = source.with_suffix(".info.json")
-    info = json.loads(info_path.read_text(encoding="utf-8")) if info_path.exists() else {}
     render(source, ".poster.webp", "-ss", "2", "-frames:v", "1", "-quality", "91")
     # One preview every five seconds, ten tiles across.
     duration = info.get("duration")
@@ -62,4 +59,12 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if not VIDEO_ID.fullmatch(args.id):
         parser.error("Expected an 11-character video ID")
-    prepare(VIDEOS / f"yt{args.id}", args.heights)
+    from app import create_app
+    from .accounts import database
+    from .library import index_download
+
+    with create_app().app_context():
+        folder = VIDEOS / f"yt{args.id}"
+        row = database().execute("SELECT duration, height FROM videos WHERE id = ?", (args.id,)).fetchone()
+        prepare(folder, args.heights, dict(row) if row else {})
+        index_download(folder)

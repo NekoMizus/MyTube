@@ -38,7 +38,7 @@ another default.
 | Permission | What it allows |
 | --- | --- |
 | Watch videos | Browse, search and play the shared library. Required for other video features. |
-| Add videos | Run server downloads of YouTube videos and metadata, including missing details. |
+| Add videos | Download videos, add channels and refresh channel metadata and video lists. |
 | View comments | Read downloaded comments and write comments and replies in this browser. |
 
 The initial **Members** category allows watching and comments. Users can
@@ -53,8 +53,9 @@ Refresh an open page to update its controls.
 
 MyTube creates `instance/accounts.sqlite3` automatically. Keep this file
 private and include it in backups. It contains password hashes, signup
-requests, invitation records, permissions, sessions and the signing key.
-Deleting it reopens first-account setup. Videos are shared across accounts.
+requests, invitation records, permissions, sessions, the signing key and the
+[shared library](downloads.md#library-storage). Deleting it loses channel
+imports and reopens first-account setup.
 [Browser history and preferences](browsing.md) stay on each device.
 
 Sign out from the avatar menu to end a session. Sessions expire after

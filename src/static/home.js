@@ -1,25 +1,31 @@
 import { $, data, el, icon, button, clock, compact, ago, menuItem, menu, modal, storage, storagePrefix, toast, search } from './ui.js';
 import { matches, setupHeader, setupTopicScroll, share, toggleList } from './browse.js';
+import { addChannel, channelKey, channelUrl, isSubscribed, showProfile } from './channel.js';
 
 const { videos } = data;
 const params = new URLSearchParams(location.search);
 const query = params.get('q')?.trim();
-const channel = params.get('channel');
 const sidebar = $('#sidebar');
 const sections = [...sidebar.querySelectorAll('[data-feed]')];
 const section = sections.find(link => link.dataset.feed === params.get('feed')) || sections[0];
-const feed = query ? 'search' : channel ? 'channel' : section.dataset.feed;
 const drawer = $('#drawer');
 const desktop = matchMedia('(min-width: 1200px)');
 const byId = new Map(videos.map(item => [item.id, item]));
-// Related snapshots sometimes have just the channel name. Reuse known local handles.
-const handles = new Map(videos.filter(v => v.uploader_id).map(v => [v.channel, v.uploader_id]));
-const owner = item => item.uploader_id || handles.get(item.channel) || item.channel;
-const channels = new Map();
+const channels = new Map(data.channels.map(item => [item.channel_id, item]));
+const handles = new Map(data.channels.filter(c => c.uploader_id).map(c => [c.uploader_id, c.channel_id]));
+// Keep older handle links and suggestions that have only a display name working.
+const names = new Map(videos.filter(v => v.uploader_id).map(v => [v.channel, handles.get(v.uploader_id) || channelKey(v)]));
+const owner = item => item.channel_id || handles.get(item.uploader_id) || item.uploader_id ||
+  names.get(item.channel) || item.channel;
 for (const item of videos) {
-  if (!channels.has(owner(item)) || item.avatar) channels.set(owner(item), item);
+  const key = owner(item);
+  if (!channels.has(key)) channels.set(key, item);
+  else if (item.avatar && !channels.get(key).avatar) channels.get(key).avatar = item.avatar;
 }
-const channelUrl = item => '?channel=' + encodeURIComponent(owner(item));
+const channel = handles.get(params.get('channel')) || params.get('channel');
+const feed = query ? 'search' : channel ? 'channel' : section.dataset.feed;
+const profile = channels.get(channel);
+if ($('#first-channel')) $('#first-channel').onclick = addChannel;
 
 setupHeader(videos);
 $('#query').value = query || '';
@@ -79,7 +85,7 @@ $('#account').onclick = event => {
 };
 const subscribed = () => {
   const subscriptions = storage.get('subscriptions', []);
-  return videos.filter(item => subscriptions.includes(owner(item))).sort(newest);
+  return videos.filter(item => isSubscribed(subscriptions, channels.get(owner(item)))).sort(newest);
 };
 $('#notifications').onclick = () => {
   const links = subscribed().map(item => menuItem('play', item.title, item.url));
@@ -154,7 +160,7 @@ function card(item, saved) {
   const photo = el('a','',avatar(item));
   photo.tabIndex = -1;
   photo.ariaLabel = item.channel;
-  author.href = photo.href = channelUrl(item);
+  author.href = photo.href = channelUrl(channels.get(owner(item)));
 
   const stats = [];
   if (item.view_count != null) stats.push(compact(item.view_count) + (item.view_count === 1 ? ' view' : ' views'));
@@ -194,6 +200,23 @@ function card(item, saved) {
 
 function newest(a,b) {
   return (b.timestamp || 0) - (a.timestamp || 0);
+}
+
+// Once a channel has a real upload list, don't mix in name-only suggestions.
+const uploads = feed === 'channel' ? videos.filter(v => owner(v) === channel &&
+  (!profile?.listed || v.local || v.channel_id === channel)) : [];
+let sort = 'Latest';
+if (feed === 'channel' && profile) {
+  showProfile(profile, avatar(profile), uploads.length);
+  $('#channel-videos').hidden = !uploads.length;
+  const controls = $('#channel-videos').querySelectorAll('button');
+  for (const control of controls) {
+    control.onclick = () => {
+      sort = control.textContent;
+      for (const option of controls) option.ariaPressed = String(option === control);
+      render();
+    };
+  }
 }
 
 const filters = $('#filters');
@@ -242,8 +265,11 @@ function render() {
       hint = 'Try a different title, channel or topic.';
       break;
     case 'channel':
-      items = videos.filter(v => owner(v) === channel);
-      heading = items[0]?.channel || channel;
+      items = uploads.slice().sort((a,b) => newest(a,b) || (a.list_position || 0) - (b.list_position || 0));
+      if (sort === 'Popular') items.sort((a,b) => (b.view_count || 0) - (a.view_count || 0));
+      if (sort === 'Oldest') items.reverse();
+      heading = profile ? '' : channel;
+      if (profile?.channel_id && $('#create')) hint = 'Select Update video list to check for new uploads.';
       break;
     case 'subscriptions':
       items = subscribed();
@@ -277,8 +303,20 @@ function render() {
   for (const option of filters.children) option.ariaPressed = String(option.textContent === selected);
   $('#heading').hidden = !heading;
   $('#heading').textContent = heading;
-  document.title = heading ? heading + ' - MyTube' : 'MyTube';
-  $('#grid').replaceChildren(...items.map(v => card(v,saved)));
+  const title = feed === 'channel' && profile ? profile.channel : heading;
+  document.title = title ? title + ' - MyTube' : 'MyTube';
+  const grid = $('#grid');
+  const more = $('#show-more');
+  let offset = 0;
+  function appendVideos() {
+    const batch = items.slice(offset, offset + 48);
+    grid.append(...batch.map(v => card(v, saved)));
+    offset += batch.length;
+    more.hidden = offset >= items.length;
+  }
+  grid.replaceChildren();
+  more.onclick = appendVideos;
+  appendVideos();
   $('#no-results').hidden = !!items.length;
   $('#no-results h2').textContent = query ? 'No results found' : 'No videos here yet';
   $('#no-results p').textContent = hint;

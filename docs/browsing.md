@@ -27,11 +27,32 @@ and new comments stay in this browser, separated by MyTube account. The
 admin keeps the browser’s existing library preferences and history. Shared
 links point to your local server and require sign-in.
 
+## Channels
+
+With **Add videos**, choose **Create → Add a channel** and enter a YouTube
+channel URL, @handle or channel ID. MyTube saves the profile, avatar and
+available listings and thumbnails for videos, Shorts and streams. Large
+channels can take a few minutes. This skips media, subtitles and comments.
+
+Open a channel from the sidebar or select its name on Home or Watch.
+Sort by **Latest**, **Popular** or **Oldest**. **Subscribe** adds the channel
+to this browser’s Subscriptions feed.
+
+- **Update metadata** refreshes the channel name, handle, description,
+  subscriber count, verification and avatar when available.
+- **Update video list** checks all upload tabs, updates listings and retries
+  missing thumbnails. It keeps your downloads even if an upload disappears.
+
+The channel list uses information from YouTube’s listing pages. Dates and
+view counts can be approximate. Opening a video starts the usual watch
+download, including more detailed metadata. Accounts without **Add videos**
+see only channels and videos with local media.
+
 ## Where the feed comes from
 
-Home reads the [download folders](downloads.md) on each visit. It uses the
-first category in a video’s metadata as its topic. An optional `channel.jpg`
-in the video folder supplies the channel picture.
+Home reads the [SQLite library](downloads.md#library-storage). The first
+category in a video’s metadata supplies its topic. An optional `channel.jpg`
+in the video folder supplies a fallback channel picture.
 
 To suggest videos alongside an existing video, put a JSON array in
 `src/extras/<id>/related.json`. Each entry needs a video ID. This example

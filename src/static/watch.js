@@ -1,14 +1,13 @@
 import { $, data, info, el, icon, button, clock, compact, ago, menuItem, menu, modal, toast, storage, shortcuts } from './ui.js';
 import { seek, openPanel, goTo, setNext, setPlaybackMode } from './player.js';
 import { setupHeader, setupTopicScroll, share, toggleList } from './browse.js';
+import { isSubscribed, setupSubscription } from './channel.js';
 import { prose } from './comments.js';
 
 const video = $('#video');
 const list = [info,...data.related];
 const saved = storage.get('saved', []);
-const subscriptions = storage.get('subscriptions', []);
 const dismissed = storage.get('dismissed', []);
-const channel = info.uploader_id || info.channel;
 const date = info.timestamp ? new Date(info.timestamp * 1000) : null;
 const exactDate = date?.toLocaleDateString('en-US', {month:'short',day:'numeric',year:'numeric'}) || '';
 const views = info.view_count || 0;
@@ -28,21 +27,9 @@ function updateSave() {
 $('#save').onclick = () => save(info);
 updateSave();
 
-function subscribe() {
-  const sub = $('#subscribe');
-  const joined = subscriptions.includes(channel);
-  sub.classList.toggle('white',!joined);
-  sub.ariaPressed = String(joined);
-  sub.replaceChildren(...(joined ? [icon('bell'),'Subscribed'] : ['Subscribe']));
-}
-$('#subscribe').onclick = () => {
-  toggleList(subscriptions,'subscriptions',channel);
-  subscribe();
-};
-subscribe();
+setupSubscription(info);
 $('#subscribers').textContent = info.channel_follower_count != null
   ? compact(info.channel_follower_count) + ' subscribers' : info.uploader_id || '';
-$('#channel').onclick = () => showList(info.channel,list.filter(v => v.channel === info.channel));
 
 let rating = storage.get('rating:' + info.id,0);
 function rate(type) {
@@ -195,8 +182,11 @@ function showList(name,items,empty='No videos here yet.') {
   modal(name,...(content.length ? content : [el('p','secondary',empty)]));
 }
 const watchLater = () => showList('Watch later',list.filter(v => saved.includes(v.id)));
-const subscribed = () => list.filter(v => subscriptions.includes(v.uploader_id || v.channel) ||
-  (v.channel === info.channel && subscriptions.includes(channel)));
+const subscribed = () => {
+  const subscriptions = storage.get('subscriptions', []);
+  return list.filter(v => isSubscribed(subscriptions, v) ||
+    (v.channel === info.channel && isSubscribed(subscriptions, info)));
+};
 function accountMenu(anchor) {
   menu(anchor,$('#account-options').content.cloneNode(true),
     menuItem('home','Home','/'),menuItem('download','Downloads',() => showList('Downloads',list.filter(v => v.local))),

@@ -5,15 +5,17 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from .library import CAPTIONS, IMAGE_TYPES, video_info
+from .accounts import database
+from .catalog import CAPTIONS, IMAGE_TYPES, video_info
 from .prepare import original
 
 CONFIG = Path(__file__).resolve().parents[1] / "config" / "yt-dlp"
 
 
 def download(folder):
+    """Return newly validated metadata so the importer can reuse it."""
     video = original(folder)
-    info = video_info(folder)
+    info = database().execute("SELECT 1 FROM videos WHERE id = ? AND has_info", (folder.name[2:],)).fetchone()
     if video and info:
         return
     if video:
@@ -39,7 +41,8 @@ def download(folder):
         source = original(stage)
         if not video and (not source or not source.stat().st_size):
             raise OSError("Missing video")
-        if not info and not video_info(stage):
+        details = None if info else video_info(stage)
+        if not info and not details:
             raise OSError("Missing metadata")
 
         for asset in stage.glob(folder.name + ".*"):
@@ -52,3 +55,4 @@ def download(folder):
             (stage / name).replace(folder / name)
         if not video:
             source.replace(folder / source.name)
+        return details

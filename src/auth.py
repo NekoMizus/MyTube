@@ -35,11 +35,12 @@ def authenticate():
             return redirect(url_for("home"))
         return
     if not g.user:
-        if request.endpoint == "media" or request.method == "POST":
+        if request.endpoint in ("media", "channels.thumbnail") or request.method == "POST":
             abort(401)
         endpoint = "auth.signup" if signup_mode() == "setup" else "auth.login"
         return redirect(url_for(endpoint, next=request.full_path.rstrip("?")))
-    if request.endpoint in ("home", "watch", "media", "download_video") and "watch" not in g.permissions:
+    library = request.blueprint == "channels" or request.endpoint in ("home", "watch", "media", "download_video")
+    if library and "watch" not in g.permissions:
         if request.endpoint in ("home", "watch"):
             return render_template("denied.html", message="Your account doesn’t have library access."), 403
         abort(403)

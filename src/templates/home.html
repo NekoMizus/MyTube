@@ -36,7 +36,31 @@
 <main id="home">
   {{ topics("Filter videos") }}
   <h1 id="heading" hidden></h1>
+  <section id="profile" aria-label="Channel" hidden>
+    <div class="profile-info">
+      <h1></h1>
+      <p id="channel-stats"></p>
+      <button id="channel-description" hidden><span></span>{{ icon("chevron") }}</button>
+    </div>
+    <div class="profile-actions">
+      <button class="pill" id="subscribe">Subscribe</button>
+      {% if 'download' in g.permissions %}
+      <button class="pill" data-update="metadata">Update metadata</button>
+      <button class="pill" data-update="videos">Update video list</button>
+      {% endif %}
+    </div>
+    <p role="status"></p>
+  </section>
+  <div id="channel-videos" hidden>
+    <h2>Videos</h2>
+    <div aria-label="Sort channel videos" role="group">
+      <button aria-pressed="true">Latest</button>
+      <button aria-pressed="false">Popular</button>
+      <button aria-pressed="false">Oldest</button>
+    </div>
+  </div>
   <section id="grid" aria-label="Videos"></section>
+  <button class="pill" id="show-more" hidden>Show more videos</button>
   <div id="no-results" class="empty-feed" role="status" hidden>
     {{ icon("search") }}
     <h2></h2>
@@ -60,6 +84,7 @@
     {% if 'download' in g.permissions %}
     <h1>Watch your first video</h1>
     {% include "video-form.html" %}
+    <button class="pill" id="first-channel">{{ icon("plus") }}Add a channel</button>
     {% else %}
     <h1>No videos yet</h1>
     <p>Videos added to your library will appear here.</p>

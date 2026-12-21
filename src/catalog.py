@@ -1,0 +1,230 @@
+"""Import local yt-dlp snapshots and playback files into SQLite."""
+
+from datetime import datetime, timezone
+import json
+import math
+import re
+
+from .accounts import database, transaction
+from .prepare import VIDEO_ID, VIDEO_TYPES, original
+
+CHANNEL_ID = re.compile(r"UC[a-zA-Z0-9_-]{22}")
+IMAGE_TYPES = ("webp", "jpg", "png", "jpeg", "avif")
+QUALITY = re.compile(r"(\d{2,4})p\.(?:webm|mp4)")
+CAPTIONS = re.compile(r"(dub\.)?([a-zA-Z0-9_-]{2,32})\.vtt")
+AUDIO = re.compile(r"dub\.([a-zA-Z0-9_-]{2,32})\.(?:opus|m4a|mp3|ogg|webm)")
+TEXT_FIELDS = ("title", "channel", "uploader_id", "upload_date", "topic")
+NUMBER_FIELDS = ("duration", "view_count", "timestamp")
+SUMMARY = TEXT_FIELDS + NUMBER_FIELDS + ("channel_is_verified",)
+COMMENT_TEXT = ("id", "parent", "author", "text", "_time_text")
+COMMENT_FLAGS = ("author_is_uploader", "is_favorited", "is_pinned", "author_is_verified")
+
+
+def public_asset(root, video_id, filename):
+    if not VIDEO_ID.fullmatch(video_id):
+        return None
+    folder = root / f"yt{video_id}"
+    path = folder / filename
+    if folder.is_symlink() or path.is_symlink() or not path.is_file():
+        return None
+    if re.fullmatch(r"channel\.jpg|related-[\w-]{11}\.jpg", filename):
+        return path
+    if filename.startswith(folder.name + "."):
+        suffix = filename[len(folder.name) + 1:]
+        if (suffix in VIDEO_TYPES + IMAGE_TYPES + ("poster.webp", "previews.jpg")
+                or QUALITY.fullmatch(suffix) or CAPTIONS.fullmatch(suffix)
+                or AUDIO.fullmatch(suffix)):
+            return path
+    return None
+
+
+def read_json(path, expected):
+    if path.is_symlink() or not path.is_file():
+        return None
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (ValueError, OSError, RecursionError):
+        return None
+    return value if isinstance(value, expected) else None
+
+
+def text(value):
+    return value if isinstance(value, str) else None
+
+
+def number(value):
+    if type(value) in (int, float) and 0 <= value < 2**63 and math.isfinite(value):
+        return value
+    return None
+
+
+def flag(value):
+    return value if isinstance(value, bool) else None
+
+
+def summary(raw):
+    item = {key: text(raw.get(key)) for key in TEXT_FIELDS}
+    item.update({key: number(raw.get(key)) for key in NUMBER_FIELDS})
+    item["channel_is_verified"] = flag(raw.get("channel_is_verified"))
+    categories = raw.get("categories")
+    if not item["topic"] and isinstance(categories, list) and categories:
+        item["topic"] = text(categories[0])
+    if item["timestamp"] is None and item["upload_date"]:
+        try:
+            date = datetime.strptime(item["upload_date"], "%Y%m%d")
+            item["timestamp"] = int(date.replace(tzinfo=timezone.utc).timestamp())
+        except ValueError:
+            pass
+    return item
+
+
+def video_info(folder):
+    raw = read_json(folder / (folder.name + ".info.json"), dict)
+    if not raw:
+        return {}
+    info = summary(raw)
+    for key in ("description", "language", "channel_id"):
+        info[key] = text(raw.get(key))
+    for key in ("channel_follower_count", "like_count", "fps", "height"):
+        info[key] = number(raw.get(key))
+    if not CHANNEL_ID.fullmatch(info["channel_id"] or ""):
+        info["channel_id"] = None
+    if isinstance(raw.get("chapters"), list):
+        info["chapters"] = raw["chapters"]
+    return info if any(value is not None for value in info.values()) else {}
+
+
+def save_info(db, video_id, info):
+    if info["channel_id"]:
+        db.execute("""
+            INSERT OR IGNORE INTO channels (id, name, handle, subscribers, verified)
+            VALUES (:channel_id, coalesce(:channel, :uploader_id, :channel_id), :uploader_id,
+                    :channel_follower_count, :channel_is_verified)
+        """, info)
+    db.execute("""
+        UPDATE videos SET has_info = 1, title = :title, channel = :channel,
+            channel_id = coalesce(:channel_id, channel_id), uploader_id = :uploader_id,
+            channel_is_verified = :channel_is_verified, channel_follower_count = :channel_follower_count,
+            upload_date = :upload_date, topic = :topic, duration = :duration,
+            view_count = :view_count, timestamp = :timestamp, description = :description,
+            like_count = :like_count, fps = :fps, height = :height, language = :language
+        WHERE id = :id
+    """, {**info, "id": video_id})
+
+
+def save_chapters(db, video_id, chapters):
+    db.execute("DELETE FROM chapters WHERE video_id = ?", (video_id,))
+    for pos, row in enumerate(chapters):
+        if not isinstance(row, dict):
+            continue
+        title, start = text(row.get("title")), number(row.get("start_time"))
+        if title and start is not None:
+            db.execute("INSERT INTO chapters VALUES (?, ?, ?, ?, ?)",
+                       (video_id, pos, title, start, number(row.get("end_time"))))
+
+
+def save_comments(db, video_id, comments):
+    db.execute("DELETE FROM comments WHERE video_id = ?", (video_id,))
+    for pos, row in enumerate(comments):
+        if not isinstance(row, dict) or not text(row.get("id")):
+            continue
+        avatar = text(row.get("author_thumbnail")) or ""
+        if not avatar.startswith(("https://yt3.ggpht.com/", "https://yt3.googleusercontent.com/")):
+            avatar = None
+        db.execute("""
+            INSERT INTO comments (video_id, position, id, parent, author, text, _time_text,
+                like_count, timestamp, author_is_uploader, is_favorited, is_pinned, author_is_verified, avatar)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (video_id, pos, *(text(row.get(k)) for k in COMMENT_TEXT),
+              number(row.get("like_count")), number(row.get("timestamp")),
+              *(flag(row.get(k)) for k in COMMENT_FLAGS), avatar))
+
+
+def save_related(db, video_id, rows):
+    db.execute("DELETE FROM related_videos WHERE video_id = ?", (video_id,))
+    for pos, row in enumerate(rows):
+        key = text(row.get("id")) if isinstance(row, dict) else None
+        if not key or not VIDEO_ID.fullmatch(key):
+            continue
+        db.execute("""
+            INSERT INTO related_videos (video_id, position, id, title, channel, uploader_id,
+                channel_is_verified, topic, duration, view_count, timestamp, upload_date)
+            VALUES (:source, :pos, :id, :title, :channel, :uploader_id, :channel_is_verified,
+                :topic, :duration, :view_count, :timestamp, :upload_date)
+        """, {**summary(row), "source": video_id, "pos": pos, "id": key})
+
+
+def modified(path):
+    try:
+        return path.stat().st_mtime_ns
+    except FileNotFoundError:
+        return None
+
+
+def import_video(folder, extras, *, info=None):
+    """Only parse new or changed sidecars. Missing or invalid files cannot erase saved details."""
+    video_id = folder.name[2:]
+    extra = extras / video_id
+    paths = {
+        "folder": folder,
+        "info": folder / (folder.name + ".info.json"),
+        "comments": folder / (folder.name + ".comments.json"),
+        "chapters": extra / "chapters.json",
+        "related": extra / "related.json",
+    }
+    stamps = {key: modified(path) if not path.is_symlink() else None for key, path in paths.items()}
+    old = database().execute("SELECT * FROM imports WHERE video_id = ?", (video_id,)).fetchone()
+    changed = {key for key, stamp in stamps.items() if not old or old[key] != stamp}
+    if not changed:
+        return
+
+    comments = read_json(paths["comments"], list) if "comments" in changed else None
+    related = read_json(paths["related"], list) if "related" in changed else None
+    chapters = None
+    if changed & {"info", "chapters"}:
+        info = info or video_info(folder)
+        chapters = info.get("chapters") or read_json(paths["chapters"], list)
+
+    if "folder" in changed:
+        files = {p.name for p in folder.iterdir() if public_asset(folder.parent, video_id, p.name)}
+        source = original(folder)
+        thumb = next((name for ext in IMAGE_TYPES + ("poster.webp",)
+                      if (name := f"{folder.name}.{ext}") in files), None)
+        avatar = "channel.jpg" if "channel.jpg" in files else None
+
+    with transaction() as db:
+        if "folder" in changed:
+            db.execute("""
+                INSERT INTO videos (id, original, thumbnail, avatar) VALUES (?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET original = excluded.original,
+                    thumbnail = excluded.thumbnail, avatar = excluded.avatar
+            """, (video_id, source.name if source else None, thumb, avatar))
+            db.execute("DELETE FROM video_files WHERE video_id = ?", (video_id,))
+            db.executemany("INSERT INTO video_files VALUES (?, ?)", ((video_id, name) for name in files))
+        if info:
+            save_info(db, video_id, info)
+        if chapters is not None:
+            save_chapters(db, video_id, chapters)
+        if comments is not None:
+            save_comments(db, video_id, comments)
+        if related is not None:
+            save_related(db, video_id, related)
+        db.execute("""
+            INSERT OR REPLACE INTO imports VALUES (:id, :folder, :info, :comments, :chapters, :related)
+        """, {"id": video_id, **stamps})
+
+
+def import_library(root, extras):
+    previous = {row[0] for row in database().execute("SELECT video_id FROM imports")}
+    for folder in sorted(root.glob("yt*")):
+        key = folder.name[2:]
+        if VIDEO_ID.fullmatch(key) and not folder.is_symlink() and folder.is_dir():
+            import_video(folder, extras)
+            previous.discard(key)
+    # A removed download must never be offered as playable.
+    if previous:
+        with transaction() as db:
+            for key in previous:
+                db.execute("DELETE FROM imports WHERE video_id = ?", (key,))
+                db.execute("DELETE FROM video_files WHERE video_id = ?", (key,))
+                db.execute("UPDATE videos SET original = NULL, thumbnail = NULL, avatar = NULL WHERE id = ?", (key,))

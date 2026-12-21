@@ -1,0 +1,109 @@
+import { $, button, compact, el, icon, modal, storage, toast } from './ui.js';
+
+export const channelKey = item => item.channel_id || item.uploader_id || item.channel;
+export const channelUrl = item => '/?channel=' + encodeURIComponent(channelKey(item));
+
+// Subscriptions saved before channel IDs were available use handles or display names.
+export function isSubscribed(subscriptions, item) {
+  return subscriptions.includes(channelKey(item)) || subscriptions.includes(item.uploader_id || item.channel);
+}
+
+export function setupSubscription(item) {
+  const sub = $('#subscribe');
+  function render() {
+    const joined = isSubscribed(storage.get('subscriptions', []), item);
+    sub.classList.toggle('white', !joined);
+    sub.ariaPressed = String(joined);
+    sub.replaceChildren(...(joined ? [icon('bell'), 'Subscribed'] : ['Subscribe']));
+  }
+  sub.onclick = () => {
+    const subscriptions = storage.get('subscriptions', []);
+    if (isSubscribed(subscriptions, item)) {
+      storage.set('subscriptions', subscriptions.filter(id =>
+        id !== channelKey(item) && id !== (item.uploader_id || item.channel)));
+    } else {
+      storage.set('subscriptions', [...subscriptions, channelKey(item)]);
+    }
+    render();
+  };
+  render();
+}
+
+async function update(container, url, body) {
+  const status = container.querySelector('[role=status]');
+  const controls = container.querySelectorAll('input, button[data-update], .channel-form button');
+  for (const control of controls) control.disabled = true;
+  status.textContent = url.endsWith('/metadata') ? 'Updating channel details…' :
+    'Loading videos and saving thumbnails. Large channels can take a few minutes.';
+  try {
+    const response = await fetch(url, {
+      method: 'POST', mode: 'same-origin', body, headers: {'X-CSRF-Token': document.body.dataset.csrf}
+    });
+    if ([401, 403].includes(response.status)) {
+      status.textContent = 'Reload to check your sign-in and download permissions.';
+      return;
+    }
+    const result = await response.json();
+    if (!response.ok) {
+      status.textContent = result.error || 'Couldn’t update this channel.';
+      return;
+    }
+    if (container.matches('form') && (!container.isConnected || !$('#dialog').open)) {
+      toast('Channel added. Refresh to see it in your library.');
+      return;
+    }
+    const page = channelUrl(result);
+    if (result.missing) {
+      const link = el('a', '', 'Open channel');
+      link.href = page;
+      status.replaceChildren('Channel saved. Some thumbnails were unavailable. ', link);
+    } else {
+      location.assign(page);
+    }
+  } catch {
+    status.textContent = 'Couldn’t update this channel. Check your connection and try again.';
+  } finally {
+    for (const control of controls) control.disabled = false;
+  }
+}
+
+export function addChannel() {
+  const form = $('#add-channel').content.firstElementChild.cloneNode(true);
+  form.onsubmit = event => {
+    event.preventDefault();
+    update(form, form.action, new FormData(form));
+  };
+  modal('Add a channel', form);
+  form.querySelector('input').focus();
+}
+
+export function showProfile(item, photo, total) {
+  const profile = $('#profile');
+  profile.hidden = false;
+  profile.prepend(photo);
+  const title = $('#profile h1');
+  title.textContent = item.channel;
+  if (item.channel_is_verified) title.append(icon('verified'));
+  const stats = [];
+  if (item.uploader_id) stats.push(item.uploader_id);
+  if (item.channel_follower_count != null) stats.push(compact(item.channel_follower_count) + ' subscribers');
+  stats.push(total.toLocaleString() + (total === 1 ? ' video' : ' videos'));
+  $('#channel-stats').textContent = stats.join(' • ');
+  if (item.description) {
+    const details = $('#channel-description');
+    details.hidden = false;
+    details.querySelector('span').textContent = item.description;
+    details.onclick = () => modal(item.channel, el('p', 'channel-about', item.description));
+  }
+  setupSubscription(item);
+  for (const control of profile.querySelectorAll('[data-update]')) {
+    control.hidden = !item.channel_id;
+    control.onclick = () => update(profile, '/channels/' + item.channel_id + '/' + control.dataset.update);
+  }
+  if ($('#create') && !item.channel_id && item.uploader_id?.startsWith('@')) {
+    $('.profile-actions').append(button('Add channel', () => {
+      addChannel();
+      $('#channel-address').value = item.uploader_id;
+    }, 'pill'));
+  }
+}

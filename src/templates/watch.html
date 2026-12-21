@@ -60,11 +60,11 @@
     {% if download_id %}{% include "download.html" %}{% endif %}
     <div class="meta">
       <div class="owner">
-        <button id="channel">
+        <a id="channel" href="{{ url_for('home', channel=video.channel_id or video.uploader_id or video.channel) }}">
           <span class="avatar">{{ video.channel[0] }}{% if video.avatar %}<img src="{{ video.avatar }}" alt="">{% endif %}</span>
           <span class="channel-text"><strong>{{ video.channel }}{% if video.channel_is_verified %} {{ icon("verified") }}{% endif %}</strong>
             <span class="secondary" id="subscribers"></span></span>
-        </button>
+        </a>
         <button id="subscribe" class="pill">Subscribe</button>
       </div>
       <div class="actions">

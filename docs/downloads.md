@@ -1,5 +1,27 @@
 # Downloads and playback files
 
+## Library storage
+
+MyTube stores the shared library in `instance/accounts.sqlite3`. This includes
+channel profiles, listings, fetched channel and video thumbnails, watch
+metadata, chapters, imported comments, related suggestions and playback
+filenames. Keep the database and `src/videos/` together in backups. Video,
+audio, subtitle and other local playback files stay on disk.
+
+Startup imports existing downloads and checks for changed files. Watch
+downloads update the database automatically. After manually changing files in
+`src/videos/` or `src/extras/`, restart MyTube or run this in the project
+environment and reload the page.
+
+```sh
+python -m flask --app app import-library
+```
+
+The importer reads changed JSON snapshots and keeps only the fields MyTube
+uses. Pages read the database. Removing a JSON file keeps the imported
+details. To clear imported comments, replace the comments file with `[]`
+and import again.
+
 ## Manual downloads and optional comments
 
 To download individual parts manually, run the corresponding command from
@@ -16,7 +38,7 @@ yt-dlp --config-locations config/yt-dlp/comments.conf "$url"
 ```
 
 To use the local checkout with its virtual environment, replace `yt-dlp` in
-these commands with `.ai/venv/bin/python .ai/yt-dlp/yt_dlp/__main__.py`.
+these commands with `.ai/venv/bin/python .ai/references/yt-dlp/yt_dlp/__main__.py`.
 
 Files go in `src/videos/yt<id>/` with the prefix `yt<id>`.
 

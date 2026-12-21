@@ -114,3 +114,40 @@ body.compact>#sidebar {padding:4px}
   .caption>div:not(:empty)::before {content:" • "}
   #heading {font-size:20px;margin:8px 0 18px}
 }
+
+/* Channel page */
+#profile,#channel-videos {max-width:2200px;margin:auto}
+#profile {
+  display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;
+  column-gap:24px;row-gap:14px;padding:28px 0 24px;
+}
+#profile .avatar {width:144px;height:144px;font-size:60px;grid-row:span 2}
+.profile-info {align-self:end;min-width:0}
+.profile-info h1 {font-size:36px;line-height:1.2;letter-spacing:-1px;margin:0 0 6px}
+.profile-info h1 .icon {width:20px;height:20px;margin-left:8px;vertical-align:middle}
+#channel-stats,#channel-description,#profile [role=status] {color:var(--muted);overflow-wrap:anywhere}
+#channel-description {margin-top:8px;max-width:min(100%,580px);font-weight:400;gap:4px}
+#channel-description span {overflow:hidden;text-overflow:ellipsis}
+#channel-description .icon {width:18px;height:18px;color:var(--fg)}
+#channel-description:hover {color:var(--fg)}
+.profile-actions {align-self:start;display:flex;gap:8px;flex-wrap:wrap}
+#profile [role=status] {grid-column:2}
+#profile [role=status]:empty {display:none}
+#channel-videos h2 {font-size:16px;padding-bottom:10px;border-bottom:1px solid #ffffff26}
+#channel-videos h2::after {content:"";display:block;position:relative;top:11px;width:48px;height:2px;background:var(--fg)}
+#channel-videos div {display:flex;gap:12px;margin:16px 0 24px}
+#channel-videos button {background:var(--chip);padding:6px 12px;border-radius:8px}
+#channel-videos button:hover {background:var(--hover)}
+#channel-videos button[aria-pressed=true] {background:var(--fg);color:var(--bg)}
+#profile:not([hidden])~#grid :is(.byline>a,.author) {display:none}
+#profile:not([hidden])~#grid .caption>div::before {content:none}
+#show-more {display:flex;margin:32px auto 0}
+#first-channel {margin-top:8px}
+@media(max-width:720px) {
+  #profile {column-gap:16px;padding:18px 0}
+  #profile .avatar {grid-row:auto;width:80px;height:80px;font-size:36px}
+  .profile-info {align-self:center}
+  .profile-info h1 {font-size:24px;letter-spacing:-.4px}
+  #profile [role=status],.profile-actions {grid-column:1/-1}
+  .profile-actions .pill {font-size:13px;padding:0 12px}
+}

@@ -1,4 +1,5 @@
 import { $, el, button, menuItem, modal, copy, toast, storage, search, clock } from './ui.js';
+import { addChannel } from './channel.js';
 
 export function toggleList(collection, key, value) {
   const index = collection.indexOf(value);
@@ -129,7 +130,8 @@ $('#create')?.addEventListener('click', () => {
     $('#dialog').addEventListener('close', () => { preview.pause(); URL.revokeObjectURL(url); },{once:true});
   };
   const form = $('#add-video').content.firstElementChild.cloneNode(true);
-  modal('Add a video', form,
-    el('p','','Or preview a video from your device.'),el('br'),button('Select file',() => input.click(),'pill'));
+  modal('Create', form, el('div', 'create-options',
+    menuItem('users', 'Add a channel', addChannel),
+    menuItem('play', 'Preview a local video', () => input.click())));
   form.querySelector('input').focus();
 });

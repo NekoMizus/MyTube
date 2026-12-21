@@ -1,0 +1,114 @@
+-- One channel per canonical YouTube ID, including channels first seen in a download.
+CREATE TABLE IF NOT EXISTS channels (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    handle TEXT,
+    description TEXT,
+    subscribers INTEGER,
+    verified INTEGER,
+    metadata_updated TEXT,
+    videos_updated TEXT
+);
+
+-- A listing can later acquire a complete watch snapshot and local media.
+CREATE TABLE IF NOT EXISTS videos (
+    id TEXT PRIMARY KEY,
+    channel_id TEXT REFERENCES channels,
+    list_position INTEGER,
+    title TEXT,
+    channel TEXT,
+    uploader_id TEXT,
+    channel_is_verified INTEGER,
+    channel_follower_count INTEGER,
+    topic TEXT,
+    duration REAL,
+    view_count INTEGER,
+    timestamp INTEGER,
+    upload_date TEXT,
+    description TEXT,
+    like_count INTEGER,
+    fps REAL,
+    height INTEGER,
+    language TEXT,
+    has_info INTEGER NOT NULL DEFAULT 0,
+    original TEXT,
+    thumbnail TEXT,
+    avatar TEXT
+);
+CREATE INDEX IF NOT EXISTS channel_uploads ON videos(channel_id, list_position);
+
+-- Keep image bytes out of the card queries. Channel and video IDs are disjoint.
+CREATE TABLE IF NOT EXISTS thumbnails (
+    id TEXT PRIMARY KEY,
+    mime TEXT NOT NULL,
+    image BLOB NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS video_files (
+    video_id TEXT NOT NULL REFERENCES videos ON DELETE CASCADE,
+    filename TEXT NOT NULL,
+    PRIMARY KEY (video_id, filename)
+);
+
+CREATE TABLE IF NOT EXISTS chapters (
+    video_id TEXT NOT NULL REFERENCES videos ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    start_time REAL NOT NULL,
+    end_time REAL,
+    PRIMARY KEY (video_id, position)
+);
+
+CREATE TABLE IF NOT EXISTS comments (
+    video_id TEXT NOT NULL REFERENCES videos ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    id TEXT NOT NULL,
+    parent TEXT,
+    author TEXT,
+    text TEXT,
+    like_count INTEGER,
+    timestamp INTEGER,
+    _time_text TEXT,
+    author_is_uploader INTEGER,
+    is_favorited INTEGER,
+    is_pinned INTEGER,
+    author_is_verified INTEGER,
+    avatar TEXT,
+    PRIMARY KEY (video_id, position)
+);
+
+CREATE TABLE IF NOT EXISTS related_videos (
+    video_id TEXT NOT NULL REFERENCES videos ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    id TEXT NOT NULL,
+    title TEXT,
+    channel TEXT,
+    uploader_id TEXT,
+    channel_is_verified INTEGER,
+    topic TEXT,
+    duration REAL,
+    view_count INTEGER,
+    timestamp INTEGER,
+    upload_date TEXT,
+    PRIMARY KEY (video_id, position)
+);
+
+CREATE TABLE IF NOT EXISTS imports (
+    video_id TEXT PRIMARY KEY REFERENCES videos ON DELETE CASCADE,
+    folder INTEGER,
+    info INTEGER,
+    comments INTEGER,
+    chapters INTEGER,
+    related INTEGER
+);
+
+CREATE VIEW IF NOT EXISTS video_cards AS
+SELECT v.id, v.title, v.topic, v.duration, v.view_count, v.timestamp, v.upload_date,
+       v.channel_id, v.original, v.thumbnail, v.avatar, v.list_position, v.has_info,
+       coalesce(c.name, v.channel) AS channel,
+       coalesce(c.handle, v.uploader_id) AS uploader_id,
+       coalesce(c.verified, v.channel_is_verified) AS channel_is_verified,
+       coalesce(c.subscribers, v.channel_follower_count) AS channel_follower_count,
+       EXISTS (SELECT 1 FROM thumbnails WHERE id = v.channel_id) AS cached_avatar,
+       EXISTS (SELECT 1 FROM thumbnails WHERE id = v.id) AS cached_thumbnail
+FROM videos v LEFT JOIN channels c ON c.id = v.channel_id;

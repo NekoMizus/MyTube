@@ -12,7 +12,7 @@ from werkzeug.security import generate_password_hash
 
 PERMISSIONS = {
     "watch": ("Watch videos", "Browse the library and play local videos."),
-    "download": ("Add videos", "Download videos and metadata from YouTube to the shared library."),
+    "download": ("Add videos", "Download videos and add or update YouTube channels in the shared library."),
     "comments": ("View comments", "Read downloaded comments and write local replies."),
 }
 
