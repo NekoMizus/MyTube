@@ -1,0 +1,69 @@
+{% extends "settings.html" %}
+{% set active = "admin.downloader" %}
+{% set heading = "Downloader" %}
+{% macro option(key, field, extra=False) %}
+  {% set value = values.get(key, '') %}
+  {% set fallback = inherited.get(key, field.default) %}
+  {% set source = configs[profile.parent].label if profile.parent else "default" %}
+  <div class="row download-option" {% if extra %}data-extra="{{ key }}"{% endif %}>
+    <div>
+      <label for="{{ key }}"><strong>{{ field.label }}</strong></label>
+      <small id="{{ key }}-hint">{{ field.hint }}</small>
+    </div>
+    <div class="field option-control">
+      {% if field.choices %}
+      <select name="{{ key }}" id="{{ key }}" aria-describedby="{{ key }}-hint">
+        <option value="">{{ field.choices[fallback] }} ({{ source }})</option>
+        {% for choice, label in field.choices.items() if profile.parent or choice != field.default %}
+        <option value="{{ choice }}" {% if value == choice %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      {% else %}
+      <input type="number" name="{{ key }}" id="{{ key }}" aria-describedby="{{ key }}-hint"
+             min="{{ field.minimum }}" max="{{ field.maximum }}" placeholder="{{ fallback }} ({{ source }})" value="{{ value }}">
+      {% endif %}
+      {% if extra %}
+      <button hidden type="button" class="circle" aria-label="Remove {{ field.label|lower }}">{{ icon("close") }}</button>
+      {% endif %}
+    </div>
+  </div>
+{% endmacro %}
+{% block content %}
+<p>Customize yt-dlp for everyone. Changes apply to future downloads and leave saved files in place.</p>
+<form method="get" id="config-picker" class="defaults" autocomplete="off">
+  <div class="field">
+    <label for="config">Configuration</label>
+    <select name="config" id="config" aria-describedby="config-description">
+      {% for key, config in configs.items() %}
+      <option value="{{ key }}" {% if key == kind %}selected{% endif %}>{{ config.label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <button class="pill">Open</button>
+</form>
+<form method="post" action="{{ url_for(active) }}" id="downloader">
+  {{ csrf() }}
+  <input type="hidden" name="config" value="{{ kind }}">
+  <p id="config-description">{{ profile.description }}</p>
+  {% for key, field in profile.fields.items() %}
+    {{ option(key, field) }}
+  {% endfor %}
+  {% for key, field in profile.extra.items() %}
+    {{ option(key, field, key not in inherited) }}
+  {% endfor %}
+  <div class="add-option" hidden>
+    {{ icon("plus") }}
+    <select aria-label="Add option">
+      <option value="">Add option</option>
+      {% for key, field in profile.extra.items() if key not in inherited %}
+      <option value="{{ key }}">{{ field.label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="buttons">
+    <small role="status"></small>
+    <button type="button" class="pill" data-defaults hidden>Restore defaults</button>
+    <button type="submit" class="pill primary">Save changes</button>
+  </div>
+</form>
+{% endblock %}

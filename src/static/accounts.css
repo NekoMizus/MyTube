@@ -156,6 +156,29 @@ main>.profile strong {font-size:20px}
 .limit-form legend {color:var(--fg);font-weight:500;font-size:16px}
 .limit-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(125px,100%),1fr));gap:14px}
 .limit-fields .field {margin-top:12px;min-width:0}
+
+/* Downloader */
+#config-picker .field {max-width:100%}
+#downloader>p {margin:10px 0 8px}
+.option-control {display:flex;align-items:center;gap:8px;flex:none;width:250px;margin:0}
+.option-control :is(select,input) {flex:1;min-width:0;height:40px;font-size:14px}
+.option-control input::placeholder {color:var(--subtle)}
+.option-control .icon,.add-option .icon {width:20px;height:20px}
+.add-option {position:relative;width:fit-content;margin-top:6px}
+.add-option .icon {position:absolute;left:12px;top:10px;pointer-events:none;color:var(--accent)}
+.add-option select {padding-left:40px;background:var(--chip);border:0;border-radius:22px;height:40px;font:inherit;font-weight:500}
+.add-option select:hover {background:var(--hover)}
+.add-option option {background:#212121}
+#downloader .buttons {border-top:1px solid var(--line);padding-top:20px}
+#downloader .buttons small {margin-right:auto}
+#downloader .buttons small:empty {display:none}
+@media(max-width:600px) {
+  .download-option {flex-direction:column;align-items:stretch;gap:10px}
+  .option-control,.add-option {width:100%}
+  .option-control :is(input,select) {font-size:16px;height:44px}
+  #downloader .buttons {gap:8px}
+  #downloader .buttons small {width:100%;text-align:end}
+}
 #exclusions {scroll-margin-top:70px}
 .locked-entry {color:var(--subtle)}
 .settings nav {max-height:calc(100dvh - 92px);overflow-y:auto}

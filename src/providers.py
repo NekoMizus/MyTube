@@ -8,6 +8,7 @@ from flask import current_app
 from yt_dlp.utils import YoutubeDLError
 
 from .accounts import database
+from .downloader import config_args
 from .events import record
 from .storage import staging
 
@@ -49,8 +50,10 @@ def metadata(yt_dlp, youtube):
 def listing_options(kind, *, videos):
     from yt_dlp import parse_options
 
-    config = Path(__file__).resolve().parents[1] / "config" / "yt-dlp" / (kind + ".conf")
-    options = parse_options(["--ignore-config", "--no-plugin-dirs", "--config-locations", str(config)]).ydl_opts
+    args, values = config_args(kind)
+    options = parse_options(args).ydl_opts
+    if values.get("approximate_date") == "off":
+        options["extractor_args"].get("youtubetab", {}).pop("approximate_date", None)
     if videos:
         options.pop("playlist_items", None)
     else:

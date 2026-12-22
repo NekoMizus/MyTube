@@ -157,6 +157,13 @@ CREATE TABLE IF NOT EXISTS download_preferences (
 );
 INSERT OR IGNORE INTO download_preferences VALUES (1, 'yt-dlp');
 
+CREATE TABLE IF NOT EXISTS downloader_options (
+    config TEXT NOT NULL,
+    name TEXT NOT NULL,
+    value TEXT NOT NULL,
+    PRIMARY KEY (config, name)
+);
+
 CREATE TABLE IF NOT EXISTS playlists (
     id TEXT PRIMARY KEY,
     source TEXT NOT NULL CHECK (source IN ('yt','nv','local')),

@@ -61,3 +61,61 @@ for (const select of document.querySelectorAll('.consent select')) {
   select.onchange = validate;
   validate();
 }
+
+const downloader = document.querySelector('#downloader');
+if (downloader) {
+  const picker = document.querySelector('#config-picker');
+  const config = picker.querySelector('select');
+  const add = downloader.querySelector('.add-option select');
+  const defaults = downloader.querySelector('[data-defaults]');
+  const extras = downloader.querySelectorAll('[data-extra]');
+  const status = downloader.querySelector('[role=status]');
+  const snapshot = () => new URLSearchParams(new FormData(downloader)).toString();
+  const initial = snapshot();
+
+  function showChanges() {
+    status.textContent = snapshot() === initial ? '' : 'Unsaved changes';
+  }
+  downloader.addEventListener('input', showChanges);
+  picker.querySelector('button').hidden = true;
+  config.onchange = () => {
+    if (snapshot() !== initial && !confirm('Discard unsaved changes and switch configurations?')) {
+      config.value = downloader.elements.config.value;
+      return;
+    }
+    picker.requestSubmit();
+  };
+
+  function showOption(row, visible) {
+    row.hidden = !visible;
+    const choice = add.querySelector(`option[value="${row.dataset.extra}"]`);
+    choice.hidden = visible;
+    add.parentElement.hidden = !add.querySelector('option:not([hidden]):not([value=""])');
+  }
+
+  for (const row of extras) {
+    const field = downloader.elements[row.dataset.extra];
+    const remove = row.querySelector('button');
+    showOption(row, field.value !== '');
+    remove.hidden = false;
+    remove.onclick = () => {
+      field.value = '';
+      showOption(row, false);
+      showChanges();
+      add.focus();
+    };
+  }
+  add.onchange = () => {
+    if (!add.value) return;
+    const field = downloader.elements[add.value];
+    add.value = '';
+    showOption(field.closest('[data-extra]'), true);
+    field.focus();
+  };
+  defaults.hidden = false;
+  defaults.onclick = () => {
+    for (const field of downloader.querySelectorAll('input[type=number], select')) field.value = '';
+    for (const row of extras) showOption(row, false);
+    showChanges();
+  };
+}

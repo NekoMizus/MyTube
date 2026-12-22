@@ -336,6 +336,33 @@ def sources():
     return render_template("sources.html", providers=PROVIDERS, preferred=preferred())
 
 
+@admin.route("/downloader", methods=["GET", "POST"])
+def downloader():
+    from .downloader import CONFIGS, overrides, save_options
+
+    kind = request.form.get("config") if request.method == "POST" else request.args.get("config", "video")
+    if kind not in CONFIGS:
+        abort(400)
+    profile = CONFIGS[kind]
+    error = None
+    values, inherited = overrides(kind)
+    if request.method == "POST":
+        changes = {key: value for key, value in request.form.items() if key not in ("config", "csrf")}
+        if (not changes or changes.keys() - profile.options.keys()
+                or any(len(request.form.getlist(key)) != 1 for key in request.form)):
+            abort(400)
+        try:
+            save_options(kind, changes)
+        except FormError as exc:
+            error = str(exc)
+            values.update(changes)
+        else:
+            flash(f"{profile.label} settings saved.")
+            return redirect(url_for("admin.downloader", config=kind))
+    return render_template("downloader.html", configs=CONFIGS, kind=kind, profile=profile, values=values,
+                           inherited=inherited, error=error)
+
+
 @admin.post("/youniverse")
 def youniverse():
     from .jobs import submit

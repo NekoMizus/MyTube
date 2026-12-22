@@ -33,6 +33,29 @@ watch page’s related videos when available. You can also
 [supply suggestions manually](browsing.md#where-the-feed-comes-from).
 Nico uses yt-dlp for videos and Nico’s own pages and APIs for creator data.
 
+## Downloader settings
+
+Open **Admin panel → Downloader** and choose a configuration. Adjust the
+fields or choose **Add option** for controls such as request delay and
+download speed. Choose **Save changes** to apply the settings to future
+yt-dlp requests for everyone. Existing files stay in place.
+
+- **Video** sets the preferred format and maximum resolution. The format
+  can fall back to another format with sound. A resolution limit is strict,
+  so a download can fail if no stream fits.
+- **First watch** downloads a video and its details together. It inherits
+  **Video** settings. **Channels** inherits **Playlists** settings.
+  Change a field in the more specific configuration to override it.
+- Separate configurations control metadata, Nico thumbnails, YouTube
+  and Nico comments, subtitles and dubbed audio. Each shows the options
+  that apply to that task.
+
+Clear a number or choose the default or inherited value to undo an override.
+To clear every override in the selected configuration, choose **Restore
+defaults**, then **Save changes**. MyTube stores overrides in SQLite.
+Manual commands still use the files in `config/yt-dlp/`. These settings
+do not change YouTube.js or YouNiverse imports.
+
 ## Watch downloads
 
 Enter a YouTube ID or a Nico video ID such as `sm9`. You can also open

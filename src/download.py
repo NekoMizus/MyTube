@@ -8,16 +8,18 @@ import re
 import subprocess
 import sys
 
+from flask import current_app
+
 from .accounts import database
 from .catalog import IMAGE_TYPES, normalize_info, number, read_json, text, video_info
 from .channels import fetch_image, image_url, save_images
+from .downloader import config_args
 from .library import index_download
 from .prepare import original, previews
 from .providers import metadata, youtube_js
 from .sources import folder_key, source, video_url
 from .storage import ensure_folder, publish, staging, video_folder
 
-CONFIG = Path(__file__).resolve().parents[1] / "config" / "yt-dlp"
 LANGUAGE = re.compile(r"[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{1,8}){0,3}")
 
 
@@ -29,15 +31,16 @@ def extract(temp, folder, kind, *args, stdout=subprocess.DEVNULL, suffix=""):
         program = [str(Path(__file__).with_name("youtube.py"))]
     else:
         program = ["-m", "yt_dlp"]
-    flags = [] if kind == "comments" else ["--no-write-comments"]
+    flags, _ = config_args(kind)
+    if kind != "comments":
+        flags.append("--no-write-comments")
     if kind == "watch":
         # before_dl runs after yt-dlp has closed both the thumbnail and info JSON.
         flags.extend(["--print-to-file", "before_dl:%(id)s", "metadata.ready", "--no-simulate"])
     subprocess.run(
-        [sys.executable, *program, "--ignore-config", "--no-plugin-dirs",
-         "--config-locations", str(CONFIG / (kind + ".conf")), *flags,
+        [sys.executable, *program, *flags,
          "--output", f"{folder.name}/{folder.name}{suffix}.%(ext)s", "--match-filters", "!is_live",
-         "--socket-timeout", "30", "--no-progress", *args, "--", video_url(key)],
+         "--no-progress", *args, "--", video_url(key)],
         cwd=temp, stdin=subprocess.DEVNULL, stdout=stdout, timeout=3600, check=True,
     )
     return Path(temp) / folder.name
@@ -67,7 +70,13 @@ def fetch_metadata(temp, folder, *, video_worker=None):
     def from_dlp():
         pending = None
         if video_worker:
-            pending = video_worker.submit(extract, temp, folder, "watch")
+            app = current_app._get_current_object()
+
+            def first_watch():
+                with app.app_context():
+                    extract(temp, folder, "watch")
+
+            pending = video_worker.submit(first_watch)
             marker = Path(temp) / "metadata.ready"
             while not pending.done() and not marker.exists():
                 wait([pending], timeout=.2)
