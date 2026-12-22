@@ -56,6 +56,17 @@
     <span><strong>Advanced user</strong><small>Enter exact points instead of using sliders.</small></span>
     <input type="checkbox" name="advanced" {% if advanced %}checked{% endif %}>
   </label>
+  <div class="row rule">
+    <div>
+      <label for="score-detail"><strong>Score details</strong></label>
+      <small>Hover over points on Home and Watch thumbnails to see the top factor (Low), the top three (Medium) or every calculation (High).</small>
+    </div>
+    <select id="score-detail" name="score_detail">
+      {% for level in score_details %}
+      <option value="{{ level }}" {% if level == score_detail %}selected{% endif %}>{{ level|capitalize }}</option>
+      {% endfor %}
+    </select>
+  </div>
   {% endif %}
   {{ rules(options, "Home", "Use recent plays and liked videos to choose recommendations. Watch uses only the current video as a reference.") }}
   {{ rules(basic, "Scoring rules", "Positive points promote a match. Zero turns a rule off. Negative points reduce its rank.") }}

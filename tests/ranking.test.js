@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { homePages, rank, shuffle } from '../src/static/ranking.js';
+import { homePages, rank, scoreBreakdown, shuffle } from '../src/static/ranking.js';
 
 const now = 1700000000;
 const reference = {id:'first', title:'The art of cooking', tags:['Food'], channel_id:'cook', duration:300,
@@ -29,6 +29,40 @@ test('Home combines the history window with independent likes and skips self-mat
   assert.equal(rank(items, {channel:8, history:2}, state)[0], alt);
   assert.equal(rank([other, next, reference], {channel:8, history:0, likes:2}, state)[0], other);
   assert.deepEqual(rank(items, {}, state), items);
+});
+
+test('Scores retain the exact signed contributions used to rank each video', () => {
+  const scores = new WeakMap();
+  const item = {...next, signals:{fatigue:-0.5, time:[0.25,0,0,0,0,0]}};
+  const weights = {channel:-6, duration:2, easy:0, fatigue:3, time:4};
+  const time = new Date(2026, 0, 1, 2).getTime() / 1000;
+  const ranked = rank([item, other], weights, {...state, scores}, reference, time);
+  assert.deepEqual(ranked, [other, item]);
+  const {points, contributions} = scores.get(item);
+  assert.deepEqual(contributions, {channel:-6, duration:2 * (290 / 300), fatigue:-1.5, time:1});
+  assert.equal(points, Object.values(contributions).reduce((sum, value) => sum + value, 0));
+  assert.deepEqual(scores.get(other), {points:0.4, contributions:{duration:0.4}});
+  assert.ok(!scores.has(reference));
+});
+
+test('Scored zero and unscored Shuffle all are distinct', () => {
+  const scores = new WeakMap();
+  rank([other], {random:1}, {...state, scores});
+  assert.ok(!scores.has(other));
+  rank([other], {}, {...state, scores});
+  assert.deepEqual(scores.get(other), {points:0, contributions:{}});
+  rank([next], {random:1, channel:-6, easy:6}, {...state, scores}, reference);
+  assert.deepEqual(scores.get(next), {points:0, contributions:{channel:-6, easy:6}});
+});
+
+test('Detail levels show the biggest effects first and preserve the remaining subtotal', () => {
+  const contributions = {easy:2, channel:-6, tags:1, unwatched:4, views:-0.25};
+  const top = [['channel',-6], ['unwatched',4], ['easy',2]];
+  assert.deepEqual(scoreBreakdown(contributions, 'low'), top.slice(0,1));
+  assert.deepEqual(scoreBreakdown(contributions, 'medium'), [...top, ['other',0.75]]);
+  assert.deepEqual(scoreBreakdown(contributions, 'high'), [...top, ['tags',1], ['views',-0.25]]);
+  assert.deepEqual(scoreBreakdown({easy:2}, 'medium'), [['easy',2]]);
+  assert.deepEqual(scoreBreakdown({}, 'low'), []);
 });
 
 test('Watch uses only the current video, even with Home shuffle and likes enabled', () => {

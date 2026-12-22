@@ -59,7 +59,9 @@ body.compact>#sidebar {padding:4px}
 }
 .video-card .thumb>.icon {color:#777;width:48px;height:48px}
 .video-card .thumb img {position:absolute;inset:0}
-.video-card .duration {bottom:7px;right:7px;line-height:18px}
+.video-card .duration,.video-card .score-badge {bottom:7px;line-height:18px}
+.video-card .duration {right:7px}
+.video-card .score-badge {left:7px}
 .video-card .progress {position:absolute;left:0;bottom:0;height:4px;background:var(--accent);box-shadow:0 0 0 1px #0002}
 .quick-save {
   position:absolute;top:8px;right:8px;height:32px;width:32px;

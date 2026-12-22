@@ -34,6 +34,18 @@ keeps full access.
 
 ## Points
 
+On Home and Watch, the bottom left of a ranked thumbnail shows its score
+before shuffling. Hover over the points or focus the video link with the
+keyboard to see how the score adds up. Press Escape to close the details.
+Clicking the points opens the video. Unranked lists and **Shuffle all**
+on Home have no scores.
+
+Choose **Settings → Recommendations → Score details** for your account.
+**Low** shows the rule that changed the score the most. **Medium** (the
+default) shows the top three and combines the rest. **High** shows each
+contributing rule’s weight, match percentage and points. The display
+rounds numbers after ranking.
+
 Under **Recommendations**, use sliders or check **Advanced user** to
 enter exact values. Set a rule to zero to skip it or give it negative
 points to move matches down. **Feed policy** lets the admin disable a rule

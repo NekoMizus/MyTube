@@ -1,4 +1,5 @@
 import { hasHidden, hideOptions, suggestions } from './discovery.js';
+import { addScore } from './score.js';
 import { $, data, feedSettings, info, el, icon, button, clock, compact, ago, menuItem, menu, modal, toast, storage, shortcuts } from './ui.js';
 import { seek, openPanel, goTo, setNext, setPlaybackMode } from './player.js';
 import { matches, searchLink, setupHeader, setupTopicScroll, share, toggleSaved, savedItems, addToPlaylist } from './browse.js';
@@ -158,6 +159,7 @@ function recommendation(item) {
   const link = el('a','',thumbnail,copy);
   link.href = item.url;
   link.title = item.title;
+  addScore(item, thumbnail, link);
   link.onclick = e => {
     if (e.ctrlKey || e.metaKey || e.shiftKey) return;
     e.preventDefault();

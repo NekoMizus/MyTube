@@ -1,4 +1,5 @@
 import { hasHidden, hideOptions, homeSuggestions, restore } from './discovery.js';
+import { addScore } from './score.js';
 import { $, data, el, icon, button, clock, compact, ago, menuItem, menu, modal, storage, storagePrefix, search } from './ui.js';
 import { matches, searchLink, setupHeader, setupTopicScroll, share, toggleSaved, savedItems, addToPlaylist } from './browse.js';
 import { addChannel, discoverChannel, channelKey, channelUrl, isSubscribed, showProfile } from './channel.js';
@@ -159,6 +160,7 @@ function card(item, saved) {
   const title = el('a','title',item.title);
   title.href = imageLink.href;
   title.title = imageLink.title || item.title;
+  addScore(item, thumbnail, title);
   const author = el('a','author',item.channel);
   if (item.channel_is_verified) author.append(icon('verified'));
   const photo = el('a','',avatar(item));

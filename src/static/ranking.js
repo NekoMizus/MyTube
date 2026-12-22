@@ -128,8 +128,24 @@ export function rank(items, weights, state, current = null, now = Date.now() / 1
       values[key] = Array.isArray(signal) ? signal[context[key]] || 0 : signal;
     }
     let points = 0;
-    for (const [rule, value] of Object.entries(values)) points += (weights[rule] || 0) * value;
+    const contributions = {};
+    for (const [rule, value] of Object.entries(values)) {
+      const amount = (weights[rule] || 0) * value;
+      if (amount) contributions[rule] = amount;
+      points += amount;
+    }
+    state.scores?.set(item, {points, contributions});
     return {item, points};
   });
   return scored.sort((a, b) => b.points - a.points).map(row => row.item);
+}
+
+export function scoreBreakdown(contributions, detail) {
+  const rows = Object.entries(contributions).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+  if (detail === 'low') return rows.slice(0, 1);
+  if (detail === 'medium' && rows.length > 3) {
+    const rest = rows.splice(3);
+    rows.push(['other', rest.reduce((sum, [, points]) => sum + points, 0)]);
+  }
+  return rows;
 }

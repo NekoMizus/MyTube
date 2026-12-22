@@ -105,6 +105,31 @@ class RecommendationTest(SignedInTest):
     def weights(self, client):
         return page_data(client.get("/"), "recommendation")["weights"]
 
+    def test_score_details_are_personal_and_do_not_change_ranking(self):
+        original = page_data(self.viewer.get("/"), "recommendation")
+        self.assertEqual(original["score_detail"], "medium")
+        self.assertEqual(original["rule_labels"]["channel"], "Same channel")
+        self.assertNotIn("score_detail", original["weights"])
+        self.assertNotIn("time", original["rule_labels"])
+        self.assertNotIn('name="score_detail"', self.client.get("/settings/algorithm").text)
+        for level in ("low", "medium", "high"):
+            post(self.viewer, self.settings, score_detail=level)
+            self.assertIn(f'value="{level}" selected', self.viewer.get(self.settings).text)
+            for page in ("/", "/watch?v=11111111111"):
+                settings = page_data(self.viewer.get(page), "recommendation")
+                self.assertEqual(settings["score_detail"], level)
+                self.assertEqual(settings["weights"], original["weights"])
+        self.assertEqual(page_data(self.client.get("/"), "recommendation")["score_detail"], "medium")
+
+    def test_invalid_score_details_roll_back_and_older_forms_keep_the_selection(self):
+        post(self.viewer, self.settings, score_detail="high")
+        post(self.viewer, self.settings, channel=9)
+        post(self.viewer, self.settings, score_detail="invalid", channel=3)
+        self.assertIn("Choose Low, Medium or High", self.viewer.get(self.settings).text)
+        settings = page_data(self.viewer.get("/"), "recommendation")
+        self.assertEqual(settings["score_detail"], "high")
+        self.assertEqual(settings["weights"]["channel"], 9)
+
     def test_home_shuffle_and_page_size_are_personal_and_validated_together(self):
         def counts(client):
             weights = self.weights(client)

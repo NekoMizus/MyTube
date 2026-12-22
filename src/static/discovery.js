@@ -4,6 +4,7 @@ import { channelKey, isSubscribed } from './channel.js';
 
 const hidden = new Set(storage.get('dismissed', []));
 const muted = new Set();
+export const scores = new WeakMap();
 export const hasHidden = () => settings.personal || hidden.size > 0 || muted.size > 0;
 const visible = item => !hidden.has(item.id) && !muted.has(creatorKey(item));
 
@@ -68,7 +69,7 @@ export function suggestions(candidates, current = null) {
   const items = candidates.filter(visible);
   if (!current && settings.weights.random) return shuffle(items);
   const subscriptions = storage.get('subscriptions', []);
-  const state = {history:storage.get('history', []), liked:new Set(), partial:new Set(), subscribed:new Set()};
+  const state = {history:storage.get('history', []), liked:new Set(), partial:new Set(), subscribed:new Set(), scores};
   for (const item of items) {
     if (!current && storage.get('rating:' + item.id, 0) === 1) state.liked.add(item.id);
     if (storage.get('position:' + item.id, 0) > 0) state.partial.add(item.id);

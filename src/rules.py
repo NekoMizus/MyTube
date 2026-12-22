@@ -59,6 +59,7 @@ TELEMETRY = {
 }
 RULES = OPTIONS | BASIC | TELEMETRY
 COMMENT_RULES = {"sentiment", "audience"}
+SCORE_DETAILS = ("low", "medium", "high")
 
 
 def read_int(value, low, high):
@@ -105,11 +106,18 @@ def policy_for(uid, category, permissions):
     return result
 
 
-def effective():
+def saved_preferences():
+    values = dict(database().execute("SELECT rule, points FROM rule_preferences WHERE user_id = ?", (g.user["id"],)))
+    values["score_detail"] = SCORE_DETAILS[values.get("score_detail", 1)]
+    return values
+
+
+def effective(values=None):
     db = database()
     uid = g.user["id"]
     policy = policy_for(uid, g.user["category_id"], g.permissions)
-    values = dict(db.execute("SELECT rule, points FROM rule_preferences WHERE user_id = ?", (uid,)))
+    if values is None:
+        values = saved_preferences()
     choices = {row["rule"]: row for row in db.execute("SELECT * FROM signal_consent WHERE user_id = ?", (uid,))}
     for key, bounds in policy.items():
         value = values.get(key, RULES[key].default)
@@ -206,3 +214,9 @@ def save_preferences(db, form):
         if key in TELEMETRY and (key in form or "mode_" + key in form):
             consent_choice(db, uid, key, rule, form, value)
     db.execute("INSERT OR REPLACE INTO rule_preferences VALUES (?, 'advanced', ?)", (uid, "advanced" in form))
+    if "score_detail" in form:
+        detail = form["score_detail"]
+        if detail not in SCORE_DETAILS:
+            raise FormError("Choose Low, Medium or High for score details.")
+        db.execute("INSERT OR REPLACE INTO rule_preferences VALUES (?, 'score_detail', ?)",
+                   (uid, SCORE_DETAILS.index(detail)))

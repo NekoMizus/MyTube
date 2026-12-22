@@ -10,7 +10,8 @@ from .admin import admin
 from .catalog import CHANNEL_ID
 from .sources import VIDEO_ID
 from .telemetry import SENTIMENT, collect
-from .rules import BASIC, OPTIONS, TELEMETRY, effective, policy_rows, save_policy, save_preferences
+from .rules import (BASIC, OPTIONS, SCORE_DETAILS, TELEMETRY, effective, policy_rows, save_policy, save_preferences,
+                    saved_preferences)
 
 recommendations = Blueprint("recommendations", __name__, url_prefix="/settings")
 
@@ -161,13 +162,12 @@ def preferences():
         else:
             flash("Recommendation settings saved.")
         return redirect(url_for("recommendations.preferences"))
-    advanced = database().execute("""
-        SELECT 1 FROM rule_preferences WHERE user_id = ? AND rule = 'advanced' AND points = 1
-    """, (g.user["id"],)).fetchone()
+    values = saved_preferences()
     counts = dict(database().execute("""
         SELECT rule, count(*) FROM signal_samples WHERE user_id = ? GROUP BY rule
     """, (g.user["id"],)))
-    return render_template("recommendations.html", counts=counts, scope=personal(), limits=effective(), advanced=bool(advanced),
+    return render_template("recommendations.html", counts=counts, scope=personal(), limits=effective(values),
+                           advanced=values.get("advanced"), score_details=SCORE_DETAILS, score_detail=values["score_detail"],
                            options=OPTIONS, basic=BASIC, telemetry=TELEMETRY, blocked=[row for row in exclusions() if row["visible"]])
 
 
@@ -217,9 +217,12 @@ def clear_telemetry():
 def feed_settings():
     if request.endpoint not in ("home", "watch") or not g.get("user"):
         return {}
-    rules = effective()
+    values = saved_preferences()
+    rules = effective(values)
     settings = {
         "personal": any(row["scope"] == personal() for row in exclusions()),
+        "score_detail": values["score_detail"],
+        "rule_labels": {key: rule.label for key, rule in (BASIC | TELEMETRY).items() if rules[key]["points"]},
         "weights": {key: rule["points"] for key, rule in rules.items()},
         "tracking": {key: rule["tracking"] for key, rule in rules.items() if rule.get("tracking")},
         "pending": any(rule.get("mode") == "pending" for rule in rules.values())
