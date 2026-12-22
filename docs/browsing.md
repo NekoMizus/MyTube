@@ -77,6 +77,11 @@ Open a channel from the sidebar or select its name on Home or Watch.
 Sort by **Latest**, **Popular** or **Oldest**. **Subscribe** adds the channel
 to this browser’s Subscriptions feed.
 
+On **Subscriptions**, select the channel pictures or **Manage** at the top
+to see all your channels, including those without videos. Select a name to
+open the channel or **Unsubscribe** to remove it from your feed and stop
+its upload alerts.
+
 - **Update metadata** refreshes the channel name, handle, description,
   subscriber count, verification, avatar and banner when available.
 - **Update video list** checks all upload tabs, updates listings and retries

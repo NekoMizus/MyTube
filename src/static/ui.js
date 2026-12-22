@@ -19,8 +19,13 @@ export const storage = {
     } catch { return fallback; }
   },
   set(key, value) {
-    try { localStorage.setItem(storagePrefix + key, JSON.stringify(value)); }
-    catch { toast("Couldn't save this change in your browser"); }
+    try {
+      localStorage.setItem(storagePrefix + key, JSON.stringify(value));
+      return true;
+    } catch {
+      toast("Couldn't save this change in your browser");
+      return false;
+    }
   }
 };
 export const watchHistory = createWatchHistory(storage);

@@ -1,10 +1,12 @@
 import { hasHidden, homeSuggestions, restore } from './discovery.js';
 import { videoCard } from './cards.js';
 import { $, data, el, icon, button, menuItem, menu, modal, storage, storagePrefix,
-  shortcuts, watchHistory } from './ui.js';
+  shortcuts, toast, watchHistory } from './ui.js';
 import { setupTopicScroll, savedItems } from './browse.js';
-import { addChannel, discoverChannel, isSubscribed, showProfile } from './channel.js';
+import { addChannel, channelStats, discoverChannel, isSubscribed, showProfile, unsubscribe } from './channel.js';
+import { channelUrl } from './directory.js';
 import { directory } from './sidebar.js';
+import { subscriptionFeed } from './subscriptions.js';
 
 const { videos } = data;
 const params = new URLSearchParams(location.search);
@@ -25,10 +27,77 @@ $('#account').onclick = event => {
     return copy;
   }), menuItem('keys', 'Keyboard shortcuts', shortcuts));
 };
-const subscribed = () => {
-  const subscriptions = storage.get('subscriptions', []);
-  return videos.filter(item => !item.unknown_channel && isSubscribed(subscriptions, channels.get(owner(item)))).sort(newest);
-};
+
+function setupSubscriptionPreview() {
+  const preview = $('#subscription-preview');
+  const list = el('ul', 'subscription-list');
+  const error = el('p');
+  error.id = 'subscription-error';
+  error.setAttribute('role', 'alert');
+  let profiles = [];
+
+  window.addEventListener('bellschange', render);
+  preview.onclick = () => {
+    error.textContent = '';
+    list.replaceChildren(...profiles.map(row));
+    modal('Your subscriptions', error, list);
+  };
+
+  function row({ item, total }) {
+    const name = el('strong', '', item.channel);
+    if (item.channel_is_verified) name.append(icon('verified'));
+    const stats = channelStats(item, total).map(text => el('span', '', text));
+    const details = el('span', 'grow', name, el('span', 'secondary', ...stats));
+    const link = el('a', '', avatar(item), details);
+    link.href = channelUrl(item);
+    link.title = item.channel;
+    const remove = button('Unsubscribe from ' + item.channel, () => leave(item), 'pill', 'Unsubscribe');
+    return el('li', '', link, remove);
+  }
+
+  async function leave(item) {
+    if (list.ariaBusy === 'true') return;
+    list.ariaBusy = 'true';
+    error.textContent = '';
+    try {
+      await unsubscribe(item);
+    } catch {
+      const message = 'Couldn’t unsubscribe from ' + item.channel + '. Please try again.';
+      if (list.closest('dialog[open]')) error.textContent = message;
+      else toast(message);
+      return;
+    } finally {
+      list.ariaBusy = 'false';
+    }
+    render();
+  }
+
+  return next => {
+    const count = next.length;
+    if (count === profiles.length && next.every(({ item }, i) => profiles[i].item === item)) return;
+    profiles = next;
+    preview.hidden = !count;
+    preview.ariaLabel = 'Manage subscriptions, ' + count + (count === 1 ? ' channel' : ' channels');
+    $('#subscription-count').textContent = '(' + count.toLocaleString() + ')';
+    $('.subscription-avatars').replaceChildren(...profiles.slice(0, 6).map(({ item }) => {
+      const photo = avatar(item);
+      photo.title = item.channel;
+      return photo;
+    }));
+
+    if (!list.closest('dialog[open]')) return;
+    if (!count) {
+      $('#dialog').close();
+      $('#heading').focus();
+      return;
+    }
+    const index = [...list.children].indexOf(document.activeElement.closest('li'));
+    list.replaceChildren(...profiles.map(row));
+    if (index >= 0) list.children[Math.min(index, count - 1)].querySelector('a').focus();
+  };
+}
+
+const renderSubscriptions = feed === 'subscriptions' && setupSubscriptionPreview();
 
 function renderHistoryPause() {
   const paused = watchHistory.paused;
@@ -158,10 +227,15 @@ function render() {
       heading = profile ? '' : channel;
       if (profile?.channel_id && $('#create')) hint = 'Select Update video list to check for new uploads.';
       break;
-    case 'subscriptions':
-      items = subscribed();
-      hint = 'Subscribe to a channel on the watch page to see its videos here.';
+    case 'subscriptions': {
+      const subscriptions = storage.get('subscriptions', []);
+      const followed = subscriptionFeed(directory, videos, item => isSubscribed(subscriptions, item));
+      renderSubscriptions(followed.profiles);
+      items = followed.items.sort(newest);
+      hint = followed.profiles.length ? 'No videos from your subscriptions are available yet.' :
+        'Subscribe to a channel on the watch page to see its videos here.';
       break;
+    }
     case 'saved':
       items = savedItems(videos, saved);
       hint = 'Choose Save to Watch later from a video’s menu.';

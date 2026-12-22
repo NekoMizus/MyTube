@@ -10,6 +10,14 @@ export function isSubscribed(subscriptions, item) {
     subscriptions.includes(item.uploader_id || item.channel);
 }
 
+export async function unsubscribe(item) {
+  // Leave the local subscription intact if the account's bell couldn't be turned off.
+  if (hasBell(item.channel_id)) await setBell(item.channel_id, false);
+  const subscriptions = storage.get('subscriptions', []);
+  const remaining = subscriptions.filter(id => id !== channelKey(item) && id !== (item.uploader_id || item.channel));
+  if (remaining.length !== subscriptions.length && !storage.set('subscriptions', remaining)) throw new Error();
+}
+
 let creator;
 export function refreshSubscription() {
   if (!creator) return;
@@ -34,32 +42,13 @@ export function setupSubscription(item) {
   creator = item;
   const sub = $('#subscribe');
   const bell = $('#channel-bell');
-  async function change(enabled, unsubscribe = false) {
+  async function change(action) {
     const focused = document.activeElement;
     sub.disabled = bell.disabled = true;
     try {
-      let id = item.channel_id;
-      if (enabled && !data.channels.some(channel => channel.channel_id === id)) {
-        const response = await downloadJob('/channels', new URLSearchParams({
-          mode:'discover', channel:id || item.uploader_id
-        }));
-        if (!response.ok) throw new Error();
-        id = (await response.json()).channel_id;
-        item.channel_id = id;
-      }
-      await setBell(id, enabled);
-      if (!unsubscribe) {
-        // A bell from another browser also counts as a subscription while active.
-        const subscriptions = storage.get('subscriptions', []);
-        if (!subscriptions.includes(id)) storage.set('subscriptions', [...subscriptions, id]);
-        if (!enabled) toast('Upload notifications off');
-        else if ($('#create')) toast('Upload notifications on. MyTube checks daily.');
-        else toast('Notifications on for uploads added to the library.');
-      }
-      return true;
+      await action();
     } catch {
-      toast('Couldn’t change upload notifications. Reload to check your access and try again.');
-      return false;
+      toast('Couldn’t update your subscription. Reload to check your access and try again.');
     } finally {
       sub.disabled = bell.disabled = false;
       refreshSubscription();
@@ -68,16 +57,29 @@ export function setupSubscription(item) {
       }
     }
   }
-  bell.onclick = () => change(!hasBell(item.channel_id));
-  sub.onclick = async () => {
-    const subscriptions = storage.get('subscriptions', []);
-    if (isSubscribed(subscriptions, item)) {
-      if (hasBell(item.channel_id) && !await change(false, true)) return;
-      storage.set('subscriptions', storage.get('subscriptions', []).filter(id =>
-        id !== channelKey(item) && id !== (item.uploader_id || item.channel)));
-    } else {
-      storage.set('subscriptions', [...subscriptions, channelKey(item)]);
+  bell.onclick = () => change(async () => {
+    let id = item.channel_id;
+    const enabled = !hasBell(id);
+    if (enabled && !data.channels.some(channel => channel.channel_id === id)) {
+      const response = await downloadJob('/channels', new URLSearchParams({
+        mode:'discover', channel:id || item.uploader_id
+      }));
+      if (!response.ok) throw new Error();
+      id = (await response.json()).channel_id;
+      item.channel_id = id;
     }
+    await setBell(id, enabled);
+    // A bell from another browser also counts as a subscription while active.
+    const subscriptions = storage.get('subscriptions', []);
+    if (!subscriptions.includes(id)) storage.set('subscriptions', [...subscriptions, id]);
+    if (!enabled) toast('Upload notifications off');
+    else if ($('#create')) toast('Upload notifications on. MyTube checks daily.');
+    else toast('Notifications on for uploads added to the library.');
+  });
+  sub.onclick = () => {
+    const subscriptions = storage.get('subscriptions', []);
+    if (isSubscribed(subscriptions, item)) return change(() => unsubscribe(item));
+    storage.set('subscriptions', [...subscriptions, channelKey(item)]);
     refreshSubscription();
   };
   refreshSubscription();
@@ -129,6 +131,15 @@ export function addChannel() {
   form.querySelector('input').focus();
 }
 
+export function channelStats(item, total) {
+  const stats = [];
+  if (item.uploader_id) stats.push(item.uploader_id);
+  const followers = item.channel_follower_count;
+  if (followers != null) stats.push(compact(followers) + (followers === 1 ? ' subscriber' : ' subscribers'));
+  stats.push(total.toLocaleString() + (total === 1 ? ' video' : ' videos'));
+  return stats;
+}
+
 export function showProfile(item, photo, total) {
   const profile = $('#profile');
   if (item.banner) {
@@ -140,11 +151,7 @@ export function showProfile(item, photo, total) {
   const title = $('#profile h1');
   title.textContent = item.channel;
   if (item.channel_is_verified) title.append(icon('verified'));
-  const stats = [];
-  if (item.uploader_id) stats.push(item.uploader_id);
-  if (item.channel_follower_count != null) stats.push(compact(item.channel_follower_count) + ' subscribers');
-  stats.push(total.toLocaleString() + (total === 1 ? ' video' : ' videos'));
-  $('#channel-stats').textContent = stats.join(' • ');
+  $('#channel-stats').textContent = channelStats(item, total).join(' • ');
   if (item.description) {
     const details = $('#channel-description');
     details.hidden = false;

@@ -10,9 +10,13 @@
   {{ telemetry_notice() }}
   <div class="feed-heading" hidden>
     <div>
-      <h1 id="heading"></h1>
+      <h1 id="heading" tabindex="-1"></h1>
       <p id="history-status" role="status"></p>
     </div>
+    <button id="subscription-preview" aria-haspopup="dialog" aria-controls="dialog" hidden>
+      <span class="subscription-avatars"></span>
+      <span class="pill">Manage <span id="subscription-count"></span>{{ icon("chevron") }}</span>
+    </button>
     <div id="history-actions" role="group" aria-label="Watch history" hidden>
       <button class="pill" id="pause-history">{{ icon("pause") }}Pause history</button>
       <button class="pill" id="clear-history" aria-haspopup="dialog">{{ icon("trash") }}Clear history</button>

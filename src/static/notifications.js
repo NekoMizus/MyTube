@@ -12,6 +12,7 @@ function badge(unread) {
 }
 
 let revision = 0;
+let changingBell = false;
 async function request(url, body) {
   const version = ++revision;
   const options = {mode:'same-origin', redirect:'error'};
@@ -21,15 +22,23 @@ async function request(url, body) {
   const result = await response.json();
   if (result.user !== initial.user) throw new Error();
   if (version === revision) {
+    const changed = channels.size !== result.channels.length || result.channels.some(id => !channels.has(id));
     channels = new Set(result.channels);
     badge(result.unread);
+    // Local changes refresh their controls after saving the browser subscription.
+    if (changed && !changingBell) window.dispatchEvent(new Event('bellschange'));
   }
   return result;
 }
 
 export async function setBell(id, enabled) {
-  await request('/channels/' + encodeURIComponent(id) + '/notifications',
-    new URLSearchParams({enabled:enabled ? '1' : '0'}));
+  changingBell = true;
+  try {
+    await request('/channels/' + encodeURIComponent(id) + '/notifications',
+      new URLSearchParams({enabled:enabled ? '1' : '0'}));
+  } finally {
+    changingBell = false;
+  }
 }
 
 function uploadLink(item) {
@@ -54,7 +63,7 @@ export function setupNotifications(refreshSubscription) {
   badge(initial.unread);
   const control = $('#notifications');
   control.onclick = async () => {
-    if (control.ariaBusy === 'true') return;
+    if (changingBell || control.ariaBusy === 'true') return;
     control.ariaBusy = 'true';
     try {
       const {videos} = await request('/notifications/read', new URLSearchParams());
@@ -70,7 +79,7 @@ export function setupNotifications(refreshSubscription) {
   };
 
   async function refresh() {
-    if (document.hidden || control.ariaBusy === 'true' || $('#channel-bell')?.disabled) return;
+    if (document.hidden || changingBell || control.ariaBusy === 'true' || $('#channel-bell')?.disabled) return;
     try {
       await request('/notifications');
       refreshSubscription();
