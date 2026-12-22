@@ -5,7 +5,7 @@ import subprocess
 import sys
 
 from .accounts import database
-from .catalog import CAPTIONS, IMAGE_TYPES, video_info
+from .catalog import IMAGE_TYPES, video_info
 from .prepare import original
 from .sources import folder_key, video_url
 from .storage import ensure_folder, publish, staging
@@ -13,13 +13,14 @@ from .storage import ensure_folder, publish, staging
 CONFIG = Path(__file__).resolve().parents[1] / "config" / "yt-dlp"
 
 
-def download(folder):
+def download(folder, *, update=False):
     """Return newly validated metadata so the importer can reuse it."""
     video = original(folder)
-    info = database().execute("SELECT 1 FROM videos WHERE id = ? AND has_info", (folder_key(folder),)).fetchone()
+    info = not update and database().execute(
+        "SELECT 1 FROM videos WHERE id = ? AND has_info", (folder_key(folder),)).fetchone()
     if video and info:
         return
-    if video:
+    if video or update:
         config = "metadata.conf"
     elif info:
         config = "video.conf"
@@ -27,8 +28,8 @@ def download(folder):
         config = "watch.conf"
     ensure_folder(folder)
 
-    # Stage the files until yt-dlp has merged the streams. Allow optional subtitle
-    # errors, then check the required outputs even if yt-dlp exits successfully.
+    # Stage the files until yt-dlp has merged the streams. Check the required
+    # outputs even if yt-dlp exits successfully.
     with staging() as temp:
         subprocess.run(
             [sys.executable, "-m", "yt_dlp", "--ignore-config", "--no-plugin-dirs",
@@ -40,7 +41,7 @@ def download(folder):
         )
         stage = Path(temp) / folder.name
         source = original(stage)
-        if not video and (not source or not source.stat().st_size):
+        if not video and not update and (not source or not source.stat().st_size):
             raise OSError("Missing video")
         details = None if info else video_info(stage)
         if not info and not details:
@@ -49,11 +50,11 @@ def download(folder):
         for asset in stage.glob(folder.name + ".*"):
             suffix = asset.name[len(folder.name) + 1:]
             target = folder / asset.name
-            if (suffix in IMAGE_TYPES or CAPTIONS.fullmatch(suffix)) and not target.exists():
+            if suffix in IMAGE_TYPES and (update or not target.exists()):
                 publish(asset, folder)
         if not info:
             name = folder.name + ".info.json"
             publish(stage / name, folder)
-        if not video:
+        if not video and not update:
             publish(source, folder)
         return details

@@ -43,7 +43,11 @@ these commands with `.ai/venv/bin/python .ai/references/yt-dlp/yt_dlp/__main__.p
 Files go in `src/videos/yt<id>/` with the prefix `yt<id>`.
 
 - **Video** saves one file with sound. It prefers WebM and falls back to the best available format.
-- **Metadata** saves the info JSON, one thumbnail and English subtitles when available. It keeps existing files. For videos with dubbed audio, add `--sub-langs=-en,en-orig` to select the original English transcription if listed.
+- **Metadata** saves the info JSON and thumbnail. Expand the description on
+  Watch and choose **Update metadata** to refresh them. Changed snapshots
+  add a row to the view and like history. Use the dated buttons to browse
+  earlier descriptions. Comments included in a snapshot join the saved
+  comments by ID. Raw stream URLs stay out of SQLite.
 - **Comments** replaces `.comments.json` with one JSON array of comments and replies. Each reply's `parent` is the ID of its parent comment.
 
 ## Add playback options

@@ -34,14 +34,14 @@ def create_app(config=None):
     app.register_blueprint(auth)
     app.register_blueprint(admin)
     app.register_blueprint(channels)
-    def watch_job(video_id):
+    def watch_job(video_id, update=False):
         folder = video_folder(video_id)
         if folder.exists():
             index_download(folder)
-        info = download(folder)
+        info = download(folder, update=True) if update else download(folder)
         index_download(folder, info)
 
-    DownloadQueue(app, {"watch": watch_job, "channel": refresh})
+    DownloadQueue(app, {"watch": watch_job, "metadata": watch_job, "channel": refresh})
 
     def checked_folder(video_id):
         try:
@@ -91,6 +91,13 @@ def create_app(config=None):
             abort(403)
         checked_folder(video_id)
         return submit("watch", video_id=video_id)
+
+    @app.post("/watch/<video_id>/metadata")
+    def update_metadata(video_id):
+        if "download" not in g.permissions:
+            abort(403)
+        checked_folder(video_id)
+        return submit("metadata", video_id=video_id, update=True)
 
     @app.get("/media/<video_id>/<filename>")
     def media(video_id, filename):

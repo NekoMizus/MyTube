@@ -3,6 +3,7 @@ import { seek, openPanel, goTo, setNext, setPlaybackMode } from './player.js';
 import { setupHeader, setupTopicScroll, share, toggleList } from './browse.js';
 import { isSubscribed, setupSubscription } from './channel.js';
 import { prose } from './comments.js';
+import { downloadJob } from './jobs.js';
 
 const video = $('#video');
 const list = [info,...data.related];
@@ -60,6 +61,35 @@ $('#more').onclick = () => {
 stats.title = [views.toLocaleString('en-US') + ' views',exactDate].join('  ');
 const summary = $('#summary');
 $('#description-text').append(prose(description));
+const versions = document.querySelectorAll('#versions button');
+versions.forEach((control, index) => {
+  control.onclick = () => {
+    for (const item of versions) item.ariaPressed = String(control === item);
+    $('#description-text').replaceChildren(prose(info.versions[index].description));
+  };
+});
+
+async function requestAsset(control, body) {
+  const status = control.parentElement.querySelector('[role=status]');
+  control.disabled = true;
+  status.textContent = 'Updating…';
+  try {
+    const response = await downloadJob('/watch/' + encodeURIComponent(info.id) + '/' + control.dataset.asset, body);
+    if (response.ok) {
+      status.replaceChildren('Saved. ', button('Reload to view', () => location.reload(), 'timestamp'));
+    } else {
+      const result = await response.json().catch(() => ({}));
+      status.textContent = result.error || 'Reload to check your permissions.';
+    }
+  } catch {
+    status.textContent = 'Connection lost. Check your download queue.';
+  } finally {
+    control.disabled = false;
+  }
+}
+for (const control of document.querySelectorAll('[data-asset]')) {
+  control.onclick = () => requestAsset(control);
+}
 if (info.chapters.length) {
   $('#chapter-list').append(el('h2','','Chapters'));
   for (const chapter of info.chapters) {

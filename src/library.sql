@@ -128,3 +128,16 @@ CREATE TABLE IF NOT EXISTS video_locations (
     storage_id INTEGER NOT NULL REFERENCES storage
 );
 CREATE INDEX IF NOT EXISTS location_lookup ON video_locations(storage_id);
+
+CREATE TABLE IF NOT EXISTS video_details (
+    video_id TEXT PRIMARY KEY REFERENCES videos ON DELETE CASCADE,
+    tags TEXT NOT NULL DEFAULT '[]',
+    comment_count INTEGER
+);
+CREATE TABLE IF NOT EXISTS metadata_history (
+    id INTEGER PRIMARY KEY,
+    video_id TEXT NOT NULL REFERENCES videos ON DELETE CASCADE,
+    recorded TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    snapshot TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS history_for_video ON metadata_history(video_id, id);

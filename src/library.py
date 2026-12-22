@@ -1,5 +1,6 @@
 """Build the public Home and Watch data from the shared SQLite catalog."""
 
+import json
 from pathlib import Path
 from threading import Lock
 
@@ -173,6 +174,17 @@ def watch_data(video_id, *, allow_download, allow_comments):
             tracks.append({"lang": match[2], "dub": bool(match[1]), "url": url})
         elif match := AUDIO.fullmatch(suffix):
             audio.append({"lang": match[1], "url": url})
+    current["versions"] = []
+    current["growth"] = []
+    for version in db.execute("""
+        SELECT recorded, snapshot FROM metadata_history WHERE video_id = ? ORDER BY id DESC
+    """, (video_id,)):
+        fields = json.loads(version["snapshot"])
+        description = fields["description"] or ""
+        if not current["versions"] or current["versions"][-1]["description"] != description:
+            current["versions"].append({"recorded": version["recorded"], "description": description})
+        current["growth"].append({"recorded": version["recorded"], "views": fields["view_count"],
+                                  "likes": fields["like_count"], "comments": fields["comment_count"]})
     comments = read_comments(video_id) if allow_comments else []
     if not current.get("avatar"):
         current["avatar"] = next((c.get("avatar") for c in comments if c.get("author_is_uploader")), None)

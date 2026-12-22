@@ -259,3 +259,12 @@ kbd {font:500 14px Roboto,sans-serif;color:#ccc;white-space:nowrap}
 .channel-about {white-space:pre-line;line-height:1.6}
 .owner,#channel,.channel-text {min-width:0}
 .channel-text {overflow-wrap:anywhere}
+
+#versions,.asset-actions {display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:12px 0}
+#versions .pill {font-size:13px}
+#versions .pill[aria-pressed=true] {background:var(--fg);color:var(--bg)}
+.growth {overflow-x:auto;margin:12px 0}
+.growth summary {cursor:pointer;font-weight:500}
+.growth table {width:100%;margin-top:12px;border-collapse:collapse;text-align:end;white-space:nowrap}
+.growth :is(th,td) {padding:8px;border-bottom:1px solid #444}
+.growth :is(th,td):first-child {text-align:start}

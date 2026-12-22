@@ -81,21 +81,60 @@ def summary(raw):
 
 def video_info(folder):
     raw = read_json(folder / (folder.name + ".info.json"), dict)
+    return normalize_info(raw, folder_key(folder))
+
+
+def normalize_info(raw, key):
+    """Keep only display and ranking fields, never source URLs, cookies or formats."""
     if not raw:
         return {}
     info = summary(raw)
     for key in ("description", "language", "channel_id"):
         info[key] = text(raw.get(key))
-    for key in ("channel_follower_count", "like_count", "fps", "height"):
+    for key in ("channel_follower_count", "like_count", "fps", "height", "comment_count"):
         info[key] = number(raw.get(key))
-    if not CHANNEL_ID.fullmatch(info["channel_id"] or ""):
+    if key.startswith("nv:") and re.fullmatch(r"(?:ch)?[0-9]{1,18}", info["channel_id"] or ""):
+        info["channel_id"] = "nv:" + info["channel_id"]
+    elif not CHANNEL_ID.fullmatch(info["channel_id"] or ""):
         info["channel_id"] = None
+    if not any(value is not None for value in info.values()):
+        return {}
+    tags = raw.get("tags")
+    info["tags"] = [tag for tag in tags if text(tag)] if isinstance(tags, list) else []
     if isinstance(raw.get("chapters"), list):
-        info["chapters"] = raw["chapters"]
-    return info if any(value is not None for value in info.values()) else {}
+        info["chapters"] = [dict(title=text(row.get("title")), start_time=number(row.get("start_time")),
+                                 end_time=number(row.get("end_time")))
+                            for row in raw["chapters"] if isinstance(row, dict)]
+    if isinstance(raw.get("comments"), list):
+        info["comments"] = raw["comments"]
+    return info
+
+
+def snapshot(db, video_id):
+    row = db.execute("""
+        SELECT title, channel, channel_id, uploader_id, channel_is_verified, channel_follower_count,
+               upload_date, topic, duration, view_count, timestamp, description, like_count, fps,
+               height, language, tags, comment_count
+        FROM videos LEFT JOIN video_details ON video_id = id WHERE id = ? AND has_info
+    """, (video_id,)).fetchone()
+    if not row:
+        return
+    fields = dict(row)
+    fields["tags"] = json.loads(fields["tags"] or "[]")
+    fields["chapters"] = [dict(r) for r in db.execute("""
+        SELECT title, start_time, end_time FROM chapters WHERE video_id = ? ORDER BY position
+    """, (video_id,))]
+    value = json.dumps(fields, sort_keys=True, ensure_ascii=False)
+    previous = db.execute("""
+        SELECT snapshot FROM metadata_history WHERE video_id = ? ORDER BY id DESC LIMIT 1
+    """, (video_id,)).fetchone()
+    if not previous or previous["snapshot"] != value:
+        db.execute("INSERT INTO metadata_history (video_id, snapshot) VALUES (?, ?)", (video_id, value))
 
 
 def save_info(db, video_id, info):
+    # Capture the prior state even for libraries created before version history.
+    snapshot(db, video_id)
     if info["channel_id"]:
         db.execute("""
             INSERT OR IGNORE INTO channels (id, name, handle, subscribers, verified)
@@ -111,6 +150,9 @@ def save_info(db, video_id, info):
             like_count = :like_count, fps = :fps, height = :height, language = :language
         WHERE id = :id
     """, {**info, "id": video_id})
+    db.execute("""
+        INSERT OR REPLACE INTO video_details (video_id, tags, comment_count) VALUES (?, ?, ?)
+    """, (video_id, json.dumps(info.get("tags", []), ensure_ascii=False), info.get("comment_count")))
 
 
 def save_chapters(db, video_id, chapters):
@@ -124,11 +166,21 @@ def save_chapters(db, video_id, chapters):
                        (video_id, pos, title, start, number(row.get("end_time"))))
 
 
-def save_comments(db, video_id, comments):
-    db.execute("DELETE FROM comments WHERE video_id = ?", (video_id,))
-    for pos, row in enumerate(comments):
+def save_comments(db, video_id, comments, *, append=False):
+    seen = set()
+    start = 0
+    if append:
+        for existing in db.execute("SELECT id, position FROM comments WHERE video_id = ?", (video_id,)):
+            seen.add(existing["id"])
+            start = max(start, existing["position"] + 1)
+    else:
+        db.execute("DELETE FROM comments WHERE video_id = ?", (video_id,))
+    for pos, row in enumerate(comments, start):
         if not isinstance(row, dict) or not text(row.get("id")):
             continue
+        if row["id"] in seen:
+            continue
+        seen.add(row["id"])
         avatar = text(row.get("author_thumbnail")) or ""
         if not avatar.startswith(("https://yt3.ggpht.com/", "https://yt3.googleusercontent.com/")):
             avatar = None
@@ -176,6 +228,9 @@ def import_video(folder, extras, *, info=None, location=0):
     stamps = {key: modified(path) if not path.is_symlink() else None for key, path in paths.items()}
     old = database().execute("SELECT * FROM imports WHERE video_id = ?", (video_id,)).fetchone()
     changed = {key for key, stamp in stamps.items() if not old or old[key] != stamp}
+    if isinstance(info, dict) or (stamps["info"] and not database().execute(
+            "SELECT 1 FROM video_details WHERE video_id = ?", (video_id,)).fetchone()):
+        changed.add("info")
     if not changed:
         return
 
@@ -210,6 +265,10 @@ def import_video(folder, extras, *, info=None, location=0):
             save_chapters(db, video_id, chapters)
         if comments is not None:
             save_comments(db, video_id, comments)
+        if info:
+            if info.get("comments"):
+                save_comments(db, video_id, info["comments"], append=True)
+            snapshot(db, video_id)
         if related is not None:
             save_related(db, video_id, related)
         db.execute("""

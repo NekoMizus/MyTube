@@ -82,7 +82,39 @@
       <span id="summary"></span>
       <button id="expand">...more</button>
       <div id="expanded" hidden>
+        {% if video.versions|length > 1 %}
+        <div id="versions" role="group" aria-label="Description versions">
+          {% for version in video.versions %}
+          <button class="pill" aria-pressed="{{ 'true' if loop.first else 'false' }}" title="{{ version.recorded }} UTC">
+            {{ "Current" if loop.first else "Version " ~ loop.revindex }} · {{ version.recorded[:10] }}
+          </button>
+          {% endfor %}
+        </div>
+        {% endif %}
         <div class="prose" id="description-text"></div>
+        {% if video.growth|length > 1 %}
+        <details class="growth">
+          <summary>View and like history</summary>
+          <table>
+            <thead><tr><th>Updated (UTC)</th><th>Views</th><th>Likes</th><th>Comments</th></tr></thead>
+            <tbody>
+              {% for row in video.growth %}
+              <tr><td>{{ row.recorded }}</td>
+                {% for value in (row.views, row.likes, row.comments) %}
+                <td>{{ "{:,}".format(value) if value is not none else "—" }}</td>
+                {% endfor %}
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </details>
+        {% endif %}
+        {% if 'download' in g.permissions %}
+        <div class="asset-actions">
+          <button class="pill" data-asset="metadata">Update metadata</button>
+          <span role="status"></span>
+        </div>
+        {% endif %}
         <div id="chapter-list"></div>
         <button class="pill" id="transcript">Show transcript</button>
         <button id="collapse">Show less</button>

@@ -134,7 +134,7 @@ class WatchTest(SignedInTest):
             self.assertFalse(options["skip_download"])
             self.assertTrue(options["writeinfojson"])
             self.assertTrue(options["writethumbnail"])
-            self.assertTrue(options["writesubtitles"])
+            self.assertFalse(options["writesubtitles"])
             stage = Path(cwd) / self.folder.name
             stage.mkdir()
             base = stage / self.base.name
@@ -153,7 +153,7 @@ class WatchTest(SignedInTest):
         data = self.page(path)
         self.assertEqual(data["video"]["title"], "New video")
         self.assertEqual(data["video"]["thumbnail"], self.path + ".webp")
-        self.assertEqual(data["tracks"][0]["lang"], "en")
+        self.assertEqual(data["tracks"], [])
         self.assertEqual(data["comments"], [{"id": "saved", "text": "Already here"}])
         with self.client.get(data["sources"][0]["url"]) as media:
             self.assertEqual(media.data, b"video")

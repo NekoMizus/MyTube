@@ -28,8 +28,8 @@ Enter an 11-character YouTube video ID on Home or choose **Create → Add a
 channel** and paste a channel URL or @handle. You can also open a watch link
 such as [this example at 4:04](http://127.0.0.1:5000/watch?v=DHqoavjUulU&t=244).
 
-The first visit to a video downloads it and its metadata, including a thumbnail and
-English captions when available. Comments are optional. Later visits reuse
+The first visit to a video downloads it and its metadata, including a thumbnail
+when available. Captions and comments are optional. Later visits reuse
 the files in `src/videos/yt<id>/`. Open [/watch](http://127.0.0.1:5000/watch)
 to play the first local video.
 
