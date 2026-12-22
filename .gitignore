@@ -1,3 +1,8 @@
+# Download staging and local JavaScript dependencies
+.mytube-stage-*/
+.mytube-check-*/
+node_modules/
+
 # Downloaded
 src/videos/
 src/extras/

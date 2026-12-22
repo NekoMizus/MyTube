@@ -8,6 +8,8 @@ from flask import current_app, url_for
 from .accounts import database
 from .catalog import (AUDIO, CAPTIONS, COMMENT_FLAGS, QUALITY, SUMMARY, import_library,
                       import_video, modified)
+from .sources import folder_name
+from .storage import storage_paths
 
 EXTRAS = Path(__file__).parent / "extras"
 
@@ -28,18 +30,19 @@ def init_library(app):
 
 def sync_library(*, force=False):
     """Index manual downloads on startup and when new folders appear."""
-    root = Path(current_app.config["VIDEOS"])
+    roots = storage_paths()
     state = current_app.extensions
     with state["library_lock"]:
-        stamp = modified(root)
+        stamp = [(key, root, modified(root)) for key, root in roots.items()]
         if force or state.get("library_stamp") != stamp:
-            import_library(root, EXTRAS)
+            import_library(roots, EXTRAS)
             state["library_stamp"] = stamp
 
 
 def index_download(folder, info=None):
     with current_app.extensions["library_lock"]:
-        import_video(folder, EXTRAS, info=info)
+        locations = {path: key for key, path in storage_paths().items()}
+        import_video(folder, EXTRAS, info=info, location=locations[folder.parent])
 
 
 def media_url(video_id, filename):
@@ -154,7 +157,7 @@ def watch_data(video_id, *, allow_download, allow_comments):
             current[key] = row[key]
     files = {name: media_url(video_id, name) for name, in db.execute(
         "SELECT filename FROM video_files WHERE video_id = ? ORDER BY filename", (video_id,))}
-    prefix = f"yt{video_id}."
+    prefix = folder_name(video_id) + "."
     current["poster"] = files.get(prefix + "poster.webp", current["thumbnail"])
     current["previews"] = files.get(prefix + "previews.jpg")
     current["chapters"] = [dict(chapter) for chapter in db.execute("""

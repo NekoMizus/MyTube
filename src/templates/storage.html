@@ -1,0 +1,55 @@
+{% extends "settings.html" %}
+{% set active = "admin.storage" %}
+{% set heading = "Storage" %}
+{% macro assign(purpose, label, topic="") %}
+<form class="row" method="post">
+  {{ csrf() }}
+  <input type="hidden" name="action" value="assign">
+  <input type="hidden" name="purpose" value="{{ 'topic' if topic else purpose }}">
+  {% if purpose == "topic" %}
+  <label class="field">Topic<input name="topic" required maxlength="100" placeholder="Music"></label>
+  {% else %}
+  <strong>{{ label }}</strong>
+  {% if topic %}<input type="hidden" name="topic" value="{{ topic }}">{% endif %}
+  {% endif %}
+  <div class="buttons">
+    <select name="id" aria-label="{{ label }} directory">
+      <option value="0">{{ "MyTube" if purpose == "stage" else ("By source" if purpose.startswith("topic") else "Default library") }}</option>
+      {% for location in locations %}
+      <option value="{{ location.id }}" {% if rules[purpose] == location.id %}selected{% endif %}>{{ location.label }}</option>
+      {% endfor %}
+    </select>
+    <button class="pill">{{ "Assign" if purpose == "topic" else "Save" }}</button>
+  </div>
+</form>
+{% endmacro %}
+{% block content %}
+<p>Add a dedicated folder on this server, an external drive or a mounted cloud share. MyTube indexes existing video folders there.</p>
+<section>
+  <h2>Content directories</h2>
+  {% for location in locations %}
+  <form method="post" class="row">
+    {{ csrf() }}
+    <input type="hidden" name="id" value="{{ location.id }}">
+    <div><strong>{{ location.label }}</strong><p>{{ location.path }} · {{ location.total }} folders</p></div>
+    {% if not location.total and location.id not in rules.values() %}
+    <button class="pill danger" name="action" value="remove">Remove</button>
+    {% endif %}
+  </form>
+  {% endfor %}
+  <form method="post">
+    {{ csrf() }}
+    <input type="hidden" name="action" value="add">
+    <label class="field">Label<input required name="label" maxlength="60" placeholder="Archive"></label>
+    <label class="field">Absolute directory path<input required name="path" maxlength="1024" placeholder="/mnt/archive/mytube"></label>
+    {{ actions("Add directory") }}
+  </form>
+</section>
+<section>
+  <h2>New downloads</h2>
+  <p>Files start in the working directory. A known topic takes priority over the source. Existing downloads stay in place.</p>
+  {% for key, label in purposes.items() %}{{ assign(key, label) }}{% endfor %}
+  {% for key in rules if key.startswith("topic:") %}{{ assign(key, key[6:], key[6:]) }}{% endfor %}
+  {{ assign("topic", "New topic") }}
+</section>
+{% endblock %}

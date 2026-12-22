@@ -2,11 +2,11 @@
 
 import argparse
 from pathlib import Path
-import re
 import subprocess
 
+from .sources import VIDEO_ID
+
 VIDEOS = Path(__file__).parent / "videos"
-VIDEO_ID = re.compile(r"[a-zA-Z0-9_-]{11}")
 VIDEO_TYPES = ("webm", "mp4", "m4v", "mkv", "mov")
 
 
@@ -58,13 +58,14 @@ if __name__ == "__main__":
                         choices=[144, 240, 360, 480, 720, 1080, 1440])
     args = parser.parse_args()
     if not VIDEO_ID.fullmatch(args.id):
-        parser.error("Expected an 11-character video ID")
+        parser.error("Invalid video ID")
     from app import create_app
     from .accounts import database
     from .library import index_download
+    from .storage import video_folder
 
     with create_app().app_context():
-        folder = VIDEOS / f"yt{args.id}"
+        folder = video_folder(args.id)
         row = database().execute("SELECT duration, height FROM videos WHERE id = ?", (args.id,)).fetchone()
         prepare(folder, args.heights, dict(row) if row else {})
         index_download(folder)

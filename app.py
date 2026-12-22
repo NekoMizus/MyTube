@@ -14,13 +14,14 @@ from src.channels import channels
 from src.download import download
 from src.events import log_request, record
 from src.library import first_video, home_data, index_download, init_library, sync_library, watch_data
-from src.prepare import VIDEO_ID, VIDEOS
+from src.prepare import VIDEOS
+from src.storage import video_folder
 
 
 def create_app(config=None):
     app = Flask(__name__, static_folder="src/static", template_folder="src/templates")
     app.config.from_mapping(
-        VIDEOS=VIDEOS, DATABASE=Path(app.instance_path) / "accounts.sqlite3",
+        VIDEOS=VIDEOS, STAGING=Path(app.root_path), DATABASE=Path(app.instance_path) / "accounts.sqlite3",
         SESSION_COOKIE_NAME="mytube", SESSION_COOKIE_SAMESITE="Lax",
         MAX_CONTENT_LENGTH=16 * 1024,
     )
@@ -37,13 +38,11 @@ def create_app(config=None):
     app.extensions["channel_lock"] = Lock()
     download_lock = Lock()
 
-    def video_folder(video_id):
-        if not VIDEO_ID.fullmatch(video_id):
+    def checked_folder(video_id):
+        try:
+            return video_folder(video_id)
+        except ValueError:
             abort(404)
-        folder = Path(app.config["VIDEOS"]) / f"yt{video_id}"
-        if folder.is_symlink() or (folder.exists() and not folder.is_dir()):
-            abort(404)
-        return folder
 
     @app.after_request
     def protect(response):
@@ -70,7 +69,7 @@ def create_app(config=None):
         video_id = request.args["v"] if "v" in request.args else first_video()
         if video_id is None:
             return render_template("empty.html")
-        video_folder(video_id)
+        checked_folder(video_id)
         can_download = "download" in g.permissions
         data = watch_data(video_id, allow_download=can_download, allow_comments="comments" in g.permissions)
         if not data:
@@ -85,7 +84,7 @@ def create_app(config=None):
     def download_video(video_id):
         if "download" not in g.permissions or request.headers.get("X-MyTube") != "watch":
             abort(403)
-        folder = video_folder(video_id)
+        folder = checked_folder(video_id)
         if not download_lock.acquire(blocking=False):
             return "", 202, {"Retry-After": "2"}
         try:
@@ -102,7 +101,7 @@ def create_app(config=None):
 
     @app.get("/media/<video_id>/<filename>")
     def media(video_id, filename):
-        asset = public_asset(Path(app.config["VIDEOS"]), video_id, filename)
+        asset = public_asset(checked_folder(video_id).parent, video_id, filename)
         if asset is None:
             abort(404)
         return send_from_directory(asset.parent, asset.name, conditional=True)

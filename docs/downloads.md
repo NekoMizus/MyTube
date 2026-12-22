@@ -75,3 +75,18 @@ on disk are available. Use audio files synchronized to the full video.
 The player prefers chapters from the info JSON. For videos without chapters,
 add an array of `{"start_time": 0, "title": "Introduction"}` entries in
 `src/extras/<id>/chapters.json`, ordered by start time in seconds.
+
+## Storage directories
+
+Use **Admin panel → Storage** to register a dedicated, writable directory.
+Mount an external drive, network share or cloud filesystem on the host
+first. Keep these paths private and outside public web folders. Register
+each path once. MyTube indexes video folders in registered directories.
+
+The working directory defaults to the MyTube project. Downloads use a
+private staging folder there until the files are ready. Choose a final
+directory by source, or override it for a topic already known when a
+download starts. The default library is `src/videos/`. Changing a rule
+affects new folders only. Keep the original directories mounted and include
+them in backups. To remove an unused directory, first reset its assignments.
+Removing a registration leaves files on disk.

@@ -1,0 +1,99 @@
+"""Admin-managed library roots and staging. Existing downloads keep their location."""
+
+from pathlib import Path
+import os
+import shutil
+from tempfile import NamedTemporaryFile, TemporaryDirectory
+
+from flask import current_app
+
+from .accounts import FormError, database
+from .sources import VIDEO_ID, folder_name, source
+
+PURPOSES = {"stage": "Working directory", "yt": "YouTube videos", "nv": "Nico videos"}
+
+
+def storage_paths():
+    paths = {0: Path(current_app.config["VIDEOS"])}
+    paths.update({row["id"]: Path(row["path"]) for row in database().execute("SELECT id, path FROM storage")})
+    return paths
+
+
+def validate_location(label, value):
+    if not 1 <= len(label) <= 60 or not label.isprintable():
+        raise FormError("Give the directory a label of 1–60 characters.")
+    path = Path(value)
+    if not path.is_absolute() or not value.isprintable() or len(value) > 1024:
+        raise FormError("Use an absolute path to an existing directory.")
+    try:
+        location = path.resolve(strict=True)
+        if not location.is_dir() or location in storage_paths().values():
+            raise FormError("Choose a different directory.")
+        if location.is_relative_to(Path(current_app.static_folder)) or location == Path(location.anchor):
+            raise FormError("Use a dedicated directory outside the public site.")
+        with TemporaryDirectory(dir=location, prefix=".mytube-check-"):
+            pass
+    except (OSError, RuntimeError):
+        raise FormError("MyTube needs an existing, writable directory. Check the mount and permissions.") from None
+    return str(location)
+
+
+def rule_path(purpose):
+    row = database().execute("""
+        SELECT path FROM storage JOIN storage_rules r ON storage.id = r.storage_id WHERE purpose = ?
+    """, (purpose,)).fetchone()
+    return Path(row[0]) if row else None
+
+
+def staging():
+    directory = rule_path("stage") or Path(current_app.config["STAGING"])
+    if directory.is_symlink() or not directory.is_dir():
+        raise OSError("Working directory unavailable")
+    return TemporaryDirectory(dir=directory, prefix=".mytube-stage-")
+
+
+def video_folder(key):
+    if not VIDEO_ID.fullmatch(key):
+        raise ValueError("Unknown video")
+    row = database().execute("""
+        SELECT s.path, i.video_id, v.topic FROM videos v
+        LEFT JOIN imports i ON i.video_id = v.id
+        LEFT JOIN video_locations l ON l.video_id = v.id
+        LEFT JOIN storage s ON s.id = l.storage_id WHERE v.id = ?
+    """, (key,)).fetchone()
+    root = Path(current_app.config["VIDEOS"])
+    if row and row["path"]:
+        root = Path(row["path"])
+    elif not row or not row["video_id"]:
+        by_topic = rule_path("topic:" + row["topic"].casefold()) if row and row["topic"] else None
+        root = by_topic or rule_path(source(key)) or root
+    folder = root / folder_name(key)
+    if root.is_symlink() or folder.is_symlink() or (folder.exists() and not folder.is_dir()):
+        raise ValueError("Invalid library path")
+    return folder
+
+
+def ensure_folder(folder):
+    # Never create a replacement mount point on the system drive if a disk disappears.
+    if folder.parent == Path(current_app.config["VIDEOS"]):
+        folder.parent.mkdir(parents=True, exist_ok=True)
+    if folder.parent.is_symlink() or folder.is_symlink():
+        raise OSError("Invalid library path")
+    folder.mkdir(exist_ok=True)
+
+
+def publish(asset, folder):
+    """Copy to a private sibling when a rename cannot cross filesystems."""
+    if not asset.is_file() or asset.is_symlink() or folder.is_symlink():
+        raise OSError("Invalid asset")
+    target = folder / asset.name
+    if asset.stat().st_dev == folder.stat().st_dev:
+        asset.replace(target)
+        return
+    with NamedTemporaryFile(dir=folder, delete=False, prefix=".mytube-") as handle:
+        local = Path(handle.name)
+    try:
+        shutil.copyfile(asset, local)
+        os.replace(local, target)
+    finally:
+        local.unlink(missing_ok=True)

@@ -112,3 +112,19 @@ SELECT v.id, v.title, v.topic, v.duration, v.view_count, v.timestamp, v.upload_d
        EXISTS (SELECT 1 FROM thumbnails WHERE id = v.channel_id) AS cached_avatar,
        EXISTS (SELECT 1 FROM thumbnails WHERE id = v.id) AS cached_thumbnail
 FROM videos v LEFT JOIN channels c ON c.id = v.channel_id;
+
+-- The built-in library and staging directories come from the app configuration.
+CREATE TABLE IF NOT EXISTS storage (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    label TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    path TEXT NOT NULL UNIQUE
+);
+CREATE TABLE IF NOT EXISTS storage_rules (
+    purpose TEXT PRIMARY KEY,
+    storage_id INTEGER NOT NULL REFERENCES storage
+);
+CREATE TABLE IF NOT EXISTS video_locations (
+    video_id TEXT PRIMARY KEY REFERENCES videos ON DELETE CASCADE,
+    storage_id INTEGER NOT NULL REFERENCES storage
+);
+CREATE INDEX IF NOT EXISTS location_lookup ON video_locations(storage_id);

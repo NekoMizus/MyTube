@@ -6,7 +6,8 @@ import math
 import re
 
 from .accounts import database, transaction
-from .prepare import VIDEO_ID, VIDEO_TYPES, original
+from .prepare import VIDEO_TYPES, original
+from .sources import VIDEO_ID, folder_key, folder_name
 
 CHANNEL_ID = re.compile(r"UC[a-zA-Z0-9_-]{22}")
 IMAGE_TYPES = ("webp", "jpg", "png", "jpeg", "avif")
@@ -23,7 +24,7 @@ COMMENT_FLAGS = ("author_is_uploader", "is_favorited", "is_pinned", "author_is_v
 def public_asset(root, video_id, filename):
     if not VIDEO_ID.fullmatch(video_id):
         return None
-    folder = root / f"yt{video_id}"
+    folder = root / folder_name(video_id)
     path = folder / filename
     if folder.is_symlink() or path.is_symlink() or not path.is_file():
         return None
@@ -161,9 +162,9 @@ def modified(path):
         return None
 
 
-def import_video(folder, extras, *, info=None):
+def import_video(folder, extras, *, info=None, location=0):
     """Only parse new or changed sidecars. Missing or invalid files cannot erase saved details."""
-    video_id = folder.name[2:]
+    video_id = folder_key(folder)
     extra = extras / video_id
     paths = {
         "folder": folder,
@@ -199,6 +200,8 @@ def import_video(folder, extras, *, info=None):
                 ON CONFLICT(id) DO UPDATE SET original = excluded.original,
                     thumbnail = excluded.thumbnail, avatar = excluded.avatar
             """, (video_id, source.name if source else None, thumb, avatar))
+            if location:
+                db.execute("INSERT OR REPLACE INTO video_locations VALUES (?, ?)", (video_id, location))
             db.execute("DELETE FROM video_files WHERE video_id = ?", (video_id,))
             db.executemany("INSERT INTO video_files VALUES (?, ?)", ((video_id, name) for name in files))
         if info:
@@ -214,12 +217,25 @@ def import_video(folder, extras, *, info=None):
         """, {"id": video_id, **stamps})
 
 
-def import_library(root, extras):
-    previous = {row[0] for row in database().execute("SELECT video_id FROM imports")}
-    for folder in sorted(root.glob("yt*")):
-        key = folder.name[2:]
-        if VIDEO_ID.fullmatch(key) and not folder.is_symlink() and folder.is_dir():
-            import_video(folder, extras)
+def import_library(roots, extras):
+    db = database()
+    previous = {row[0] for row in db.execute("SELECT video_id FROM imports")}
+    locations = dict(db.execute("SELECT video_id, storage_id FROM video_locations"))
+    seen = set()
+    for location, root in roots.items():
+        if root.is_symlink() or not root.is_dir():
+            continue
+        for folder in sorted(root.iterdir()):
+            try:
+                key = folder_key(folder)
+            except ValueError:
+                continue
+            if key in seen or folder.is_symlink() or not folder.is_dir():
+                continue
+            if locations.get(key, 0 if key in previous else location) != location:
+                continue
+            import_video(folder, extras, location=location)
+            seen.add(key)
             previous.discard(key)
     # A removed download must never be offered as playable.
     if previous:
