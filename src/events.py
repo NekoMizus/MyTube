@@ -21,7 +21,8 @@ def record(kind, action, *, user_id=None, status=None, detail=None):
             return
         with db:
             db.execute("""
-                INSERT INTO events (kind, user_id, action, status, detail) VALUES (?, ?, ?, ?, ?)
+                INSERT INTO events (kind, user_id, action, status, detail)
+                VALUES (?, (SELECT id FROM users WHERE id = ?), ?, ?, ?)
             """, (kind, user_id, action, status, detail))
     except sqlite3.Error:
         current_app.logger.warning("Unable to save operational event")

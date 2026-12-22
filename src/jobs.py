@@ -14,11 +14,35 @@ WINDOWS = {"hourly": "1 hour", "daily": "1 day", "weekly": "7 days", "monthly": 
 ACTIVE = "state IN ('queued','running')"
 
 
+def init_jobs():
+    schema = Path(__file__).with_suffix(".sql").read_text(encoding="utf-8")
+    db = database()
+    if any(col["name"] == "user_id" and col["notnull"] for col in db.execute("PRAGMA table_info(jobs)")):
+        # Rebuild the old foreign key so account deletion leaves shared jobs,
+        # worker leases and pooled category usage intact.
+        db.executescript("""
+            BEGIN IMMEDIATE;
+            CREATE TEMP TABLE saved_jobs AS SELECT * FROM jobs;
+            CREATE TEMP TABLE saved_followers AS SELECT * FROM job_followers;
+            DROP TABLE job_followers;
+            DROP TABLE jobs;
+        """ + schema + """
+            INSERT INTO jobs SELECT * FROM saved_jobs;
+            INSERT INTO job_followers SELECT * FROM saved_followers;
+            DROP TABLE saved_followers;
+            DROP TABLE saved_jobs;
+            COMMIT;
+        """)
+    else:
+        db.executescript(schema)
+
+
 def permitted(db, uid, kind):
     row = db.execute("""
         SELECT u.category_id, coalesce(u.watch, c.watch) AS watch,
                coalesce(u.download, c.download) AS download, coalesce(u.comments, c.comments) AS comments
         FROM users u LEFT JOIN categories c ON c.id = u.category_id WHERE u.id = ?
+        AND NOT EXISTS (SELECT 1 FROM account_deletions WHERE user_id = u.id)
     """, (uid,)).fetchone()
     if kind == "youniverse" and uid != 1:
         return None
@@ -118,7 +142,7 @@ def queue():
     rows = database().execute("""
         SELECT j.id, j.kind, j.created, j.state, j.status, j.payload,
                CASE WHEN :admin OR j.user_id = :uid THEN u.username END AS username
-        FROM jobs j JOIN users u ON j.user_id = u.id
+        FROM jobs j LEFT JOIN users u ON j.user_id = u.id
         WHERE :admin OR j.user_id = :uid OR EXISTS (
             SELECT 1 FROM job_followers f WHERE f.job_id = j.id AND f.user_id = :uid)
         ORDER BY j.id DESC LIMIT 100
@@ -168,7 +192,6 @@ class DownloadQueue:
         if not bulk:
             app.register_blueprint(jobs)
         with app.app_context():
-            database().executescript(Path(__file__).with_suffix(".sql").read_text(encoding="utf-8"))
             if database().execute(f"SELECT 1 FROM jobs WHERE {ACTIVE} AND {self.lane} LIMIT 1").fetchone():
                 self.start()
 

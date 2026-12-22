@@ -97,6 +97,15 @@ main>.profile strong {font-size:20px}
 .modes .icon {color:#ccc}
 .modes small {font-size:14px}
 
+#delete-account .modes {margin-top:24px}
+#delete-account .modes legend {margin-bottom:12px;color:var(--fg);font-weight:500}
+#delete-account .field:has(:disabled) {display:none}
+#delete-account .row {justify-content:flex-start;gap:10px}
+#delete-account .row input {order:-1}
+#delete-account .buttons {margin-top:8px}
+#delete-account .danger {background:#532523}
+#delete-account .danger:hover {background:#71302c}
+
 #search-history {scroll-margin-top:62px}
 #search-history .buttons {justify-content:flex-start;gap:8px;margin:16px 0}
 #recent-searches {list-style:none;margin:0;padding:0}

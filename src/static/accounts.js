@@ -8,6 +8,20 @@ for (const toggle of document.querySelectorAll('.password button')) {
   };
 }
 
+const deletion = document.querySelector('#delete-account');
+if (deletion) {
+  const {days, timing} = deletion.elements;
+  const action = deletion.querySelector('button[type=submit] span');
+  function updateTiming() {
+    const immediate = timing.value === 'now';
+    days.disabled = immediate;
+    days.required = !immediate;
+    action.textContent = immediate ? 'Delete account now' : 'Schedule deletion';
+  }
+  deletion.addEventListener('change', updateTiming);
+  updateTiming();
+}
+
 const copy = document.querySelector('#copy-code');
 if (copy) {
   const code = document.querySelector('#invite-code');

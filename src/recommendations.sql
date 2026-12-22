@@ -38,6 +38,10 @@ CREATE TABLE IF NOT EXISTS rule_preferences (
 CREATE TRIGGER IF NOT EXISTS clean_category_rules AFTER DELETE ON categories BEGIN
     DELETE FROM rule_policy WHERE scope = 'category:' || OLD.id;
 END;
+CREATE TRIGGER IF NOT EXISTS clean_user_rules AFTER DELETE ON users BEGIN
+    DELETE FROM exclusions WHERE scope IN ('user:' || OLD.id, 'mine:' || OLD.id);
+    DELETE FROM rule_policy WHERE scope = 'user:' || OLD.id;
+END;
 
 CREATE TABLE IF NOT EXISTS related_details (
     video_id TEXT NOT NULL,

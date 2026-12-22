@@ -1,0 +1,35 @@
+{% extends "settings.html" %}
+{% set active = "auth.account" %}
+{% set back = "Account" %}
+{% set heading = "Delete account" %}
+{% block content %}
+<p class="notice error">Deleting {{ g.user.username }} permanently removes your playlists, preferences, notification settings and recommendation data. You can’t undo this after deletion.</p>
+<p>You’ll be signed out on every device immediately. Shared videos and data saved in your browser will stay where they are.</p>
+<form method="post" id="delete-account">
+  {{ csrf() }}
+  {% set immediate = request.form.get("timing") == "now" %}
+  <fieldset class="modes">
+    <legend>When should MyTube delete your account?</legend>
+    <label>
+      <span class="grow"><strong>After a recovery period</strong><small>Sign in before the deadline to cancel deletion and keep your account.</small></span>
+      <input type="radio" name="timing" value="later" {% if not immediate %}checked{% endif %}>
+    </label>
+    <label>
+      <span class="grow"><strong>Delete now</strong><small>Your account will be gone as soon as you confirm.</small></span>
+      <input type="radio" name="timing" value="now" {% if immediate %}checked{% endif %}>
+    </label>
+  </fieldset>
+  <label class="field">Recovery period in days (1–{{ max_days }})
+    <input type="number" name="days" min="1" max="{{ max_days }}" value="{{ request.form.get('days', '30') }}">
+  </label>
+  {{ password("Current password", "current", False) }}
+  <label class="row">
+    <span>I understand that deletion is permanent.</span>
+    <input type="checkbox" name="confirm" value="delete" required>
+  </label>
+  <div class="buttons">
+    <a class="pill" href="{{ url_for(active) }}">Cancel</a>
+    <button class="pill danger" type="submit">{{ icon("trash") }}<span>Confirm deletion</span></button>
+  </div>
+</form>
+{% endblock %}

@@ -4,7 +4,7 @@ from threading import Event, Thread
 
 from flask import Blueprint, abort, current_app, g, request, url_for
 
-from .accounts import FormError, database, transaction
+from .accounts import FormError, database, purge_expired_accounts, transaction
 from .channels import channel_url, record_uploads
 from .jobs import enqueue, permitted
 from .library import video_thumbnail
@@ -59,10 +59,6 @@ def set_bell(channel_id):
                 needs_check = True
         else:
             db.execute("DELETE FROM channel_bells WHERE user_id = ? AND channel_id = ?", (uid, channel_id))
-            db.execute("""
-                DELETE FROM upload_events WHERE channel_id = ?
-                AND NOT EXISTS (SELECT 1 FROM channel_bells WHERE channel_id = ?)
-            """, (channel_id, channel_id))
     if needs_check:
         current_app.extensions["channel_checks"].set()
     return notification_summary()
@@ -91,6 +87,7 @@ def queue_channel_checks():
     """One request per due channel, charged to a listener with permission and quota."""
     queued = 0
     with transaction() as db:
+        purge_expired_accounts(db)
         due = db.execute("""
             SELECT DISTINCT b.channel_id FROM channel_bells b JOIN channels c ON c.id = b.channel_id
             WHERE c.videos_updated IS NULL OR c.videos_updated <= datetime('now', '-1 day')

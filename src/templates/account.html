@@ -39,5 +39,12 @@
     {{ actions("Change password") }}
   </form>
 </section>
+<section>
+  <h2>Delete account</h2>
+  <p>Choose a recovery period or permanently delete your account right away.</p>
+  <div class="buttons">
+    <a class="pill danger" href="{{ url_for('auth.delete_account') }}">{{ icon("trash") }}Delete account</a>
+  </div>
+</section>
 {% endif %}
 {% endblock %}

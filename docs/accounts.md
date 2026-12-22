@@ -8,6 +8,23 @@ Choose your avatar → **Settings** to see your access. Members can change
 their password here, which signs them out of other sessions. Usernames
 are case-insensitive and passwords must be 12–128 characters long.
 
+## Delete your account
+
+Members can open **Settings → Account → Delete account**. Choose a recovery
+period of 1–365 days (30 by default) or **Delete now**. Enter your current
+password and check the confirmation box. Both options sign you out everywhere.
+The locked admin account can’t be deleted.
+
+For scheduled deletion, the sign-in page shows the deadline in UTC. Your
+username stays reserved. Sign in before the deadline to cancel deletion and
+restore access. Recovery ends at the deadline, even if MyTube is offline.
+MyTube checks for expired accounts every minute while running and at startup.
+
+Permanent deletion removes your account, local playlists, preferences,
+notification settings and recommendation data. Shared videos stay in the
+library. Activity logs and download records lose their link to your account.
+Data saved in your browser and existing backups are unchanged.
+
 ## Manage signups
 
 Choose **Admin panel → Signups** to save a signup mode and a default
@@ -81,8 +98,8 @@ Deleting it loses these records and reopens first-account setup.
 [History, likes and Watch later](browsing.md#home) stay on each device.
 
 Sign out from the avatar menu to end a session. Sessions expire after
-30 days at most. MyTube accepts up to 20 sign-in, signup and password
-change submissions combined per minute from one address.
+30 days at most. MyTube accepts up to 20 sign-in, signup, password change
+and account deletion submissions combined per minute from one address.
 
 ## Activity logs
 

@@ -36,6 +36,12 @@ BEGIN
     SELECT RAISE(ABORT, 'The admin account is locked');
 END;
 
+CREATE TABLE IF NOT EXISTS account_deletions (
+    user_id INTEGER PRIMARY KEY REFERENCES users ON DELETE CASCADE CHECK (user_id != 1),
+    deadline TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS deletion_deadlines ON account_deletions(deadline);
+
 CREATE TABLE IF NOT EXISTS user_styles (
     user_id INTEGER PRIMARY KEY REFERENCES users ON DELETE CASCADE,
     css TEXT NOT NULL

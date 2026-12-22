@@ -59,6 +59,11 @@ CREATE TABLE IF NOT EXISTS channel_bells (
     PRIMARY KEY (user_id, channel_id)
 );
 CREATE INDEX IF NOT EXISTS bells_by_channel ON channel_bells(channel_id);
+CREATE TRIGGER IF NOT EXISTS clean_bell_uploads AFTER DELETE ON channel_bells
+WHEN NOT EXISTS (SELECT 1 FROM channel_bells WHERE channel_id = OLD.channel_id)
+BEGIN
+    DELETE FROM upload_events WHERE channel_id = OLD.channel_id;
+END;
 
 -- Keep image bytes out of the card queries. Channel and video IDs are disjoint.
 CREATE TABLE IF NOT EXISTS thumbnails (
@@ -219,6 +224,10 @@ CREATE TABLE IF NOT EXISTS playlist_orders (
     sequence TEXT NOT NULL DEFAULT '[]',
     PRIMARY KEY (playlist_id, viewer)
 );
+CREATE TRIGGER IF NOT EXISTS clean_user_playlists BEFORE DELETE ON users BEGIN
+    DELETE FROM playlist_orders WHERE viewer = OLD.id;
+    DELETE FROM playlists WHERE owner_id = OLD.id;
+END;
 
 -- Keep batch-only listings out of full library scans.
 CREATE TABLE IF NOT EXISTS seed_channels (

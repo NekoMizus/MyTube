@@ -4,7 +4,7 @@ from pathlib import Path
 
 from flask import Flask, abort, g, render_template, request, send_from_directory
 
-from src.accounts import database, init_accounts
+from src.accounts import database, init_accounts, purge_expired_accounts, transaction
 from src.admin import admin
 from src.auth import auth
 from src.catalog import public_asset
@@ -12,7 +12,7 @@ from src.channels import channels, refresh
 from src.download import (comments, download, thumbnail, thumbnail_cached, track, track_cached, valid_language,
                           watch_cached)
 from src.events import log_request, record
-from src.jobs import DownloadQueue, submit
+from src.jobs import DownloadQueue, init_jobs, submit
 from src.library import (first_video, home_data, index_download, init_library, library_choices,
                          sidebar_data, sync_library, watch_data)
 from src.notifications import init_notifications
@@ -40,6 +40,9 @@ def create_app(config=None):
     init_library(app)
     init_youniverse(app)
     with app.app_context():
+        init_jobs()
+        with transaction() as db:
+            purge_expired_accounts(db)
         record("system", "Library initialized")
     app.after_request(log_request)
     app.register_blueprint(auth)

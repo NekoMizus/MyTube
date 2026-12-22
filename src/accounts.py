@@ -78,10 +78,19 @@ def digest(token):
     return sha256(token.encode()).digest()
 
 
+def purge_expired_accounts(db):
+    db.execute("""
+        DELETE FROM users WHERE id IN (
+            SELECT user_id FROM account_deletions WHERE deadline <= CURRENT_TIMESTAMP
+        )
+    """)
+
+
 def accept_attempt(address):
     # Limit expensive password operations across workers and browser sessions.
     source = digest(address)
     with transaction() as db:
+        purge_expired_accounts(db)
         db.execute("DELETE FROM auth_attempts WHERE attempted <= datetime('now', '-1 minute')")
         attempts = db.execute("SELECT count(*) FROM auth_attempts WHERE source = ?", (source,)).fetchone()[0]
         if attempts >= 20:
@@ -119,13 +128,18 @@ def load_account():
         g.permissions.discard("custom_css")
 
 
-def sign_in(user_id, verified_hash=None):
+def sign_in(user_id, verified_hash=None, deadline=None):
     token = secrets.token_urlsafe(32)
     with transaction() as db:
-        # A password change during verification must also revoke this login.
-        if verified_hash is not None and not db.execute(
-                "SELECT 1 FROM users WHERE id = ? AND password_hash = ?", (user_id, verified_hash)).fetchone():
+        # Never undo a deletion scheduled while the password was being verified.
+        if not db.execute("""
+            SELECT 1 FROM users u LEFT JOIN account_deletions d ON d.user_id = u.id
+            WHERE u.id = ? AND (? IS NULL OR u.password_hash = ?)
+              AND d.deadline IS ? AND (d.deadline IS NULL OR d.deadline > CURRENT_TIMESTAMP)
+        """, (user_id, verified_hash, verified_hash, deadline)).fetchone():
             return False
+        if deadline:
+            db.execute("DELETE FROM account_deletions WHERE user_id = ?", (user_id,))
         db.execute("DELETE FROM sessions WHERE expires <= CURRENT_TIMESTAMP")
         db.execute("INSERT INTO sessions (digest, user_id) VALUES (?, ?)", (digest(token), user_id))
     session.clear()
@@ -163,6 +177,7 @@ def create_account(form, *, by_admin=False):
         raise FormError("Use 1–32 letters, numbers, periods, underscores or hyphens for the username.")
     hashed = password_hash(form)
     with transaction() as db:
+        purge_expired_accounts(db)
         mode = signup_mode()
         if by_admin:
             category = category_id(form.get("category"))
