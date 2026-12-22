@@ -243,7 +243,7 @@ def save_related(db, video_id, rows):
 def modified(path):
     try:
         return path.stat().st_mtime_ns
-    except FileNotFoundError:
+    except OSError:
         return None
 
 
@@ -317,9 +317,14 @@ def import_library(roots, extras):
     locations = dict(db.execute("SELECT video_id, storage_id FROM video_locations"))
     seen = set()
     for location, root in roots.items():
-        if root.is_symlink() or not root.is_dir():
+        try:
+            if root.is_symlink() or not root.is_dir():
+                continue
+            folders = sorted(root.iterdir())
+        except OSError:
+            # Unavailable mounts must not prevent browsing the rest of the library.
             continue
-        for folder in sorted(root.iterdir()):
+        for folder in folders:
             try:
                 key = folder_key(folder)
             except ValueError:

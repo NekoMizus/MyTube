@@ -47,8 +47,10 @@ def create_app(config=None):
         folder = video_folder(video_id)
         if folder.exists():
             index_download(folder)
-        info = download(folder, update=True) if update else download(folder)
-        index_download(folder, info)
+        if update:
+            download(folder, update=True)
+        else:
+            download(folder)
 
     DownloadQueue(app, {"watch": watch_job, "metadata": watch_job, "channel": refresh,
                         "thumbnail": thumbnail, "comments": comments, "playlist": refresh_playlist,

@@ -76,3 +76,37 @@ class StorageTest(SignedInTest):
         for path in ("relative", "/does-not-exist", self.root, self.app.static_folder):
             self.assertIn('role="alert"', post(self.client, url, action="add", label="Test", path=path).text)
         self.assertIn('role="alert"', post(self.client, url, action="assign", purpose="yt", id=777).text)
+
+    def test_first_download_routes_by_new_metadata_and_stays_pinned(self):
+        from pathlib import Path
+        from unittest.mock import patch
+        from src.storage import video_folder
+
+        archive = self.root.parent / "concerts"
+        archive.mkdir()
+        url = "/settings/storage"
+        post(self.client, url, action="add", label="Archive", path=archive)
+        post(self.client, url, action="assign", purpose="topic", topic="Music", id=1)
+
+        def fetch(temp, folder, kind):
+            stage = Path(temp) / folder.name
+            stage.mkdir()
+            base = stage / folder.name
+            if kind == "watch":
+                base.with_suffix(".webm").write_bytes(b"video")
+                base.with_suffix(".info.json").write_text('{"title":"Clip", "categories":["MUSIC"]}')
+            else:
+                self.assertEqual(kind, "metadata")
+                base.with_suffix(".info.json").write_text('{"title":"Clip", "topic":"Other"}')
+
+        headers = {"X-CSRF-Token": self.token, "X-MyTube": "watch"}
+        with patch("src.download.extract", side_effect=fetch):
+            self.assertEqual(self.client.post("/watch/download/11111111111", headers=headers).status_code, 204)
+            folder = archive / "yt11111111111"
+            self.assertTrue((folder / (folder.name + ".webm")).is_file())
+            self.assertFalse((self.root / folder.name).exists())
+            self.assertEqual(post(self.client, "/watch/11111111111/metadata").status_code, 204)
+        with self.app.app_context():
+            self.assertEqual(video_folder("11111111111"), folder)
+        with self.client.get("/media/11111111111/yt11111111111.webm") as result:
+            self.assertEqual(result.data, b"video")

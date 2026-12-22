@@ -52,7 +52,7 @@ def staging():
     return TemporaryDirectory(dir=directory, prefix=".mytube-stage-")
 
 
-def video_folder(key):
+def video_folder(key, *, topic=None):
     if not VIDEO_ID.fullmatch(key):
         raise ValueError("Unknown video")
     row = database().execute("""
@@ -65,7 +65,8 @@ def video_folder(key):
     if row and row["path"]:
         root = Path(row["path"])
     elif not row or not row["video_id"]:
-        by_topic = rule_path("topic:" + row["topic"].casefold()) if row and row["topic"] else None
+        topic = topic or (row["topic"] if row else None)
+        by_topic = rule_path("topic:" + topic.strip().casefold()) if topic else None
         root = by_topic or rule_path(source(key)) or root
     folder = root / folder_name(key)
     if root.is_symlink() or folder.is_symlink() or (folder.exists() and not folder.is_dir()):

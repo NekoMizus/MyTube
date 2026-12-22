@@ -91,7 +91,6 @@ def download(folder, *, update=False):
     needs_video = not original(folder) and not update
     if not needs_video and info:
         return
-    ensure_folder(folder)
     with staging() as temp:
         stage = Path(temp) / folder.name
         details = None if info else fetch_metadata(temp, folder, with_video=needs_video)
@@ -101,13 +100,17 @@ def download(folder, *, update=False):
             media = original(stage)
             if not media or not media.stat().st_size:
                 raise OSError("Missing video")
+        # A pasted ID may reveal its topic only after the first extraction.
+        if details and not folder.exists():
+            folder = video_folder(key, topic=details.get("topic"))
+        ensure_folder(folder)
         if not info:
             publish_images(stage, folder)
             publish(stage / (folder.name + ".info.json"), folder)
         if needs_video:
             publish(media, folder)
             previews(folder, (details or info)["duration"])
-        return details
+        index_download(folder, details)
 
 
 def thumbnail(video_id):

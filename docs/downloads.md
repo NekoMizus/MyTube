@@ -114,8 +114,8 @@ each path once. MyTube indexes video folders in registered directories.
 
 The working directory defaults to the MyTube project. Downloads use a
 private staging folder there until the files are ready. Choose a final
-directory by source, or override it for a topic already known when a
-download starts. The default library is `src/videos/`. Changing a rule
+directory by source, or override it for a topic. A pasted video ID
+uses the topic in the metadata from its first download. The default library is `src/videos/`. Changing a rule
 affects new folders only. Keep the original directories mounted and include
 them in backups. To remove an unused directory, first reset its assignments.
 Removing a registration leaves files on disk.
