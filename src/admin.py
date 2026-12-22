@@ -279,3 +279,41 @@ def storage():
     """).fetchall()
     rules = dict(db.execute("SELECT purpose, storage_id FROM storage_rules"))
     return render_template("storage.html", error=error, locations=locations, rules=rules, purposes=PURPOSES)
+
+
+@admin.route("/limits", methods=["GET", "POST"])
+def limits():
+    from .jobs import WINDOWS
+
+    error = None
+    if request.method == "POST":
+        user_id = request.form.get("user_id", type=int)
+        category = request.form.get("category_id", type=int)
+        if (user_id is None) == (category is None) or user_id == 1 or not 0 < (user_id or category or 0) < 2**63:
+            abort(400)
+        try:
+            values = [int(request.form[key]) if request.form.get(key) else None for key in WINDOWS]
+            if any(v is not None and not 0 <= v <= 10**9 for v in values):
+                raise ValueError
+            with transaction() as db:
+                db.execute("DELETE FROM download_limits WHERE user_id = ? OR category_id = ?", (user_id, category))
+                db.execute("""
+                    INSERT INTO download_limits (user_id, category_id, hourly, daily, weekly, monthly)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                """, (user_id, category, *values))
+        except ValueError:
+            error = "Use whole numbers between 0 and 1 billion, or leave the limit blank."
+        except sqlite3.IntegrityError:
+            abort(404)
+        else:
+            return saved("limits", "Download limits saved.")
+    db = database()
+    groups = db.execute("""
+        SELECT c.id AS target, c.name, l.* FROM categories c
+        LEFT JOIN download_limits l ON l.category_id = c.id ORDER BY c.name
+    """).fetchall()
+    users = db.execute("""
+        SELECT u.id AS target, u.username AS name, l.* FROM users u
+        LEFT JOIN download_limits l ON l.user_id = u.id WHERE u.id != 1 ORDER BY u.username
+    """).fetchall()
+    return render_template("limits.html", error=error, groups=groups, users=users, windows=WINDOWS)

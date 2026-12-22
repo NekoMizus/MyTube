@@ -4,14 +4,14 @@ from concurrent.futures import ThreadPoolExecutor
 import re
 from urllib.parse import unquote
 
-from flask import Blueprint, Response, abort, current_app, g, request
+from flask import Blueprint, Response, abort, g, request
 import requests
 from yt_dlp import YoutubeDL
-from yt_dlp.utils import YoutubeDLError
 
 from .accounts import database, transaction
 from .catalog import CHANNEL_ID, flag, number, summary, text
-from .prepare import VIDEO_ID
+from .jobs import submit
+from .sources import YOUTUBE_ID
 
 channels = Blueprint("channels", __name__)
 YOUTUBE = "https://www.youtube.com/"
@@ -57,7 +57,7 @@ def uploads(playlist):
         if "entries" in entry or entry.get("_type") == "playlist":
             yield from uploads(entry)
             valid = True
-        elif VIDEO_ID.fullmatch(text(entry.get("id")) or ""):
+        elif YOUTUBE_ID.fullmatch(text(entry.get("id")) or ""):
             yield entry
             valid = True
     if entries and not valid:
@@ -216,16 +216,7 @@ def update(channel_id=None, action="add"):
                 "SELECT 1 FROM channels WHERE id = ?", (channel_id,)).fetchone():
             abort(404)
         url = channel_url(channel_id)
-    lock = current_app.extensions["channel_lock"]
-    if not lock.acquire(blocking=False):
-        return {"error": "A channel is already updating. Try again when it finishes."}, 409
-    try:
-        return refresh(url, action, channel_id)
-    except (YoutubeDLError, OSError, ValueError) as error:
-        current_app.logger.warning("Channel update failed (%s)", type(error).__name__)
-        return {"error": "Couldn’t load this channel. Check the address and try again."}, 502
-    finally:
-        lock.release()
+    return submit("channel", url=url, action=action, expected_id=channel_id)
 
 
 @channels.get("/thumbnails/<key>")

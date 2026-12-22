@@ -1,8 +1,6 @@
 """Local MyTube library and watch pages."""
 
 from pathlib import Path
-import subprocess
-from threading import Lock
 
 from flask import Flask, abort, g, render_template, request, send_from_directory
 
@@ -10,9 +8,10 @@ from src.accounts import init_accounts
 from src.admin import admin
 from src.auth import auth
 from src.catalog import public_asset
-from src.channels import channels
+from src.channels import channels, refresh
 from src.download import download
 from src.events import log_request, record
+from src.jobs import DownloadQueue, submit
 from src.library import first_video, home_data, index_download, init_library, sync_library, watch_data
 from src.prepare import VIDEOS
 from src.storage import video_folder
@@ -35,8 +34,14 @@ def create_app(config=None):
     app.register_blueprint(auth)
     app.register_blueprint(admin)
     app.register_blueprint(channels)
-    app.extensions["channel_lock"] = Lock()
-    download_lock = Lock()
+    def watch_job(video_id):
+        folder = video_folder(video_id)
+        if folder.exists():
+            index_download(folder)
+        info = download(folder)
+        index_download(folder, info)
+
+    DownloadQueue(app, {"watch": watch_job, "channel": refresh})
 
     def checked_folder(video_id):
         try:
@@ -84,20 +89,8 @@ def create_app(config=None):
     def download_video(video_id):
         if "download" not in g.permissions or request.headers.get("X-MyTube") != "watch":
             abort(403)
-        folder = checked_folder(video_id)
-        if not download_lock.acquire(blocking=False):
-            return "", 202, {"Retry-After": "2"}
-        try:
-            if folder.exists():
-                index_download(folder)
-            info = download(folder)
-            index_download(folder, info)
-        except (OSError, subprocess.SubprocessError) as error:
-            app.logger.warning("Download failed for %s (%s)", video_id, type(error).__name__)
-            abort(502)
-        finally:
-            download_lock.release()
-        return "", 204
+        checked_folder(video_id)
+        return submit("watch", video_id=video_id)
 
     @app.get("/media/<video_id>/<filename>")
     def media(video_id, filename):

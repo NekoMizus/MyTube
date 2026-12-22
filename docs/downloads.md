@@ -90,3 +90,18 @@ download starts. The default library is `src/videos/`. Changing a rule
 affects new folders only. Keep the original directories mounted and include
 them in backups. To remove an unused directory, first reset its assignments.
 Removing a registration leaves files on disk.
+
+## Queue and limits
+
+Open **Settings → Download queue** to check your jobs. Admins see all jobs.
+The browser submits a request once and checks its status in the background.
+Closing a tab leaves the job running. The server processes jobs in order,
+shares identical pending work, checks permissions again when starting, and
+reclaims interrupted jobs after two minutes without a worker heartbeat.
+
+**Admin panel → Download limits** lets you set separate account and pooled
+category limits over the last hour, day, 7 days or 30 days. Blank means
+unlimited. Zero blocks requests. Limits count accepted jobs, including
+failed attempts. Members can have five outstanding jobs and submit ten per
+minute. Admins bypass these limits. A channel or playlist refresh counts
+as one request.

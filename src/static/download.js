@@ -1,3 +1,5 @@
+import { downloadJob } from './jobs.js';
+
 const panel = document.querySelector('#download');
 const status = panel.querySelector('[role=status]');
 const action = panel.querySelector('button');
@@ -10,8 +12,8 @@ async function download() {
   progress.hidden = false;
   status.textContent = message;
   try {
-    const response = await fetch(panel.dataset.url, {
-      method: 'POST', mode: 'same-origin', headers: {'X-MyTube': 'watch', 'X-CSRF-Token': panel.dataset.csrf}
+    const response = await downloadJob(panel.dataset.url, null, panel.dataset.csrf, () => {
+      status.textContent = 'Waiting for your download to finish…';
     });
     if (response.status === 401 || response.status === 403) {
       status.textContent = 'Reload to check your sign-in and download permissions.';
@@ -21,9 +23,11 @@ async function download() {
       action.onclick = () => location.reload();
       return;
     }
-    if (response.status === 202) {
-      status.textContent = 'Waiting for a download to finish…';
-      setTimeout(download, Number(response.headers.get('Retry-After')) * 1000);
+    if (response.status === 429) {
+      status.textContent = (await response.json()).error;
+      progress.hidden = true;
+      action.hidden = false;
+      action.onclick = download;
       return;
     }
     if (response.status !== 204) throw new Error();

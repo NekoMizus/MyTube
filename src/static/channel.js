@@ -1,3 +1,4 @@
+import { downloadJob } from './jobs.js';
 import { $, button, compact, el, icon, modal, storage, toast } from './ui.js';
 
 export const channelKey = item => item.channel_id || item.uploader_id || item.channel;
@@ -36,9 +37,7 @@ async function update(container, url, body) {
   status.textContent = url.endsWith('/metadata') ? 'Updating channel details…' :
     'Loading videos and saving thumbnails. Large channels can take a few minutes.';
   try {
-    const response = await fetch(url, {
-      method: 'POST', mode: 'same-origin', body, headers: {'X-CSRF-Token': document.body.dataset.csrf}
-    });
+    const response = await downloadJob(url, body);
     if ([401, 403].includes(response.status)) {
       status.textContent = 'Reload to check your sign-in and download permissions.';
       return;

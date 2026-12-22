@@ -1,0 +1,26 @@
+{% extends "settings.html" %}
+{% set active = "admin.limits" %}
+{% set heading = "Download limits" %}
+{% block content %}
+<p>Leave a field blank for unlimited requests. Zero blocks new requests. Category limits are shared by all members. Each new job counts once in each rolling window. Admins are exempt.</p>
+{% for label, field, targets in [("Categories", "category_id", groups), ("Accounts", "user_id", users)] %}
+<section>
+  <h2>{{ label }}</h2>
+  {% for target in targets %}
+  <form method="post" class="limit-form">
+    {{ csrf() }}
+    <input type="hidden" name="{{ field }}" value="{{ target.target }}">
+    <fieldset>
+      <legend>{{ target.name }}</legend>
+      <div class="limit-fields">
+        {% for key, period in windows.items() %}
+        <label class="field">{{ period }}<input type="number" min="0" max="1000000000" name="{{ key }}" placeholder="Unlimited" value="{{ target[key] if target[key] is not none else '' }}"></label>
+        {% endfor %}
+      </div>
+    </fieldset>
+    {{ actions("Save limits") }}
+  </form>
+  {% else %}<p>No members yet.</p>{% endfor %}
+</section>
+{% endfor %}
+{% endblock %}

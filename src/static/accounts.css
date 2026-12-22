@@ -151,3 +151,8 @@ main>.profile strong {font-size:20px}
 .log-checks {margin-top:12px;gap:10px 20px}
 .log-checks label {min-height:34px;cursor:pointer}
 .status.danger {color:#ffaca6}
+.limit-form {padding:18px 0}
+.limit-form+.limit-form {border-top:1px solid var(--line)}
+.limit-form legend {color:var(--fg);font-weight:500;font-size:16px}
+.limit-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(125px,100%),1fr));gap:14px}
+.limit-fields .field {margin-top:12px;min-width:0}

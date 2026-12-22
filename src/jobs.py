@@ -1,0 +1,200 @@
+"""SQLite-backed, single-consumer download queue. HTTP requests never own worker resources."""
+
+import json
+from pathlib import Path
+from threading import Event, Lock, Thread
+
+from flask import Blueprint, abort, current_app, g, render_template, request, url_for
+
+from .accounts import database, transaction
+from .events import record
+
+jobs = Blueprint("jobs", __name__)
+WINDOWS = {"hourly": "1 hour", "daily": "1 day", "weekly": "7 days", "monthly": "30 days"}
+ACTIVE = "state IN ('queued','running')"
+
+
+def permitted(db, uid, kind):
+    row = db.execute("""
+        SELECT u.category_id, coalesce(u.watch, c.watch) AS watch,
+               coalesce(u.download, c.download) AS download, coalesce(u.comments, c.comments) AS comments
+        FROM users u LEFT JOIN categories c ON c.id = u.category_id WHERE u.id = ?
+    """, (uid,)).fetchone()
+    if row and (uid == 1 or (row["watch"] and row["download"] and (kind != "comments" or row["comments"]))):
+        return row
+    return None
+
+
+def throttle(db, uid, category):
+    if uid == 1:
+        return None
+    recent = db.execute("""
+        SELECT count(*) FROM jobs WHERE user_id = ? AND created > datetime('now', '-1 minute')
+    """, (uid,)).fetchone()[0]
+    if recent >= 10 or db.execute(f"SELECT count(*) FROM jobs WHERE user_id = ? AND {ACTIVE}",
+                                  (uid,)).fetchone()[0] >= 5:
+        return "Too many downloads at once. Wait a minute and try again."
+    for row in db.execute("SELECT * FROM download_limits WHERE user_id = ? OR category_id = ?", (uid, category)):
+        field, value, label = ("user_id", uid, "Account") if row["user_id"] else ("category_id", category, "Category")
+        for key, window in WINDOWS.items():
+            if row[key] is None:
+                continue
+            used = db.execute(f"""
+                SELECT count(*) FROM jobs WHERE {field} = ? AND created > datetime('now', ?)
+            """, (value, "-" + window)).fetchone()[0]
+            if used >= row[key]:
+                return f"{label} download limit reached ({row[key]} per {window})."
+    return None
+
+
+def submit(kind, **params):
+    uid = g.user["id"]
+    payload = json.dumps(params, sort_keys=True)
+    with transaction() as db:
+        user = permitted(db, uid, kind)
+        if not user:
+            abort(403)
+        existing = db.execute(f"SELECT id FROM jobs WHERE kind = ? AND payload = ? AND {ACTIVE}",
+                              (kind, payload)).fetchone()
+        if existing:
+            job_id = existing[0]
+            db.execute("INSERT OR IGNORE INTO job_followers VALUES (?, ?)", (job_id, uid))
+        else:
+            reason = throttle(db, uid, user["category_id"])
+            if reason:
+                return {"error": reason}, 429, {"Retry-After": "60"}
+            job_id = db.execute("""
+                INSERT INTO jobs (user_id, category_id, kind, payload) VALUES (?, ?, ?, ?)
+            """, (uid, user["category_id"], kind, payload)).lastrowid
+    queue = current_app.extensions["downloads"]
+    if existing or "respond-async" in request.headers.get("Prefer", ""):
+        queue.start()
+        return waiting(job_id)
+    # Keep the blocking response contract for existing API clients if the worker is idle.
+    queue.start(background=False)
+    return status(job_id)
+
+
+def waiting(job_id):
+    return {"id": job_id}, 202, {"Location": url_for("jobs.status", job_id=job_id), "Retry-After": "2"}
+
+
+@jobs.get("/jobs/<int:job_id>")
+def status(job_id):
+    if job_id >= 2**63:
+        abort(404)
+    job = database().execute("""
+        SELECT id, state, result, status FROM jobs WHERE id = ? AND
+        (? OR user_id = ? OR EXISTS (SELECT 1 FROM job_followers WHERE job_id = jobs.id AND user_id = ?))
+    """, (job_id, g.admin, g.user["id"], g.user["id"])).fetchone()
+    if not job:
+        abort(404)
+    if job["state"] in ("queued", "running"):
+        current_app.extensions["downloads"].start()
+        return waiting(job_id)
+    return json.loads(job["result"]), job["status"]
+
+
+@jobs.get("/settings/queue")
+def queue():
+    rows = database().execute("""
+        SELECT j.id, j.kind, j.created, j.state, u.username, j.status FROM jobs j JOIN users u ON j.user_id = u.id
+        WHERE ? OR j.user_id = ? ORDER BY j.id DESC LIMIT 100
+    """, (g.admin, g.user["id"])).fetchall()
+    return render_template("queue.html", rows=rows)
+
+
+def claim():
+    """Only one download runs across app processes. Recover a stalled worker after two minutes."""
+    with transaction() as db:
+        db.execute("""
+            UPDATE jobs SET state = 'queued' WHERE state = 'running'
+            AND heartbeat < datetime('now', '-2 minutes')
+        """)
+        if db.execute("SELECT 1 FROM jobs WHERE state = 'running'").fetchone():
+            return None
+        row = db.execute("SELECT * FROM jobs WHERE state = 'queued' ORDER BY id LIMIT 1").fetchone()
+        if row:
+            db.execute("""
+                UPDATE jobs SET state = 'running', heartbeat = CURRENT_TIMESTAMP, attempt = attempt + 1
+                WHERE id = ?
+            """, (row["id"],))
+        return row
+
+
+def keep_alive(app, job, stop):
+    while not stop.wait(30):
+        with app.app_context(), database() as db:
+            db.execute("UPDATE jobs SET heartbeat = CURRENT_TIMESTAMP WHERE id = ? AND attempt = ?",
+                       (job["id"], job["attempt"] + 1))
+
+
+class DownloadQueue:
+    def __init__(self, app, handlers):
+        self.app = app
+        self.handlers = handlers
+        self.lock = Lock()
+        self.busy = False
+        app.extensions["downloads"] = self
+        app.register_blueprint(jobs)
+        with app.app_context():
+            database().executescript(Path(__file__).with_suffix(".sql").read_text(encoding="utf-8"))
+            if database().execute(f"SELECT 1 FROM jobs WHERE {ACTIVE} LIMIT 1").fetchone():
+                self.start()
+
+    def start(self, *, background=True):
+        with self.lock:
+            if self.busy:
+                return
+            self.busy = True
+        if background:
+            Thread(target=self.drain, name="mytube-downloads", daemon=True).start()
+        else:
+            self.drain()
+
+    def drain(self):
+        try:
+            while True:
+                with self.app.app_context():
+                    row = claim()
+                    if row:
+                        self.run(row)
+                        continue
+                    # Serialize this final check with start() so an enqueue cannot be lost.
+                    with self.lock:
+                        if not database().execute(f"SELECT 1 FROM jobs WHERE {ACTIVE} LIMIT 1").fetchone():
+                            self.busy = False
+                            return
+                # Another process owns the lease. Recheck for abandoned jobs periodically.
+                Event().wait(5)
+        except Exception:
+            with self.lock:
+                self.busy = False
+            self.app.logger.exception("Queue stopped before the next download")
+
+    def run(self, job):
+        uid, kind = job["user_id"], job["kind"]
+        stop = Event()
+        heartbeat = Thread(target=keep_alive, args=(self.app, job, stop), daemon=True)
+        heartbeat.start()
+        detail = None
+        try:
+            if not permitted(database(), uid, kind):
+                result, code = {"error": "Download permission was revoked."}, 403
+            else:
+                result = self.handlers[kind](**json.loads(job["payload"]))
+                code = 200 if result is not None else 204
+        except Exception as exc:
+            detail = type(exc).__name__
+            self.app.logger.warning("%s job %d failed (%s)", kind, job["id"], detail)
+            result, code = {"error": "Download failed. Check the source and try again."}, 502
+        finally:
+            stop.set()
+            heartbeat.join()
+        state = "done" if code < 400 else "failed"
+        with transaction() as db:
+            db.execute("""
+                UPDATE jobs SET state = ?, result = ?, status = ? WHERE id = ? AND attempt = ?
+            """, (state, json.dumps(result if result is not None else ""), code, job["id"], job["attempt"] + 1))
+        record("download" if code < 400 else "error", f"{kind} job #{job['id']} {state}",
+               user_id=uid, status=code, detail=detail)
