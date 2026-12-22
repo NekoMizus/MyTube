@@ -1,5 +1,5 @@
 export const $ = selector => document.querySelector(selector);
-export const data = JSON.parse($('#watch-data, #home-data').textContent);
+export const data = JSON.parse($('#watch-data, #home-data, #playlist-data').textContent);
 export const info = data.video;
 export const clamp = (n, min, max) => Math.max(min, Math.min(n, max));
 const counts = new Intl.NumberFormat('en-US', {notation:'compact', maximumSignificantDigits:3, roundingMode:'trunc'});

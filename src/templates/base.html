@@ -43,6 +43,7 @@
 {% block main %}{% endblock %}
 <template id="account-options">
   <div class="account-name">{{ g.user.username }}</div>
+  <a class="menu-item" href="/playlist">{{ icon("save") }}Playlists</a>
   <a class="menu-item" href="{{ url_for('auth.account') }}">{{ icon("settings") }}Settings</a>
   {% if g.admin %}
   <a class="menu-item" href="{{ url_for('admin.signups') }}">{{ icon("users") }}Admin panel</a>

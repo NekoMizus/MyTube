@@ -313,7 +313,8 @@ $('#mini').onclick = toggleMini;
 const auto = $('#autoplay');
 const modeLabels = {off:'Autoplay off', autoplay:'Autoplay on', loop:'Loop video'};
 const modes = Object.keys(modeLabels);
-let playbackMode = storage.get('playbackMode', storage.get('autoplay', false) ? 'autoplay' : 'off');
+const modeKey = data.playlist ? 'playlistPlaybackMode' : 'playbackMode';
+let playbackMode = storage.get(modeKey, data.playlist || storage.get('autoplay', false) ? 'autoplay' : 'off');
 if (!modes.includes(playbackMode)) playbackMode = 'off';
 
 function nextMode() {
@@ -328,7 +329,7 @@ function updatePlaybackMode() {
 export function setPlaybackMode(mode) {
   const ended = video.ended;
   playbackMode = mode;
-  storage.set('playbackMode', mode);
+  storage.set(modeKey, mode);
   updatePlaybackMode();
   if (ended) onEnd();
 }

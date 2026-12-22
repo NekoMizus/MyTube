@@ -147,3 +147,27 @@ CREATE TABLE IF NOT EXISTS download_preferences (
     provider TEXT NOT NULL CHECK (provider IN ('yt-dlp', 'youtube-js'))
 );
 INSERT OR IGNORE INTO download_preferences VALUES (1, 'yt-dlp');
+
+CREATE TABLE IF NOT EXISTS playlists (
+    id TEXT PRIMARY KEY,
+    source TEXT NOT NULL CHECK (source IN ('yt','nv','local')),
+    owner_id INTEGER REFERENCES users,
+    title TEXT NOT NULL,
+    description TEXT,
+    creator TEXT,
+    creator_id TEXT,
+    view_count INTEGER,
+    metadata_updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    videos_updated TEXT,
+    revision INTEGER NOT NULL DEFAULT 0,
+    CHECK ((source = 'local') = (owner_id IS NOT NULL))
+);
+-- Separate entry IDs preserve repeated videos and preferred orders across refreshes.
+CREATE TABLE IF NOT EXISTS playlist_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    playlist_id TEXT NOT NULL REFERENCES playlists ON DELETE CASCADE,
+    video_id TEXT NOT NULL REFERENCES videos,
+    position INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS playlist_sequence ON playlist_items(playlist_id, position);
+CREATE INDEX IF NOT EXISTS video_playlists ON playlist_items(video_id, playlist_id);

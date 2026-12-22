@@ -82,7 +82,8 @@ def add_suggestions(items, video_id=None):
     listings = {}
     if video_id:
         listings = {row["id"]: row for row in database().execute("""
-            SELECT * FROM video_cards WHERE original IS NULL AND (has_info OR list_position IS NOT NULL)
+            SELECT * FROM video_cards WHERE original IS NULL AND (has_info OR list_position IS NOT NULL OR EXISTS (
+            SELECT 1 FROM playlist_items WHERE video_id = video_cards.id))
                 AND id IN (SELECT id FROM related_videos WHERE video_id = ?)
         """, (video_id,))}
     for row in database().execute("""
@@ -100,7 +101,8 @@ def home_data(*, allow_download, channel):
     sync_library()
     rows = database().execute("""
         SELECT * FROM video_cards
-        WHERE original IS NOT NULL OR (? AND (has_info OR list_position IS NOT NULL))
+        WHERE original IS NOT NULL OR (? AND (has_info OR list_position IS NOT NULL OR EXISTS (
+            SELECT 1 FROM playlist_items WHERE video_id = video_cards.id)))
         ORDER BY original IS NULL, list_position IS NOT NULL, list_position, id
     """, (allow_download,))
     items = {row["id"]: card(row) for row in rows}

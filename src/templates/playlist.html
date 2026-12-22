@@ -1,0 +1,50 @@
+{% extends "playlist-base.html" %}
+{% block title %}{{ playlist.title if playlist else "Import playlist" }} - MyTube{% endblock %}
+{% block main %}
+<main class="lists-page" id="playlist" data-id="{{ key }}">
+  <a href="/playlist" class="list-back">{{ icon("back") }}Playlists</a>
+  {% if not playlist %}
+  <section class="list-import">
+    <h1>Adding playlist</h1>
+    <p role="status">Loading the playlist, videos and thumbnails…</p>
+    <button class="pill" data-update="discover" hidden>Try again</button>
+  </section>
+  {% else %}
+  <div class="list-layout">
+    <section class="list-info">
+      {{ artwork(cover) }}
+      <h1>{{ playlist.title }}</h1>
+      {% if playlist.creator %}<strong>{{ playlist.creator }}</strong>{% endif %}
+      <p>{{ origin }} · {{ data.videos|length }} {{ "video" if data.videos|length == 1 else "videos" }}
+        {% if playlist.view_count is not none %} · {{ "{:,}".format(playlist.view_count) }} views{% endif %}</p>
+      {% if data.videos %}<a class="pill white" id="play-all" href="{{ data.videos[0].url }}&amp;play=1">{{ icon("play") }}Play all</a>{% endif %}
+      {% if playlist.description %}<p class="prose">{{ playlist.description }}</p>{% endif %}
+      {% if 'download' in g.permissions and playlist.source != 'local' %}
+      <div class="list-actions">
+        <button class="pill" data-update="metadata">Update metadata</button>
+        <button class="pill" data-update="videos">Update video list</button>
+      </div>
+      <p role="status"></p>
+      {% endif %}
+    </section>
+    <section class="list-items" aria-label="Playlist videos">
+      <ol>
+        {% for item in data.videos %}
+        <li data-entry="{{ item.entry_id }}">
+          <a class="list-link" href="{{ item.url }}&amp;play=1">
+            {{ artwork(item.thumbnail) }}
+            <div>
+              <h2>{{ item.title }}</h2>
+              <p>{{ item.channel }}{% if item.view_count is defined %} · {{ "{:,}".format(item.view_count) }} views{% endif %}</p>
+            </div>
+          </a>
+        </li>
+        {% else %}
+        <li class="list-empty">No videos in this playlist yet.</li>
+        {% endfor %}
+      </ol>
+    </section>
+  </div>
+  {% endif %}
+</main>
+{% endblock %}

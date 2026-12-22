@@ -270,3 +270,10 @@ kbd {font:500 14px Roboto,sans-serif;color:#ccc;white-space:nowrap}
 .growth :is(th,td):first-child {text-align:start}
 .asset-actions input {border:1px solid #777;border-radius:8px;width:86px;height:36px;padding:0 10px;margin-left:6px}
 .comments-heading {flex-wrap:wrap;row-gap:12px}
+#playlist-queue {border:1px solid #424242;border-radius:12px;padding:16px 0 0;overflow:hidden;margin-bottom:16px;overflow-wrap:anywhere}
+#playlist-queue h2,#playlist-queue p {padding:0 16px}
+#playlist-queue>div {margin-top:12px;max-height:300px;overflow:auto}
+#playlist-queue>div a {display:flex;align-items:center;gap:10px;padding:10px;font-weight:500}
+#playlist-queue>div span {color:var(--muted);min-width:24px;text-align:center}
+#playlist-queue a:hover {background:var(--chip)}
+#playlist-queue a[aria-current] {color:var(--accent);background:#ffdb3512}

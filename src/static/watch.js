@@ -176,7 +176,7 @@ const byChannel = 'From ' + info.channel;
 let topic = 'All';
 function recommendations() {
   const items = data.related.filter(v => !dismissed.includes(v.id));
-  setNext(items[0]);
+  setNext(data.playlist ? data.playlist.items[data.playlist.index + 1] : items[0]);
   const results = items.filter(v => topic === 'All' || v.topic === topic ||
     (topic === byChannel && v.channel === info.channel) || (topic === 'Downloads' && v.local));
   $('#recommendations').replaceChildren(...results.map(recommendation));

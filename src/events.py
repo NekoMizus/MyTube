@@ -42,7 +42,7 @@ def log_request(response):
         kind = "admin"
     elif request.blueprint == "auth":
         kind = "account"
-    elif endpoint in ("download_video", "channels.update"):
+    elif endpoint in ("download_video", "channels.update", "playlists.refresh", "update_asset"):
         kind = "download"
     else:
         kind = "library"

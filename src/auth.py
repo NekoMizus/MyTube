@@ -39,7 +39,7 @@ def authenticate():
             abort(401)
         endpoint = "auth.signup" if signup_mode() == "setup" else "auth.login"
         return redirect(url_for(endpoint, next=request.full_path.rstrip("?")))
-    library = request.blueprint in ("channels", "jobs") or request.endpoint in ("home", "watch", "media", "download_video")
+    library = request.blueprint in ("channels", "jobs", "playlists") or request.endpoint in ("home", "watch", "media", "download_video")
     if library and "watch" not in g.permissions:
         if request.endpoint in ("home", "watch"):
             return render_template("denied.html", message="Your account doesn’t have library access."), 403
@@ -49,7 +49,9 @@ def authenticate():
 def destination():
     # Keep shared video links and searches, including timestamps, on this server.
     target = request.args.get("next", "")
-    if target.isprintable() and target.partition("?")[0] in ("/", "/watch", "/settings"):
+    if target.isprintable() and target.partition("?")[0] in ("/", "/watch", "/settings", "/playlist"):
+        return target
+    if target.isprintable() and target.startswith(("/playlist/youtube/", "/playlist/nico/")):
         return target
     return url_for("home")
 

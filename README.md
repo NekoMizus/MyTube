@@ -41,6 +41,7 @@ stay out of Git.
 
 - [Accounts, signup modes and permissions](docs/accounts.md)
 - [Channels, search, browser history and player controls](docs/browsing.md)
+- [Playlists](docs/playlists.md)
 - [Manual downloads, optional comments and playback files](docs/downloads.md)
 
 Run the Flask tests with `python -m unittest discover -s tests -v`.

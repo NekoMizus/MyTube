@@ -1,0 +1,98 @@
+from unittest.mock import patch
+
+from support import SignedInTest, post, signup
+from test_channels import entry, page_data
+
+
+class PlaylistTest(SignedInTest):
+    def setUp(self):
+        super().setUp()
+        ydl = patch("src.playlists.YoutubeDL")
+        self.ydl = ydl.start()
+        self.addCleanup(ydl.stop)
+        self.extract = self.ydl.return_value.__enter__.return_value.extract_info
+        self.result = {"id": "PL123", "title": "Songs", "description": "Listen", "channel": "Me",
+                       "entries": [entry(title="First"), entry("22222222222", "Second"), entry(title="First")]}
+        self.extract.return_value = self.result
+        images = patch("src.channels.fetch_image", return_value=("image/jpeg", b"thumbnail"))
+        self.image = images.start()
+        self.addCleanup(images.stop)
+        self.url = "/playlist/ytPL123/"
+        self.page = "/playlist?p=ytPL123"
+
+    def discover(self):
+        result = post(self.client, self.url + "discover")
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json, {"id": "ytPL123", "missing": 0})
+
+    def items(self, client=None):
+        return page_data((client or self.client).get(self.page), "playlist")["videos"]
+
+    def test_all_aliases_flat_import_and_no_duplicate_requests(self):
+        for path in ("/playlist?yt=PL123", "/playlist?p=PL123", self.page, "/playlist/youtube/PL123"):
+            result = self.client.get(path)
+            self.assertIn('data-id="ytPL123"', result.text)
+            self.assertIn('data-update="discover"', result.text)
+        self.extract.assert_not_called()
+        self.discover()
+        self.discover()
+        self.extract.assert_called_once_with("https://www.youtube.com/playlist?list=PL123",
+                                             download=False, ie_key="YoutubeTab")
+        self.assertTrue(self.ydl.call_args.args[0]["extract_flat"])
+        self.assertTrue(self.ydl.call_args.args[0]["skip_download"])
+        self.assertEqual(self.image.call_count, 2)
+        self.assertEqual(list(self.root.iterdir()), [])
+        self.assertEqual([v["title"] for v in self.items()], ["First", "Second", "First"])
+        self.assertEqual(len({v["entry_id"] for v in self.items()}), 3)
+        html = self.client.get("/playlist").text
+        self.assertIn('src="/thumbnails/11111111111"', html)
+        self.assertIn('Songs', html)
+        self.assertNotIn("private", self.client.get(self.page).text)
+        self.assertIn('Downloaded from YouTube', self.client.get("/playlist?yt=PL123").text)
+        self.assertEqual(len(page_data(self.client.get("/"))["videos"]), 2)
+
+    def test_nico_is_separate(self):
+        for path in ("/playlist?nv=123", "/playlist?p=nv123", "/playlist/nico/123"):
+            self.assertIn('data-id="nv123"', self.client.get(path).text)
+        self.extract.return_value = {"id": "123", "title": "My list", "entries": [
+            {"id": "sm9", "title": "Nico", "thumbnail": "https://nicovideo.cdn.nimg.jp/42.jpg"}]}
+        result = post(self.client, "/playlist/nv123/discover")
+        self.assertEqual(result.status_code, 200)
+        self.extract.assert_called_once_with("https://www.nicovideo.jp/mylist/123", download=False,
+                                             ie_key="NiconicoPlaylist")
+        self.assertIn("nv:sm9", self.client.get("/playlist?nv=123").text)
+        self.assertIn("Adding playlist", self.client.get("/playlist?yt=123").text)
+
+    def test_metadata_and_listing_refresh_independently(self):
+        self.discover()
+        self.result.update(title="Changed", entries=[])
+        self.assertEqual(post(self.client, self.url + "metadata").status_code, 200)
+        self.assertEqual(self.ydl.call_args.args[0]["playlist_items"], "0")
+        self.assertEqual(len(self.items()), 3)
+        self.result.update(title="Ignored", entries=[entry("22222222222", "Only")])
+        self.assertEqual(post(self.client, self.url + "videos").status_code, 200)
+        self.assertIn("Changed", self.client.get(self.page).text)
+        self.assertEqual([v["title"] for v in self.items()], ["Only"])
+        self.result["entries"] = [None]
+        self.assertEqual(post(self.client, self.url + "videos").status_code, 502)
+        self.assertEqual([v["title"] for v in self.items()], ["Only"])
+
+    def test_authorization_and_playlist_playback(self):
+        self.discover()
+        post(self.client, "/settings/signups", signup="open", category=1)
+        member = self.app.test_client()
+        signup(member, "viewer", "open")
+        self.assertEqual(member.get(self.page).status_code, 403)
+        self.assertEqual(post(member, self.url + "videos").status_code, 403)
+        self.assertEqual(self.client.post(self.url + "videos").status_code, 403)
+        for path in ("/playlist?p=nvabc", "/playlist?yt=foo/bar", "/playlist?yt=", "/playlist?p=%2E%2E"):
+            self.assertEqual(self.client.get(path).status_code, 404)
+        folder = self.root / "yt11111111111"
+        folder.mkdir()
+        (folder / (folder.name + ".webm")).touch()
+        items = self.items(member)
+        self.assertEqual([v["title"] for v in items], ["First", "First"])
+        self.assertNotIn("Second", member.get(self.page).text)
+        current = page_data(member.get(items[1]["url"]), "watch")["playlist"]
+        self.assertEqual(current["index"], 1)
+        self.assertEqual(len(current["items"]), 2)

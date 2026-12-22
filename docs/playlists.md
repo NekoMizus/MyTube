@@ -1,0 +1,23 @@
+# Playlists
+
+Open **Playlists** in the sidebar or account menu. With **Add videos**,
+enter a YouTube or Nico playlist URL or select the source and enter its ID.
+The first visit saves the details, ordered listings and thumbnails. Opening a
+video starts the usual watch download. The first source entry supplies the
+cover. A repeated video can appear more than once.
+
+**Update metadata** refreshes the playlist details. **Update video list**
+refreshes the entries and missing thumbnails. Removing a video at the source
+keeps its downloaded files. Members without **Add videos** can play the
+local entries.
+
+Choose **Play all** or a video to open the playlist queue on Watch. Next
+follows the playlist and stops at its end. Playlist autoplay starts on
+and has its own saved playback setting.
+
+## Link formats
+
+| Source | Accepted links |
+| --- | --- |
+| YouTube | `/playlist?yt=ID`, `/playlist?p=ytID`, `/playlist/youtube/ID`, `/playlist?p=ID` |
+| Nico | `/playlist?nv=ID`, `/playlist?p=nvID`, `/playlist/nico/ID` |

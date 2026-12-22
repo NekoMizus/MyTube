@@ -13,6 +13,7 @@ from src.download import comments, download, thumbnail, track, valid_language
 from src.events import log_request, record
 from src.jobs import DownloadQueue, submit
 from src.library import first_video, home_data, index_download, init_library, sync_library, watch_data
+from src.playlists import playback, playlists, refresh_playlist
 from src.prepare import VIDEOS
 from src.sources import NICO_ID, YOUTUBE_ID
 from src.storage import video_folder
@@ -36,6 +37,7 @@ def create_app(config=None):
     app.register_blueprint(auth)
     app.register_blueprint(admin)
     app.register_blueprint(channels)
+    app.register_blueprint(playlists)
 
     def watch_job(video_id, update=False):
         folder = video_folder(video_id)
@@ -45,7 +47,7 @@ def create_app(config=None):
         index_download(folder, info)
 
     DownloadQueue(app, {"watch": watch_job, "metadata": watch_job, "channel": refresh,
-                        "thumbnail": thumbnail, "comments": comments,
+                        "thumbnail": thumbnail, "comments": comments, "playlist": refresh_playlist,
                         "subtitles": track, "dub": track})
 
     def checked_folder(video_id):
@@ -95,6 +97,7 @@ def create_app(config=None):
             if not can_download:
                 return render_template("denied.html", message="You can only watch videos already in the library."), 403
             return render_template("empty.html", download_id=video_id)
+        data["playlist"] = playback(request.args.get("list"), video_id)
         has_info = data.pop("has_info")
         image = data["video"]["thumbnail"]
         data["needs_thumbnail"] = can_download and has_info and (not image or image.endswith(".poster.webp"))

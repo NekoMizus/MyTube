@@ -126,6 +126,10 @@ def cache_thumbnails(channel_id, entries):
             AND thumbnail IS NULL AND NOT EXISTS (SELECT 1 FROM thumbnails WHERE id = v.id)
         ORDER BY list_position
     """, (channel_id,)) if row[0] in entries]
+    return cache_images(pending, entries)
+
+
+def cache_images(pending, entries):
     missing = 0
     with ThreadPoolExecutor(max_workers=4) as pool:
         for start in range(0, len(pending), 24):
@@ -183,10 +187,12 @@ def save_uploads(db, key, entries):
         DELETE FROM thumbnails WHERE id IN (
             SELECT id FROM videos WHERE channel_id = ? AND list_position IS NULL
                 AND NOT has_info AND original IS NULL
+                AND NOT EXISTS (SELECT 1 FROM playlist_items WHERE video_id = videos.id)
         )
     """, (key,))
     db.execute("""
         DELETE FROM videos WHERE channel_id = ? AND list_position IS NULL
+            AND NOT EXISTS (SELECT 1 FROM playlist_items WHERE video_id = videos.id)
             AND NOT has_info AND original IS NULL AND id NOT IN (SELECT video_id FROM imports)
     """, (key,))
     db.execute("UPDATE channels SET videos_updated = CURRENT_TIMESTAMP WHERE id = ?", (key,))

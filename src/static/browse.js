@@ -132,6 +132,7 @@ $('#create')?.addEventListener('click', () => {
   const form = $('#add-video').content.firstElementChild.cloneNode(true);
   modal('Create', form, el('div', 'create-options',
     menuItem('users', 'Add a channel', addChannel),
+    menuItem('save', 'Open a playlist', '/playlist'),
     menuItem('play', 'Preview a local video', () => input.click())));
   form.querySelector('input').focus();
 });

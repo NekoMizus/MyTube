@@ -149,6 +149,19 @@
       <div class="panel-head"><h2></h2><button class="circle" aria-label="Close panel">{{ icon("close") }}</button></div>
       <div class="panel-content"></div>
     </section>
+    {% if data.playlist %}
+    <section id="playlist-queue">
+      <h2><a href="{{ data.playlist.url }}">{{ data.playlist.title }}</a></h2>
+      <p class="secondary">{{ data.playlist.index + 1 }} of {{ data.playlist['items']|length }}</p>
+      <div>
+        {% for item in data.playlist['items'] %}
+        <a href="{{ item.url }}&amp;play=1" {% if loop.index0 == data.playlist.index %}aria-current="true"{% endif %}>
+          <span>{{ loop.index }}</span>{{ item.title }}
+        </a>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
     {{ topics("Filter related videos") }}
     <div id="recommendations"></div>
   </aside>

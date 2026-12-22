@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block head %}
+  <link rel="stylesheet" href="/static/playlists.css">
+  <script id="playlist-data" type="application/json">{{ data|tojson }}</script>
+  <script type="module" src="/static/playlists.js"></script>
+{% endblock %}
+{% macro artwork(src, count=none) %}
+<span class="list-cover">
+  {% if src %}<img loading="lazy" src="{{ src }}" alt="">{% else %}{{ icon("save") }}{% endif %}
+  {% if count is not none %}<span>{{ icon("save") }}{{ count }} {{ "video" if count == 1 else "videos" }}</span>{% endif %}
+</span>
+{% endmacro %}
