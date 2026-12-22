@@ -70,7 +70,7 @@
           <span class="channel-text"><strong>{{ video.channel }}{% if video.channel_is_verified %} {{ icon("verified") }}{% endif %}</strong>
             <span class="secondary" id="subscribers"></span></span>
         </a>
-        <button id="subscribe" class="pill">Subscribe</button>
+        {{ subscription() }}
       </div>
       <div class="actions">
         <div class="rating">

@@ -6,7 +6,7 @@ from threading import Event, Lock, Thread
 
 from flask import Blueprint, abort, current_app, g, render_template, request, url_for
 
-from .accounts import database, transaction
+from .accounts import FormError, database, transaction
 from .events import record
 
 jobs = Blueprint("jobs", __name__)
@@ -49,25 +49,37 @@ def throttle(db, uid, category):
     return None
 
 
+def enqueue(db, uid, category, kind, params, *, daily=False):
+    """Join or create work for a permitted account inside the caller's transaction."""
+    payload = json.dumps(params, sort_keys=True)
+    if daily and db.execute("""
+        SELECT 1 FROM jobs WHERE kind = ? AND payload = ? AND created > datetime('now', '-1 day')
+    """, (kind, payload)).fetchone():
+        return None, False
+    existing = db.execute(f"SELECT id FROM jobs WHERE kind = ? AND payload = ? AND {ACTIVE}",
+                          (kind, payload)).fetchone()
+    if existing:
+        db.execute("INSERT OR IGNORE INTO job_followers VALUES (?, ?)", (existing[0], uid))
+        return existing[0], True
+    reason = throttle(db, uid, category)
+    if reason:
+        raise FormError(reason)
+    job_id = db.execute("""
+        INSERT INTO jobs (user_id, category_id, kind, payload) VALUES (?, ?, ?, ?)
+    """, (uid, category, kind, payload)).lastrowid
+    return job_id, False
+
+
 def submit(kind, **params):
     uid = g.user["id"]
-    payload = json.dumps(params, sort_keys=True)
     with transaction() as db:
         user = permitted(db, uid, kind)
         if not user:
             abort(403)
-        existing = db.execute(f"SELECT id FROM jobs WHERE kind = ? AND payload = ? AND {ACTIVE}",
-                              (kind, payload)).fetchone()
-        if existing:
-            job_id = existing[0]
-            db.execute("INSERT OR IGNORE INTO job_followers VALUES (?, ?)", (job_id, uid))
-        else:
-            reason = throttle(db, uid, user["category_id"])
-            if reason:
-                return {"error": reason}, 429, {"Retry-After": "60"}
-            job_id = db.execute("""
-                INSERT INTO jobs (user_id, category_id, kind, payload) VALUES (?, ?, ?, ?)
-            """, (uid, user["category_id"], kind, payload)).lastrowid
+        try:
+            job_id, existing = enqueue(db, uid, user["category_id"], kind, params)
+        except FormError as exc:
+            return {"error": str(exc)}, 429, {"Retry-After": "60"}
     queue = current_app.extensions["bulk" if kind == "youniverse" else "downloads"]
     if existing or kind == "youniverse" or "respond-async" in request.headers.get("Prefer", ""):
         queue.start()

@@ -1,5 +1,6 @@
 import { $, feedSettings, el, button, menuItem, modal, copy, toast, storage, search, clock } from './ui.js';
-import { addChannel } from './channel.js';
+import { addChannel, refreshSubscription } from './channel.js';
+import { setupNotifications } from './notifications.js';
 
 export function toggleSaved(saved, item) {
   const index = saved.indexOf(item.id);
@@ -76,6 +77,7 @@ export function matches(list, text) {
 export const searchLink = url => feedSettings.tracking?.conversion ? url + '&from_search=1' : url;
 
 export function setupHeader(list, onSearch) {
+  setupNotifications(refreshSubscription);
   const query = $('#query');
   const suggestions = $('#suggestions');
   function closeSearch() {

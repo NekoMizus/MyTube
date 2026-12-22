@@ -49,11 +49,6 @@ const subscribed = () => {
   const subscriptions = storage.get('subscriptions', []);
   return videos.filter(item => !item.unknown_channel && isSubscribed(subscriptions, channels.get(owner(item)))).sort(newest);
 };
-$('#notifications').onclick = () => {
-  const links = subscribed().map(item => menuItem('play', item.title, item.url));
-  modal('Latest from your subscriptions',
-    ...(links.length ? links : [el('p','','Subscribe to a channel to see new videos here.')]));
-};
 
 function card(item, saved) {
   const thumbnail = el('span','thumb',icon('play'));

@@ -19,7 +19,7 @@
       <button id="channel-description" hidden><span></span>{{ icon("chevron") }}</button>
     </div>
     <div class="profile-actions">
-      <button class="pill" id="subscribe">Subscribe</button>
+      {{ subscription() }}
       {% if 'download' in g.permissions %}
       <button class="pill" data-update="metadata">Update metadata</button>
       <button class="pill" data-update="videos">Update video list</button>

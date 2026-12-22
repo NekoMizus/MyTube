@@ -1,4 +1,12 @@
 {% from "components.html" import brand, icon, logout, custom_styles %}
+{% macro subscription() -%}
+  <div class="subscription">
+    <button id="subscribe" class="pill">Subscribe</button>
+    <button id="channel-bell" class="pill circle" aria-label="Upload notifications" aria-pressed="false" hidden>
+      {{ icon("bell") }}
+    </button>
+  </div>
+{%- endmacro %}
 {% macro telemetry_notice() -%}
   {% if recommendation_settings.pending %}
   <p class="telemetry-notice" role="status">Some recommendation data is paused.
@@ -21,6 +29,7 @@
   <title>{% block title %}MyTube{% endblock %}</title>
   <link rel="icon" href="/static/logo.svg">
   <link rel="stylesheet" href="/static/watch.css">
+  <script id="notification-data" type="application/json">{{ notification_summary()|tojson }}</script>
   {% if recommendation_settings is defined %}<script id="recommendation-data" type="application/json">{{ recommendation_settings|tojson }}</script>{% endif %}
   {% block head %}{% endblock %}
   {{ custom_styles() }}
@@ -45,7 +54,9 @@
     {% if 'download' in g.permissions %}
     <button class="pill" id="create" aria-label="Create">{{ icon("plus") }}<span>Create</span></button>
     {% endif %}
-    <button class="circle" id="notifications" aria-label="Notifications" title="Notifications">{{ icon("bell") }}</button>
+    <button class="circle" id="notifications" aria-label="Notifications" title="Notifications" aria-haspopup="dialog">
+      {{ icon("bell") }}<span id="unread" hidden></span>
+    </button>
     <button id="account" class="avatar" aria-label="Account" title="{{ g.user.username }}">{{ g.user.username[0]|upper }}</button>
   </div>
 </header>

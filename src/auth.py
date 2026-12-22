@@ -48,7 +48,7 @@ def authenticate():
             abort(401)
         endpoint = "auth.signup" if signup_mode() == "setup" else "auth.login"
         return redirect(url_for(endpoint, next=request.full_path.rstrip("?")))
-    library = request.blueprint in ("channels", "jobs", "playlists") or request.endpoint in ("home", "watch", "media", "download_video")
+    library = request.blueprint in ("channels", "jobs", "playlists", "notifications") or request.endpoint in ("home", "watch", "media", "download_video")
     if library and "watch" not in g.permissions:
         if request.endpoint in ("home", "watch"):
             return render_template("denied.html", message="Your account doesn’t have library access."), 403

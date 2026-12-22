@@ -26,7 +26,7 @@ file from your device in **Create** opens a temporary preview.
 - **History** lists videos in the order you last played them. Removing one
   from history keeps its playback position and files.
 
-History, progress, ratings, subscriptions, saved videos
+History, progress, ratings, subscriptions without alerts, saved videos
 and new comments stay in this browser, separated by MyTube account. The
 browser keeps a short preview for each saved remote video so **Watch later**
 still works when Home shows a different sample. Removing it clears the preview.
@@ -58,6 +58,25 @@ The channel list uses information from YouTube’s listing pages. Dates and
 view counts can be approximate. Opening a video starts the usual watch
 download, including more detailed metadata. Accounts without **Add videos**
 see only channels and videos with local media.
+
+### Upload notifications
+
+On a channel or watch page, select **Subscribe**, then the bell beside
+**Subscribed**. A yellow bell means alerts are on for your account.
+Select it again to mute the channel, or unsubscribe to stop both.
+
+Open the bell in the header to see the latest 50 notifications and clear
+the unread count. **View subscriptions** opens the full feed.
+
+With **Add videos**, MyTube checks the channel’s video list every 24 hours
+while the server is running. Overdue checks resume on startup. The first
+current list sets the starting point. New listings found by automatic or
+manual updates trigger alerts. Videos download only when opened.
+
+Subscribers share a single [queued check](downloads.md#queue-and-limits).
+It uses one eligible account’s download allowance. Without **Add videos**,
+you can receive alerts for new uploads available locally, but your bell
+cannot request a refresh.
 
 ## Where the feed comes from
 

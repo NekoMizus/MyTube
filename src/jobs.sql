@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     status INTEGER
 );
 CREATE UNIQUE INDEX IF NOT EXISTS active_job ON jobs(kind, payload) WHERE state IN ('queued','running');
+CREATE INDEX IF NOT EXISTS channel_requests ON jobs(payload, created) WHERE kind = 'channel';
 CREATE INDEX IF NOT EXISTS jobs_by_user ON jobs(user_id, created);
 CREATE INDEX IF NOT EXISTS jobs_by_category ON jobs(category_id, created);
 CREATE INDEX IF NOT EXISTS job_order ON jobs(state, id);

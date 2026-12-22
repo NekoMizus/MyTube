@@ -14,6 +14,7 @@ from src.download import (comments, download, thumbnail, thumbnail_cached, track
 from src.events import log_request, record
 from src.jobs import DownloadQueue, submit
 from src.library import first_video, home_data, index_download, init_library, library_choices, sync_library, watch_data
+from src.notifications import init_notifications
 from src.playlists import playback, playlists, refresh_playlist
 from src.prepare import VIDEOS
 from src.recommendations import init_recommendations, scoring_settings
@@ -58,6 +59,7 @@ def create_app(config=None):
                         "subtitles": track, "dub": track})
 
     DownloadQueue(app, {"youniverse": remote_import}, bulk=True)
+    init_notifications(app)
 
     def checked_folder(video_id):
         try:

@@ -14,6 +14,7 @@
   <symbol id="mic" viewBox="0 0 24 24"><rect stroke="none" fill="currentColor" x="8.5" y="2" rx="3.5" width="7" height="13"/><path d="M5 11.5a7 7 0 0 0 14 0M12 19v3"/></symbol>
   <symbol id="plus" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18" stroke-width="2"/></symbol>
   <symbol id="bell" viewBox="0 0 24 24"><path d="M10 4a2 2 0 1 1 4 0c3 .7 4.5 3.1 4.5 6.1V14l2.3 3.1q.7 1-.5 1H3.7q-1.2 0-.5-1L5.5 14v-3.9C5.5 7.1 7 4.7 10 4ZM9.6 20.4a2.7 2.7 0 0 0 4.8 0"/></symbol>
+  <symbol id="bell-on" viewBox="0 0 24 24"><path fill="currentColor" d="M10 4a2 2 0 0 1 4 0c3 .8 4 3 4 6v4l2 3q.7 1-.5 1h-15q-1.2 0-.5-1l2-3v-4c0-3 1-5.2 4-6Z"/><path d="M9.6 20.4a2.7 2.7 0 0 0 4.8 0M4 4Q1.5 6 1.5 10M20 4q2.5 2 2.5 6"/></symbol>
   <symbol id="more" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><circle cx="5" cy="12" r="1.85"/><circle cx="12" cy="12" r="1.85"/><circle cx="19" cy="12" r="1.85"/></g></symbol>
   <symbol id="chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
   <symbol id="back" viewBox="0 0 24 24"><path d="m11 4-8 8 8 8M3 12h18"/></symbol>

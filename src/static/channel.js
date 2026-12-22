@@ -1,5 +1,6 @@
 import { downloadJob } from './jobs.js';
-import { $, button, compact, el, icon, modal, storage, toast } from './ui.js';
+import { hasBell, setBell } from './notifications.js';
+import { $, button, compact, data, el, icon, modal, storage, storagePrefix, toast } from './ui.js';
 
 export const channelKey = item => item.unknown_channel ? null : item.channel_id || item.uploader_id || item.channel;
 export const channelUrl = item => '/?channel=' + encodeURIComponent(channelKey(item));
@@ -43,32 +44,81 @@ export function channelDirectory(profiles, videos, requestedChannel) {
 // Subscriptions saved before channel IDs were available use handles or display names.
 export function isSubscribed(subscriptions, item) {
   if (!item || item.unknown_channel) return false;
-  return subscriptions.includes(channelKey(item)) || subscriptions.includes(item.uploader_id || item.channel);
+  return hasBell(item.channel_id) || subscriptions.includes(channelKey(item)) ||
+    subscriptions.includes(item.uploader_id || item.channel);
 }
 
-export function setupSubscription(item) {
+let creator;
+export function refreshSubscription() {
+  if (!creator) return;
   const sub = $('#subscribe');
-  if (item.unknown_channel) {
-    sub.hidden = true;
-    return;
+  const bell = $('#channel-bell');
+  const joined = isSubscribed(storage.get('subscriptions', []), creator);
+  const enabled = hasBell(creator.channel_id);
+  sub.hidden = !!creator.unknown_channel;
+  sub.classList.toggle('white', !joined);
+  sub.ariaPressed = String(joined);
+  sub.textContent = joined ? 'Subscribed' : 'Subscribe';
+  bell.hidden = !joined || !(creator.channel_id || ($('#create') && creator.uploader_id?.startsWith('@')));
+  bell.ariaPressed = String(enabled);
+  bell.title = enabled ? 'Turn off upload notifications' : 'Turn on upload notifications';
+  bell.replaceChildren(icon(enabled ? 'bell-on' : 'bell'));
+}
+window.addEventListener('storage', event => {
+  if (event.key === storagePrefix + 'subscriptions') refreshSubscription();
+});
+
+export function setupSubscription(item) {
+  creator = item;
+  const sub = $('#subscribe');
+  const bell = $('#channel-bell');
+  async function change(enabled, unsubscribe = false) {
+    const focused = document.activeElement;
+    sub.disabled = bell.disabled = true;
+    try {
+      let id = item.channel_id;
+      if (enabled && !data.channels.some(channel => channel.channel_id === id)) {
+        const response = await downloadJob('/channels', new URLSearchParams({
+          mode:'discover', channel:id || item.uploader_id
+        }));
+        if (!response.ok) throw new Error();
+        id = (await response.json()).channel_id;
+        item.channel_id = id;
+      }
+      await setBell(id, enabled);
+      if (!unsubscribe) {
+        // A bell from another browser also counts as a subscription while active.
+        const subscriptions = storage.get('subscriptions', []);
+        if (!subscriptions.includes(id)) storage.set('subscriptions', [...subscriptions, id]);
+        if (!enabled) toast('Upload notifications off');
+        else if ($('#create')) toast('Upload notifications on. MyTube checks daily.');
+        else toast('Notifications on for uploads added to the library.');
+      }
+      return true;
+    } catch {
+      toast('Couldn’t change upload notifications. Reload to check your access and try again.');
+      return false;
+    } finally {
+      sub.disabled = bell.disabled = false;
+      refreshSubscription();
+      if (document.activeElement === document.body && (focused === sub || focused === bell)) {
+        focused.focus({preventScroll:true});
+      }
+    }
   }
-  function render() {
-    const joined = isSubscribed(storage.get('subscriptions', []), item);
-    sub.classList.toggle('white', !joined);
-    sub.ariaPressed = String(joined);
-    sub.replaceChildren(...(joined ? [icon('bell'), 'Subscribed'] : ['Subscribe']));
-  }
-  sub.onclick = () => {
+  bell.onclick = () => change(!hasBell(item.channel_id));
+  sub.onclick = async () => {
     const subscriptions = storage.get('subscriptions', []);
     if (isSubscribed(subscriptions, item)) {
-      storage.set('subscriptions', subscriptions.filter(id =>
+      if (hasBell(item.channel_id) && !await change(false, true)) return;
+      storage.set('subscriptions', storage.get('subscriptions', []).filter(id =>
         id !== channelKey(item) && id !== (item.uploader_id || item.channel)));
     } else {
       storage.set('subscriptions', [...subscriptions, channelKey(item)]);
     }
-    render();
+    refreshSubscription();
   };
-  render();
+  refreshSubscription();
 }
 
 async function update(container, url, body) {

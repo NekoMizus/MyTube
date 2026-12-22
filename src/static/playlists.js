@@ -6,7 +6,6 @@ setupHeader(data.videos);
 $('#account').onclick = () => menu($('#account'), $('#account-options').content.cloneNode(true));
 $('#nav').onclick = () => menu($('#nav'), menuItem('home','Home','/'), menuItem('save','Playlists','/playlist'),
   menuItem('clock','Watch later','/?feed=saved'), menuItem('history','History','/?feed=history'));
-$('#notifications').onclick = () => location.assign('/?feed=subscriptions');
 document.addEventListener('keydown', event => {
   if (event.key === '/' && !event.target.matches('input,textarea,select')) {
     event.preventDefault();

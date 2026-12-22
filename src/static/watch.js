@@ -232,6 +232,7 @@ export function showMetadata(updated) {
   Object.assign(info, updated.video, {unknown_channel: updated.video.unknown_channel});
   data.has_info = true;
   data.related = updated.related;
+  data.channels = updated.channels;
   renderChannels(channelDirectory(updated.channels, [info, ...data.related]));
   const known = new Set(list.map(item => item.id));
   list.push(...data.related.filter(item => !known.has(item.id)));
@@ -252,7 +253,6 @@ export function showMetadata(updated) {
     image.src = info.avatar;
     avatar.append(image);
   }
-  $('#subscribe').hidden = false;
   renderDetails();
   updateChapters();
   renderRelated();
@@ -316,8 +316,6 @@ function accountMenu(anchor) {
     menuItem('keys','Keyboard shortcuts',shortcuts));
 }
 $('#account').onclick = e => accountMenu(e.currentTarget);
-$('#notifications').onclick = () => withLibrary(() => showList('Latest from your subscriptions',
-  subscribed().sort((a,b) => b.timestamp - a.timestamp),'Subscribe to a channel to see new videos here.'));
 
 setupHeader(list, query => withLibrary(() => {
   const results = matches(list, query).map(item => ({...item, url:searchLink(item.url)}));

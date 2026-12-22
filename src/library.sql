@@ -37,6 +37,27 @@ CREATE TABLE IF NOT EXISTS videos (
 );
 CREATE INDEX IF NOT EXISTS channel_uploads ON videos(channel_id, list_position);
 
+-- Only channels with a bell need a history. Keep IDs through delistings so
+-- a returning upload never counts twice. Upload dates can be approximate.
+CREATE TABLE IF NOT EXISTS upload_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    channel_id TEXT NOT NULL REFERENCES channels ON DELETE CASCADE,
+    video_id TEXT NOT NULL,
+    created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (channel_id, video_id)
+);
+CREATE INDEX IF NOT EXISTS events_by_channel ON upload_events(channel_id, id);
+
+CREATE TABLE IF NOT EXISTS channel_bells (
+    user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    channel_id TEXT NOT NULL REFERENCES channels ON DELETE CASCADE,
+    -- NULL until the first up-to-date listing establishes the starting point.
+    since INTEGER,
+    seen INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, channel_id)
+);
+CREATE INDEX IF NOT EXISTS bells_by_channel ON channel_bells(channel_id);
+
 -- Keep image bytes out of the card queries. Channel and video IDs are disjoint.
 CREATE TABLE IF NOT EXISTS thumbnails (
     id TEXT PRIMARY KEY,

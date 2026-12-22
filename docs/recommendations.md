@@ -74,7 +74,8 @@ ranges do not overlap, that rule is off.
 
 By default Home uses the 20 most recent plays and counts each liked
 video twice. Both settings can be set to zero. History, likes,
-subscriptions and playback positions stay in this browser. The ranking
+subscriptions without [upload notifications](browsing.md#upload-notifications)
+and playback positions stay in this browser. The ranking
 uses the videos available in the feed as references and skips matching
 a video to itself.
 

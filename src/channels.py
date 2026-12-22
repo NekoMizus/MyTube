@@ -164,6 +164,22 @@ def save_profile(db, key, info, avatar, banner):
         save_images(db, [("banner:" + key, *banner)])
 
 
+def record_uploads(db, key):
+    """Remember each listed video once, in order from oldest to newest."""
+    db.execute("""
+        INSERT INTO upload_events (channel_id, video_id)
+        SELECT channel_id, id FROM videos v
+        WHERE channel_id = ? AND list_position IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM upload_events e WHERE e.channel_id = v.channel_id AND e.video_id = v.id
+        )
+        ORDER BY list_position DESC
+    """, (key,))
+    db.execute("""
+        UPDATE channel_bells SET since = (SELECT coalesce(max(id), 0) FROM upload_events)
+        WHERE channel_id = ? AND since IS NULL
+    """, (key,))
+
+
 def save_uploads(db, key, entries):
     db.execute("UPDATE videos SET list_position = NULL WHERE channel_id = ?", (key,))
     for position, (video_id, raw) in enumerate(entries.items()):
@@ -200,6 +216,8 @@ def save_uploads(db, key, entries):
             AND NOT has_info AND original IS NULL AND id NOT IN (SELECT video_id FROM imports)
     """, (key,))
     db.execute("UPDATE channels SET videos_updated = CURRENT_TIMESTAMP WHERE id = ?", (key,))
+    if db.execute("SELECT 1 FROM channel_bells WHERE channel_id = ?", (key,)).fetchone():
+        record_uploads(db, key)
 
 
 def channel_data(info, action, expected_id):
