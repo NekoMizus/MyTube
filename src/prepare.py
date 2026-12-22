@@ -71,7 +71,7 @@ def prepare(folder, heights, info):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("id", help="YouTube video ID")
+    parser.add_argument("id", help="YouTube video ID or Nico ID prefixed with nv:")
     parser.add_argument("--heights", type=int, nargs="*", default=[360, 480, 720],
                         choices=[144, 240, 360, 480, 720, 1080, 1440])
     args = parser.parse_args()

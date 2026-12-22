@@ -285,7 +285,7 @@ function render() {
       break;
     case 'downloads':
       items = videos.filter(v => v.local);
-      hint = $('#create') ? 'Use Create to download a video by its YouTube ID.' : 'No local videos yet.';
+      hint = $('#create') ? 'Use Create to download a video by its YouTube or Nico ID.' : 'No local videos yet.';
       break;
     default:
       heading = '';

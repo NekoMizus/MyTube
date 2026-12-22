@@ -37,8 +37,8 @@ another default.
 
 | Permission | What it allows |
 | --- | --- |
-| Watch videos | Browse, search and play the shared library. Required for other video features. |
-| Add videos | Download videos, add channels and refresh channel metadata and video lists. |
+| Watch videos | Browse and play the shared library and create local playlists. Required for other video features. |
+| Add videos | Download videos and tracks, import channels and playlists, and refresh metadata and listings. |
 | View comments | Read downloaded comments and write comments and replies in this browser. |
 
 The initial **Members** category allows watching and comments. Users can
@@ -49,14 +49,19 @@ permissions. **Inherit** follows the category. **Allow** and **Deny** take
 priority even after a category change. Changes apply on the next request.
 Refresh an open page to update its controls.
 
+Use [Download limits](downloads.md#queue-and-limits) to cap new requests and
+[Feed policy](recommendations.md) to set recommendation rules. Both support
+categories and individual members.
+
 ## Local data
 
 MyTube creates `instance/accounts.sqlite3` automatically. Keep this file
 private and include it in backups. It contains password hashes, signup
-requests, invitation records, permissions, sessions, the signing key and the
-[shared library](downloads.md#library-storage). Deleting it loses channel
-imports and reopens first-account setup.
-[Browser history and preferences](browsing.md) stay on each device.
+requests, invitations, permissions, sessions, the signing key and the
+[shared library](downloads.md#library-storage). It also stores playlists,
+recommendation settings, exclusions, optional telemetry and activity logs.
+Deleting it loses these records and reopens first-account setup.
+[History, likes and Watch later](browsing.md#home) stay on each device.
 
 Sign out from the avatar menu to end a session. Sessions expire after
 30 days at most. MyTube accepts up to 20 sign-in, signup and password

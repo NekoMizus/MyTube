@@ -4,14 +4,14 @@
 ![Flask](https://img.shields.io/badge/Flask-000000)
 [![MIT license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-MyTube is a local video library and player. Browse YouTube channels, search
-by topic and save videos for later. MyTube uses yt-dlp to fetch listings and
-downloads a video when you open it.
+MyTube is a local video library and player for YouTube and Nico. Browse
+channels, make playlists and tune your recommendations. MyTube uses
+yt-dlp to download a video when you open it.
 
 ## Setup
 
-Install Python 3.10 or newer, FFmpeg, Deno and Node.js 22 or newer. Run these commands from the
-project root.
+Install Python 3.10 or newer, FFmpeg, Deno and Node.js 22 or newer. Run
+these commands from the project root.
 
 ```sh
 python3 -m venv venv
@@ -43,6 +43,7 @@ stay out of Git.
 - [Channels, search, browser history and player controls](docs/browsing.md)
 - [Playlists](docs/playlists.md)
 - [Recommendations and exclusions](docs/recommendations.md)
-- [Manual downloads, optional comments and playback files](docs/downloads.md)
+- [Data sources, storage, download limits and playback files](docs/downloads.md)
 
-Run the Flask tests with `python -m unittest discover -s tests -v`.
+Run the Flask tests with `python -m unittest discover -s tests -v` and the
+JavaScript tests with `node --test tests/*.test.js`.

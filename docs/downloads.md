@@ -3,10 +3,10 @@
 ## Library storage
 
 MyTube stores the shared library in `instance/accounts.sqlite3`. This includes
-channel profiles, listings, fetched channel and video thumbnails, watch
-metadata, chapters, imported comments, related suggestions and playback
-filenames. Keep the database and `src/videos/` together in backups. Video,
-audio, subtitle and other local playback files stay on disk.
+channel profiles, listings, cached artwork, metadata history, chapters,
+imported comments, related suggestions and playback filenames. Back up
+the database, `src/videos/` and any [additional directories](#storage-directories)
+together. Video, audio and subtitle files stay on disk.
 
 Startup imports existing downloads and checks for changed files. Watch
 downloads update the database automatically. After manually changing files in
@@ -29,9 +29,9 @@ Under **Admin panel → Data sources**, choose yt-dlp (the default) or
 YouTube.js for YouTube video, channel and playlist metadata. The other
 provider takes over if the first fails. An event records the fallback.
 Only yt-dlp fetches playback files. Both metadata providers keep the
-watch page’s related videos when available. To supply a list manually,
-put an array of video objects with an `id` and optional display fields
-in `src/extras/<id>/related.json`. Nico uses its own yt-dlp adapter.
+watch page’s related videos when available. You can also
+[supply suggestions manually](browsing.md#where-the-feed-comes-from).
+Nico uses yt-dlp for videos and Nico’s own pages and APIs for creator data.
 
 ## Watch downloads
 
@@ -61,9 +61,6 @@ yt-dlp --config-locations config/yt-dlp/metadata.conf "$url"
 yt-dlp --config-locations config/yt-dlp/comments.conf "$url" > comments.json
 ```
 
-To use the local checkout with its virtual environment, replace `yt-dlp` in
-these commands with `.ai/venv/bin/python .ai/references/yt-dlp/yt_dlp/__main__.py`.
-
 Files go in `src/videos/yt<id>/` with the prefix `yt<id>`.
 
 - **Video** saves one file with sound. It prefers WebM and falls back to the best available format.
@@ -71,8 +68,8 @@ Files go in `src/videos/yt<id>/` with the prefix `yt<id>`.
   Watch and choose **Update metadata** to refresh them. Changed snapshots
   add a row to the view and like history. Use the dated buttons to browse
   earlier descriptions. Missing fields keep their previous values.
-  Comments included in a snapshot join the saved
-  comments by ID. Raw stream URLs stay out of SQLite.
+  Comments included in a snapshot join the saved comments by ID. Raw
+  stream URLs stay out of SQLite.
 - **Comments** prints one JSON array of comments and replies. Move the
   successful output to `src/videos/yt<id>/yt<id>.comments.json` before
   importing. Each reply’s `parent` is the ID of its parent comment.
@@ -117,9 +114,10 @@ each path once. MyTube indexes video folders in registered directories.
 The working directory defaults to the MyTube project. Downloads use a
 private staging folder there until the files are ready. Choose a final
 directory by source, or override it for a topic. A pasted video ID
-uses the topic in the metadata from its first download. The default library is `src/videos/`. Changing a rule
-affects new folders only. Keep the original directories mounted and include
-them in backups. To remove an unused directory, first reset its assignments.
+uses the topic in the metadata from its first download. The default
+library is `src/videos/`. Changing a rule affects new folders only.
+Keep the original directories mounted. To remove an unused directory,
+first reset its assignments.
 Removing a registration leaves files on disk.
 
 ## Queue and limits
@@ -150,9 +148,9 @@ is about 13.6 GB compressed and the expanded database and indexes are larger.
 
 The importer has a separate queue so normal downloads can continue.
 Limited imports request just the needed part of the archive when the
-server accepts byte ranges. MyTube commits every 1,000 input rows. Replaying an interrupted import skips
-existing IDs. Check **Activity logs** for row counts. Batch listings never
-overwrite current metadata or fetch media.
+server accepts byte ranges. MyTube commits every 1,000 input rows.
+Replaying an interrupted import skips existing IDs. Check **Activity logs**
+for row counts. Batch listings never overwrite current metadata or fetch media.
 
 For files already downloaded to the server, run these commands locally.
 The importer also accepts uncompressed TSV and JSONL files. Omit
@@ -164,5 +162,6 @@ python -m flask --app app import-youniverse videos yt_metadata_en.jsonl.gz --lim
 ```
 
 Home samples up to 240 listings from across the batch catalog per visit
-for accounts with download access. Search by title, topic, creator or ID to find videos outside that
-sample. SQLite builds a full-text index when FTS5 is available.
+for accounts with download access. Search by title, topic, creator or ID
+to find videos outside that sample. SQLite builds a full-text index when
+FTS5 is available.
