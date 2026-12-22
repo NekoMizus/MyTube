@@ -1,8 +1,15 @@
 # Recommendations
 
-Home suggests videos from the library. Watch only suggests entries from
-the current video’s related list, including matching downloads. A playlist
-queue follows its own saved order.
+Home suggests videos from the library based on your preferences.
+Watch ranks the current video’s related list together with library videos
+that share a creator, title word, tag, topic, playlist or commenter.
+This works even when the video has no saved related list. Choose
+**Show more** to see the next 50 matches.
+
+Watch compares each suggestion with the current video. It can use public
+counts such as total likes. Your watch history, likes, subscriptions,
+playback positions and telemetry only affect Home scores. **Next** and
+autoplay use the top suggestion unless a playlist supplies the queue.
 
 ## Home pages
 
@@ -69,7 +76,7 @@ By default Home uses the 20 most recent plays and counts each liked
 video twice. Both settings can be set to zero. History, likes,
 subscriptions and playback positions stay in this browser. The ranking
 uses the videos available in the feed as references and skips matching
-a video to itself. Watch uses the current video as its only reference.
+a video to itself.
 
 - A full match earns the assigned points. For comparisons with multiple
   videos, the score is a weighted average. Shared title words, tags

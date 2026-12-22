@@ -2,12 +2,32 @@
 
 from collections import defaultdict
 import json
+import re
+from unicodedata import normalize
 
 from flask import g
 
 from .accounts import database
 from .rules import effective
 from .telemetry import apply_signals
+
+
+def watch_terms(item):
+    """Find library candidates with a connection to the playing video before ranking."""
+    def normalized(value):
+        return normalize("NFKC", value).lower().strip()
+
+    terms = set()
+    if not item.get("unknown_channel"):
+        terms.add(("creator", item.get("channel_id") or (item.get("uploader_id") or item["channel"]).lower()))
+    if item["title"] != item["id"]:
+        terms.update(("word", word) for word in re.findall(r"[^\W_]+", normalized(item["title"])))
+    for tag in [*item.get("tags", []), item.get("topic")]:
+        if tag and tag.strip():
+            terms.add(("tag", normalized(tag)))
+    for field in ("playlists", "commenters"):
+        terms.update((field, value) for value in item.get(field, []))
+    return terms
 
 
 def sort_entries(items, preference):
@@ -48,12 +68,13 @@ def playlist_features(items):
             previous = item
 
 
-def attach_features(candidates):
+def attach_features(candidates, *, personalized=True):
     items = {item["id"]: item for item in candidates}
     if not items:
         return
     rules = effective()
-    if any(rules[key]["points"] for key in ("playlists", "next", "playlist_frequency")):
+    playlist_rules = ("playlists", "next", "playlist_frequency") if personalized else ("playlists", "next")
+    if any(rules[key]["points"] for key in playlist_rules):
         playlist_features(items)
     commenters = "comments" in g.permissions and rules["commenters"]["value"]
     db = database()
@@ -80,4 +101,5 @@ def attach_features(candidates):
                 WHERE video_id IN ({marks}) AND position < 200 AND author IS NOT NULL
             """, batch):
                 items[key].setdefault("commenters", []).append(authors.setdefault(author, len(authors)))
-    apply_signals(items, rules)
+    if personalized:
+        apply_signals(items, rules)

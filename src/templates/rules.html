@@ -68,7 +68,7 @@
     </select>
   </div>
   {% endif %}
-  {{ rules(options, "Home", "Use recent plays and liked videos to choose recommendations. Watch uses only the current video as a reference.") }}
+  {{ rules(options, "Home", "Home can use recent plays and liked videos. Watch compares suggestions with the current video and ignores your history, likes, subscriptions, playback positions and telemetry.") }}
   {{ rules(basic, "Scoring rules", "Positive points promote a match. Zero turns a rule off. Negative points reduce its rank.") }}
   {{ rules(telemetry, "Optional telemetry", "These rules are off by default. Allow a rule here to offer it to members. Each person must also opt in. All members includes the admin for telemetry." if managed else "Each rule needs your permission and admin approval. Data is saved in this MyTube instance. Leave a rule off to collect nothing for it.") }}
   <div class="buttons save-rules">

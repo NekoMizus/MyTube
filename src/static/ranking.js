@@ -62,7 +62,7 @@ function similarity(candidate, refs, total) {
   return scores;
 }
 
-function metrics(item, state, seen, now) {
+function metrics(item, now) {
   const days = item.timestamp ? Math.max(0, now - item.timestamp) / 86400 : Infinity;
   return {
     recency: 30 / (30 + days),
@@ -71,9 +71,6 @@ function metrics(item, state, seen, now) {
     like_ratio: item.view_count > 0 ? Math.min(1, (item.like_count || 0) / item.view_count) : 0,
     comments: strength(item.comment_count, 1e5),
     subscribers: strength(item.channel_follower_count, 1e8),
-    subscribed: Number(state.subscribed.has(item.id)),
-    partial: Number(state.partial.has(item.id)),
-    unwatched: Number(!seen.has(item.id)),
     easy: Number(!!item.local),
     velocity: strength(item.view_count / Math.max(days, 1), 1e6)
   };
@@ -132,12 +129,17 @@ function weighted(values, weights) {
 export function createScorer(items, weights, state, current = null, now = Date.now() / 1000) {
   const refs = references(items, weights, state, current);
   const total = refs.reduce((sum, ref) => sum + ref.weight, 0);
-  const seen = new Set(state.history);
-  const context = periods(new Date(now * 1000));
+  const seen = current ? null : new Set(state.history);
+  const context = current ? null : periods(new Date(now * 1000));
   function score(item) {
-    const values = {...metrics(item, state, seen, now), ...similarity(features(item), refs, total)};
-    for (const [key, signal] of Object.entries(item.signals || {})) {
-      values[key] = Array.isArray(signal) ? signal[context[key]] || 0 : signal;
+    const values = {...metrics(item, now), ...similarity(features(item), refs, total)};
+    if (!current) {
+      values.subscribed = Number(state.subscribed.has(item.id));
+      values.partial = Number(state.partial.has(item.id));
+      values.unwatched = Number(!seen.has(item.id));
+      for (const [key, signal] of Object.entries(item.signals || {})) {
+        values[key] = Array.isArray(signal) ? signal[context[key]] || 0 : signal;
+      }
     }
     return weighted(values, weights);
   }

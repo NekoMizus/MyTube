@@ -213,11 +213,14 @@ def clear_telemetry():
     return redirect(url_for("recommendations.preferences", _anchor="telemetry"))
 
 
-def scoring_settings(rules=None):
+def scoring_settings(rules=None, *, watch=False):
     if rules is None:
         rules = effective()
+    if watch:
+        rules = {key: rules[key] for key in BASIC if key not in ("subscribed", "partial", "unwatched")}
     return {
-        "rule_labels": {key: rule.label for key, rule in (BASIC | TELEMETRY).items() if rules[key]["points"]},
+        "rule_labels": {key: rule.label for key, rule in (BASIC | TELEMETRY).items()
+                        if key in rules and rules[key]["points"]},
         "weights": {key: rule["points"] for key, rule in rules.items()},
     }
 
@@ -229,7 +232,7 @@ def feed_settings():
     values = saved_preferences()
     rules = effective(values)
     settings = {
-        **scoring_settings(rules),
+        **scoring_settings(rules, watch=request.endpoint == "watch"),
         "personal": any(row["scope"] == personal() for row in exclusions()),
         "score_detail": values["score_detail"],
         "tracking": {key: rule["tracking"] for key, rule in rules.items() if rule.get("tracking")},

@@ -155,6 +155,7 @@ function recommendation(item) {
   if (item.thumbnail) {
     const img = el('img');
     img.alt = '';
+    img.loading = 'lazy';
     img.src = item.thumbnail;
     thumbnail.append(img);
   }
@@ -188,10 +189,22 @@ function recommendations() {
   setNext(data.playlist ? data.playlist.items[data.playlist.index + 1] : items[0]);
   const results = items.filter(v => topic === 'All' || v.topic === topic ||
     (topic === byChannel() && sameChannel(v)) || (topic === 'Downloads' && v.local));
-  $('#recommendations').replaceChildren(...results.map(recommendation));
+  const container = $('#recommendations');
+  container.replaceChildren();
+  let shown = 0;
+  const more = button('Show more recommendations', showBatch, 'pill', 'Show more');
+  function showBatch() {
+    const batch = results.slice(shown, shown + 50).map(recommendation);
+    more.before(...batch);
+    if (shown) batch[0].querySelector('a').focus({preventScroll:true});
+    shown += batch.length;
+    if (shown === results.length) more.remove();
+  }
+  container.append(more);
+  showBatch();
   for (const option of filters.children) option.ariaPressed = String(option.textContent === topic);
   if (hasHidden()) {
-    $('#recommendations').append(menuItem('settings', 'Manage hidden suggestions', '/settings/recommendations#exclusions'));
+    container.append(menuItem('settings', 'Manage hidden suggestions', '/settings/recommendations#exclusions'));
   }
 }
 function renderRelated() {

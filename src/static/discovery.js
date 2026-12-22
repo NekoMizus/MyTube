@@ -66,11 +66,11 @@ export function homeSuggestions(candidates) {
   };
 }
 
-function viewerState(items, current) {
+function viewerState(items) {
   const subscriptions = storage.get('subscriptions', []);
   const state = {history:storage.get('history', []), liked:new Set(), partial:new Set(), subscribed:new Set()};
   for (const item of items) {
-    if (!current && storage.get('rating:' + item.id, 0) === 1) state.liked.add(item.id);
+    if (storage.get('rating:' + item.id, 0) === 1) state.liked.add(item.id);
     if (storage.get('position:' + item.id, 0) > 0) state.partial.add(item.id);
     if (isSubscribed(subscriptions, item)) state.subscribed.add(item.id);
   }
@@ -80,7 +80,7 @@ function viewerState(items, current) {
 export function suggestions(candidates, current = null) {
   const items = candidates.filter(visible);
   if (!current && settings.weights.random) return shuffle(items);
-  const state = viewerState(items, current);
+  const state = current ? {} : viewerState(items);
   return rank(items, settings.weights, {...state, scores, explanations}, current);
 }
 

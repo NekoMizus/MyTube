@@ -151,6 +151,21 @@ class TelemetryTest(SignedInTest):
         with self.app.app_context():
             self.assertFalse(database().execute("SELECT 1 FROM events WHERE action LIKE '%signals%'").fetchone())
 
+    def test_watch_keeps_consent_but_does_not_score_with_personal_signals(self):
+        self.enable("resumes")
+        self.assertEqual(self.send(video="3" * 11, resumes=1), 204)
+        self.assertIn("resumes", page_data(self.viewer.get("/"))["videos"][2]["signals"])
+        page = self.viewer.get("/watch?v=" + self.video)
+        settings = page_data(page, "recommendation")
+        self.assertEqual(settings["tracking"], self.grants)
+        for key in ("history", "likes", "subscribed", "partial", "unwatched", "resumes"):
+            self.assertNotIn(key, settings["weights"])
+            self.assertNotIn(key, settings["rule_labels"])
+        data = page_data(page, "watch")
+        self.assertIn("3" * 11, [item["id"] for item in data["related"]])
+        for item in [data["video"], *data["related"]]:
+            self.assertNotIn("signals", item)
+
     def test_each_rule_scores_and_only_uses_its_own_samples(self):
         self.enable(*TELEMETRY)
         with self.app.app_context(), database() as db:

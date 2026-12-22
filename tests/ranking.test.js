@@ -15,8 +15,9 @@ for (const name of ['channel','keywords','tags','recency','views','like_count','
                     'subscribers','subscribed','duration','partial','unwatched','easy','playlists','next','novelty','velocity']) {
   test('Positive and negative weights for ' + name, () => {
     const [best, worst] = name === 'novelty' ? [other, next] : [next, other];
-    assert.equal(rank([worst, best], {[name]:5}, state, reference, now)[0], best);
-    assert.equal(rank([best, worst], {[name]:-5}, state, reference, now)[0], worst);
+    const current = ['subscribed', 'partial', 'unwatched'].includes(name) ? null : reference;
+    assert.equal(rank([worst, best], {[name]:5}, state, current, now)[0], best);
+    assert.equal(rank([best, worst], {[name]:-5}, state, current, now)[0], worst);
   });
 }
 
@@ -31,18 +32,18 @@ test('Home combines the history window with independent likes and skips self-mat
   assert.deepEqual(rank(items, {}, state), items);
 });
 
-test('Scores retain the exact signed contributions used to rank each video', () => {
+test('Home scores retain the exact signed contributions used to rank each video', () => {
   const scores = new WeakMap();
   const item = {...next, signals:{fatigue:-0.5, time:[0.25,0,0,0,0,0]}};
-  const weights = {channel:-6, duration:2, easy:0, fatigue:3, time:4};
+  const weights = {history:1, channel:-6, duration:2, easy:0, fatigue:3, time:4};
   const time = new Date(2026, 0, 1, 2).getTime() / 1000;
-  const ranked = rank([item, other], weights, {...state, scores}, reference, time);
-  assert.deepEqual(ranked, [other, item]);
+  const ranked = rank([item, other, reference], weights, {...state, scores}, null, time);
+  assert.deepEqual(ranked, [other, reference, item]);
   const {points, contributions} = scores.get(item);
   assert.deepEqual(contributions, {channel:-6, duration:2 * (290 / 300), fatigue:-1.5, time:1});
   assert.equal(points, Object.values(contributions).reduce((sum, value) => sum + value, 0));
   assert.deepEqual(scores.get(other), {points:0.4, contributions:{duration:0.4}});
-  assert.ok(!scores.has(reference));
+  assert.equal(scores.get(reference).points, 0);
 });
 
 test('Scored zero and unscored Shuffle all are distinct', () => {
@@ -85,9 +86,10 @@ test('Self-matches keep their original weight but never appear as contributors',
   assert.deepEqual(createScorer([next], weights, viewer).explain(next).videos, []);
 });
 
-test('Related scores attribute only comparison rules to the previous video', () => {
+test('Related scores ignore viewer activity and use only the current video for comparisons', () => {
   const scores = new WeakMap(), explanations = new WeakMap();
-  const weights = {likes:5, history:2, random:1, keywords:6, duration:2, commenters:2, fatigue:3, time:4};
+  const weights = {likes:5, history:2, random:1, keywords:6, duration:2, commenters:2, fatigue:3, time:4,
+    partial:10, subscribed:10, unwatched:10, easy:1};
   const item = {...next, signals:{fatigue:-0.5, time:[0.25,0,0,0,0,0]}};
   const time = new Date(2026, 0, 1, 2).getTime() / 1000;
   rank([item, other], weights, {...state, scores, explanations}, reference, time);
@@ -96,8 +98,8 @@ test('Related scores attribute only comparison rules to the previous video', () 
   assert.equal(result.points, scores.get(item).points);
   assert.deepEqual(result.videos.map(v => v.id), ['first']);
   assert.deepEqual(result.videos[0].contributions, {keywords:1, duration:2 * (290 / 300), commenters:1});
-  assert.equal(result.contributions.time, 1);
-  assert.equal(result.contributions.fatigue, -1.5);
+  assert.deepEqual(result.contributions, {...result.videos[0].contributions, easy:1});
+  assert.deepEqual(createScorer([item, other], weights, {}, reference, time).score(item), scores.get(item));
 });
 
 test('Detail levels show the biggest effects first and preserve the remaining subtotal', () => {
@@ -115,6 +117,7 @@ test('Watch uses only the current video, even with Home shuffle and likes enable
   const items = [alt, next];
   const settings = {channel:3, likes:10, history:2, random:1, shuffle_count:200, page_size:1};
   assert.deepEqual(rank(items, settings, state, reference), [next, alt]);
+  assert.deepEqual(rank(items, settings, state, other), [alt, next]);
   assert.deepEqual(items, [alt, next]);
   assert.deepEqual(shuffle(items, () => 0), [next, alt]);
   assert.deepEqual(rank(items, settings, state).sort((a,b) => a.id.localeCompare(b.id)), items);

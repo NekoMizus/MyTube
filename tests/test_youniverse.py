@@ -45,6 +45,7 @@ class ImportTest(SignedInTest):
         self.assertEqual(preview["video"]["channel"], item["channel"])
         self.assertFalse(preview["has_info"])
         self.assertEqual(preview["sources"], [])
+        self.assertEqual([v["id"] for v in preview["related"]], ["00000000002"])
         folder = self.root / ("yt" + item["id"])
         folder.mkdir()
         (folder / (folder.name + ".info.json")).write_text('{"title":"Better"}')

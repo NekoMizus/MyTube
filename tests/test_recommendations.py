@@ -19,13 +19,14 @@ class RecommendationTest(SignedInTest):
             base = folder / folder.name
             base.with_suffix(".webm").touch()
             base.with_suffix(".info.json").write_text(json.dumps({
-                "title": "Video " + str(n), "channel": "Pets" if n in (2, 3) else "Music",
+                "title": ["Piano", "Cats", "Dogs", "Violin"][n - 1], "channel": "Pets" if n in (2, 3) else "Music",
                 "uploader_id": "@pets" if n in (2, 3) else "@music",
             }))
         related = self.extras / ("1" * 11)
         related.mkdir(parents=True)
         (related / "related.json").write_text(json.dumps([
-            {"id": "2" * 11}, {"id": "5" * 11, "title": "Extra", "channel": "Pets", "uploader_id": "@pets"}
+            {"id": "1" * 11}, {"id": "2" * 11}, {"id": "2" * 11},
+            {"id": "5" * 11, "title": "Extra", "channel": "Pets", "uploader_id": "@pets"}
         ]))
         post(self.client, "/settings/signups", signup="open", category=1)
         self.viewer = self.app.test_client()
@@ -40,16 +41,34 @@ class RecommendationTest(SignedInTest):
     def related(self, client):
         return [item["id"] for item in page_data(client.get("/watch?v=11111111111"), "watch")["related"]]
 
+    def test_watch_finds_library_matches_without_an_imported_list(self):
+        key = "3" * 11
+        base = self.root / ("yt" + key) / ("yt" + key)
+        base.with_suffix(".info.json").write_text(json.dumps({
+            "title": "Piano lessons", "channel": "Pets", "uploader_id": "@PETS", "tags": ["Strings"]
+        }))
+        violin = self.root / "yt44444444444" / "yt44444444444.info.json"
+        violin.write_text(json.dumps({"title": "Violin", "topic": "strings", "like_count": 23}))
+        url = "/watch?v=" + key
+        watch = page_data(self.viewer.get(url), "watch")
+        self.assertEqual([item["id"] for item in watch["related"]], ["1" * 11, "2" * 11, "4" * 11])
+        self.assertEqual(watch["video"]["tags"], ["Strings"])
+        self.assertEqual(watch["related"][-1]["like_count"], 23)
+        self.assertEqual(self.viewer.get(url, headers={"Accept": "application/json"}).json["related"], watch["related"])
+        other = page_data(self.viewer.get("/watch?v=44444444444"), "watch")
+        self.assertEqual([v["id"] for v in other["related"]], [key])
+
     def test_personal_channel_and_video_do_not_affect_explicit_navigation(self):
-        self.assertEqual(self.related(self.client), ["2" * 11, "5" * 11])
-        self.assertEqual(self.related(self.viewer), ["2" * 11])
+        self.assertEqual(self.related(self.client), ["2" * 11, "5" * 11, "4" * 11])
+        self.assertEqual(self.related(self.viewer), ["2" * 11, "4" * 11])
         self.assertEqual(post(self.viewer, self.mine, kind="channel", target="@pEtS").status_code, 302)
         self.assertEqual(self.ids(self.viewer), ["1" * 11, "4" * 11])
-        self.assertEqual(self.related(self.viewer), [])
+        self.assertEqual(self.related(self.viewer), ["4" * 11])
         self.assertIn("2" * 11, self.ids(self.viewer, "/?q=Pets"))
         self.assertEqual(self.viewer.get("/watch?v=22222222222").status_code, 200)
         self.assertIn("2" * 11, self.ids(self.client))
         post(self.viewer, self.mine, kind="video", target="4" * 11)
+        self.assertEqual(self.related(self.viewer), [])
         self.assertEqual(self.ids(self.viewer), ["1" * 11])
         post(self.viewer, self.mine, action="restore")
         self.assertEqual(len(self.ids(self.viewer)), 4)
@@ -58,6 +77,7 @@ class RecommendationTest(SignedInTest):
         post(self.client, self.admin, scope="category:1", kind="channel", target="@pets", visible="on")
         post(self.client, self.admin, scope="user:2", kind="video", target="4" * 11)
         self.assertEqual(self.ids(self.viewer), ["1" * 11])
+        self.assertEqual(self.related(self.viewer), [])
         page = self.viewer.get(self.settings)
         self.assertIn("@pets", page.text)
         self.assertIn("Admin rule", page.text)
@@ -78,10 +98,10 @@ class RecommendationTest(SignedInTest):
         with self.app.app_context(), database() as db:
             db.execute("INSERT INTO channels(id, name, handle) VALUES (?, 'Pets', '@PetS')", (CHANNEL,))
         related = page_data(self.client.get("/watch?v=11111111111"), "watch")["related"]
-        self.assertEqual([item["channel_id"] for item in related], [CHANNEL, CHANNEL])
+        self.assertEqual([item.get("channel_id") for item in related], [CHANNEL, CHANNEL, None])
         post(self.client, self.mine, kind="channel", target=CHANNEL)
         self.assertEqual(self.ids(self.client), ["1" * 11, "4" * 11])
-        self.assertEqual(self.related(self.client), [])
+        self.assertEqual(self.related(self.client), ["4" * 11])
         for path in ("/?q=+++", "/?channel=+++", "/?feed=unknown"):
             self.assertEqual(self.ids(self.client, path), self.ids(self.client))
         self.assertIn("5" * 11, self.ids(self.client, "/?q=Pets"))
@@ -111,6 +131,8 @@ class RecommendationTest(SignedInTest):
         self.assertEqual(original["rule_labels"]["channel"], "Same channel")
         self.assertNotIn("score_detail", original["weights"])
         self.assertNotIn("time", original["rule_labels"])
+        watch = page_data(self.viewer.get("/watch?v=11111111111"), "recommendation")
+        self.assertEqual(watch["weights"]["channel"], original["weights"]["channel"])
         self.assertNotIn('name="score_detail"', self.client.get("/settings/algorithm").text)
         for level in ("low", "medium", "high"):
             post(self.viewer, self.settings, score_detail=level)
@@ -118,7 +140,7 @@ class RecommendationTest(SignedInTest):
             for page in ("/", "/watch?v=11111111111"):
                 settings = page_data(self.viewer.get(page), "recommendation")
                 self.assertEqual(settings["score_detail"], level)
-                self.assertEqual(settings["weights"], original["weights"])
+                self.assertEqual(settings["weights"], (original if page == "/" else watch)["weights"])
         self.assertEqual(page_data(self.client.get("/"), "recommendation")["score_detail"], "medium")
 
     def test_invalid_score_details_roll_back_and_older_forms_keep_the_selection(self):
@@ -172,6 +194,10 @@ class RecommendationTest(SignedInTest):
         self.assertEqual(self.weights(self.viewer)["channel"], 7)
         self.assertEqual(self.weights(self.viewer)["tags"], 0)
         self.assertEqual(self.weights(self.viewer)["random"], 0)
+        watch = page_data(self.viewer.get("/watch?v=11111111111"), "recommendation")
+        self.assertEqual(watch["weights"]["channel"], 7)
+        self.assertEqual(watch["weights"]["tags"], 0)
+        self.assertNotIn("tags", watch["rule_labels"])
         self.assertEqual(self.weights(self.client)["tags"], 5)
         self.assertIn("Disabled by admin", self.viewer.get(self.settings).text)
         post(self.viewer, self.settings, history=12, channel=-1)
@@ -209,6 +235,10 @@ class RecommendationTest(SignedInTest):
         self.assertEqual(first["playlists"], ["ytPL"])
         self.assertEqual(first["next_ids"], [second["id"]])
         self.assertEqual(page_data(self.client.get("/"))["videos"][0]["next_ids"], ["3" * 11])
+        watch = page_data(self.viewer.get("/watch?v=11111111111"), "watch")
+        self.assertEqual(watch["video"]["next_ids"], ["2" * 11])
+        self.assertEqual([v["id"] for v in watch["related"]], ["2" * 11, "3" * 11, "4" * 11])
+        self.assertEqual(watch["video"]["commenters"], watch["related"][1]["commenters"])
         with self.app.app_context(), database() as db:
             db.execute("UPDATE users SET comments = 0 WHERE id = 2")
         self.assertNotIn("commenters", page_data(self.viewer.get("/"))["videos"][0])
@@ -234,7 +264,7 @@ class RecommendationTest(SignedInTest):
         self.assertIn('id="recommendation-score"', watch.text)
         self.assertEqual(page_data(watch, "recommendation")["rule_descriptions"]["easy"],
                          "Videos downloaded to this library.")
-        self.assertNotIn("Video 1", watch.text)
+        self.assertNotIn("Cats", watch.text)
         for client, user in ((self.client, 1), (self.viewer, 2)):
             response = client.get(url + "?feed=downloads&q=Pets")
             self.assertTrue(response.cache_control.no_store)

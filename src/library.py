@@ -9,7 +9,7 @@ from flask import current_app, url_for
 from .accounts import database
 from .catalog import (AUDIO, CAPTIONS, COMMENT_FLAGS, QUALITY, SUMMARY, import_library,
                       import_video, modified)
-from .features import attach_features
+from .features import attach_features, watch_terms
 from .recommendations import filter_suggestions
 from .sources import folder_name, remote_thumbnail
 from .storage import storage_paths
@@ -90,23 +90,6 @@ def card(row, *, suggestion=False):
         item["list_position"] = row["list_position"]
     item["thumbnail"] = video_thumbnail(key, row)
     return item
-
-
-def add_suggestions(items, video_id=None):
-    # Home has already selected every listing. Watch has only selected local videos.
-    listings = {}
-    if video_id:
-        listings = {row["id"]: row for row in database().execute("""
-            SELECT * FROM video_cards WHERE original IS NULL AND (has_info OR list_position IS NOT NULL OR EXISTS (
-            SELECT 1 FROM playlist_items WHERE video_id = video_cards.id))
-                AND id IN (SELECT id FROM related_videos WHERE video_id = ?)
-        """, (video_id,))}
-    for row in database().execute("""
-        SELECT * FROM related_cards WHERE ? IS NULL OR video_id = ? ORDER BY video_id, position
-    """, (video_id, video_id)):
-        key = row["id"]
-        if key not in items and key != video_id:
-            items[key] = card(listings[key]) if key in listings else card(row, suggestion=True)
 
 
 def related_listing(db, video_id):
@@ -195,7 +178,9 @@ def home_data(*, allow_download, channel="", query=None, feed=None):
     if allow_download:
         for item in seed_cards(channel, query):
             items.setdefault(item["id"], item)
-        add_suggestions(items)
+        for row in database().execute("SELECT * FROM related_cards ORDER BY video_id, position"):
+            if row["id"] not in items:
+                items[row["id"]] = card(row, suggestion=True)
 
     channels = channel_profiles(allow_download, channel)
     videos = list(items.values())
@@ -286,14 +271,33 @@ def watch_data(video_id, *, allow_download, allow_comments, player_only=False):
     comments = read_comments(video_id) if allow_comments else []
     if not current.get("avatar"):
         current["avatar"] = next((c.get("avatar") for c in comments if c.get("author_is_uploader")), None)
-    related = {r["id"]: card(r) for r in db.execute("""
-        SELECT c.* FROM related_videos r JOIN video_cards c ON c.id = r.id
-        WHERE r.video_id = ? AND r.id != ? AND c.original IS NOT NULL ORDER BY r.position
-    """, (video_id, video_id))}
-    if allow_download:
-        add_suggestions(related, video_id)
     channels = channel_profiles(allow_download)
-    resolve_creators([current, *related.values()], channels)
-    suggestions = filter_suggestions(related.values())
-    attach_features([current, *suggestions])
+    suggestions = watch_suggestions(current, channels, allow_download)
     return {**data, "comments": comments, "related": suggestions, "channels": channels}
+
+
+def watch_suggestions(current, channels, allow_download):
+    video_id = current["id"]
+    library = {row["id"]: card(row) for row in library_cards(allow_download) if row["id"] != video_id}
+    if allow_download and current.get("channel_id"):
+        for item in seed_cards(current["channel_id"], None):
+            if item["id"] != video_id:
+                library.setdefault(item["id"], item)
+
+    # Keep the video's own list first on ties, preferring a library copy of each entry.
+    related = {}
+    for row in database().execute("SELECT * FROM related_cards WHERE video_id = ? ORDER BY position", (video_id,)):
+        key = row["id"]
+        if key == video_id or key in related:
+            continue
+        if key in library:
+            related[key] = library.pop(key)
+        elif allow_download:
+            related[key] = card(row, suggestion=True)
+
+    candidates = [*related.values(), *library.values()]
+    resolve_creators([current, *candidates], channels)
+    candidates = filter_suggestions(candidates)
+    attach_features([current, *candidates], personalized=False)
+    terms = watch_terms(current)
+    return [item for item in candidates if item["id"] in related or not terms.isdisjoint(watch_terms(item))]
