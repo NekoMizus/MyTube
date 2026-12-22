@@ -10,11 +10,23 @@ const counts = new Intl.NumberFormat('en-US', {notation:'compact', maximumSignif
 export const compact = n => counts.format(n);
 export const storagePrefix = accountPrefix(document.body.dataset.user);
 const redirects = new Map(Object.entries(JSON.parse($('#video-redirects')?.textContent || '{}')));
+const channelRedirects = new Map();
+for (const profile of data.channels || []) {
+  for (const source of profile.sources || []) {
+    channelRedirects.set(source.channel_id, profile);
+    if (source.uploader_id) channelRedirects.set(source.uploader_id, profile);
+  }
+}
+export const mergedChannel = item => channelRedirects.get(item.channel_id || item.uploader_id) || item;
+
 export const storage = {
   get(key, fallback) {
     try {
       const value = JSON.parse(localStorage.getItem(storagePrefix + key));
       if (Array.isArray(fallback) && !Array.isArray(value)) return fallback;
+      if (channelRedirects.size && key === 'subscriptions' && Array.isArray(value)) {
+        return [...new Set(value.map(id => channelRedirects.get(id)?.channel_id || id))];
+      }
       if (redirects.size && (key === 'saved' || key === 'history') && Array.isArray(value)) {
         return [...new Set(value.map(id => redirects.get(id) || id))];
       }

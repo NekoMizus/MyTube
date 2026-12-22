@@ -161,3 +161,14 @@
   .profile-actions .pill {font-size:13px;padding:0 12px}
 }
 #channel-banner {width:100%;max-width:2200px;margin:18px auto 0;aspect-ratio:6/1;object-fit:cover;border-radius:14px}
+
+/* Original channels on a merged page */
+#channel-tabs {max-width:2200px;margin:auto;display:flex;gap:20px;overflow:auto;scrollbar-width:thin;border-bottom:1px solid #ffffff26}
+#channel-tabs button {flex:none;max-width:100%;white-space:normal;overflow-wrap:anywhere;color:var(--muted);padding:12px 4px;border-bottom:2px solid transparent;font-size:15px}
+#channel-tabs button[aria-selected=true] {border-color:var(--fg);color:var(--fg)}
+#channel-tabs button:focus-visible {outline-offset:-2px}
+#channel-tabs:not([hidden])+#channel-videos h2 {display:none}
+#home .caption>.upload-source {display:block;color:var(--fg);overflow-wrap:anywhere;font-size:13px}
+#update-source {display:flex;align-items:center;gap:8px;max-width:100%;font-size:13px;color:var(--muted)}
+#update-source select {min-width:0;max-width:240px;flex:1;background:#242424;color:var(--fg);font:inherit;padding:8px;border:1px solid #555;border-radius:10px}
+#report-channel .icon {width:18px;height:18px}

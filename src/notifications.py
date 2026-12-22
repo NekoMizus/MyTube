@@ -26,9 +26,8 @@ def notification_summary():
     db = database()
     viewer = (g.user["id"], "download" in g.permissions)
     channels = [row[0] for row in db.execute("""
-        SELECT channel_id FROM channel_bells b WHERE user_id = ? AND (? OR EXISTS (
-            SELECT 1 FROM videos v WHERE v.channel_id = b.channel_id AND original IS NOT NULL
-        ))
+        SELECT DISTINCT s.page_id FROM channel_bells b JOIN channel_sources s ON s.id = b.channel_id
+        WHERE user_id = ? AND (? OR s.page_id IN (SELECT page_id FROM local_channel_pages))
     """, viewer)]
     unread = db.execute("SELECT count(*) " + VISIBLE_UPLOADS + " AND e.id > b.seen", viewer).fetchone()[0]
     return {"user": g.user["id"], "channels": channels, "unread": unread}
@@ -42,23 +41,29 @@ def set_bell(channel_id):
     uid = g.user["id"]
     needs_check = False
     with transaction() as db:
+        # Each provider needs its own refresh job and unread baseline. A new
+        # bell choice applies to the whole page without rewriting old alerts.
+        sources = db.execute("""
+            SELECT id, videos_updated > datetime('now', '-1 day') AS fresh
+            FROM channel_sources c WHERE page_id = (SELECT page_id FROM channel_sources WHERE id = ?)
+                AND (? OR EXISTS (SELECT 1 FROM videos WHERE channel_id = c.id AND original IS NOT NULL))
+        """, (channel_id, values[0] == "0" or "download" in g.permissions)).fetchall()
         if values[0] == "1":
-            channel = db.execute("""
-                SELECT videos_updated > datetime('now', '-1 day') AS fresh
-                FROM channels WHERE id = ? AND (? OR EXISTS (
-                    SELECT 1 FROM videos WHERE channel_id = channels.id AND original IS NOT NULL
-                ))
-            """, (channel_id, "download" in g.permissions)).fetchone()
-            if not channel or not channel_url(channel_id):
+            if not sources:
                 abort(404)
-            inserted = db.execute("INSERT OR IGNORE INTO channel_bells (user_id, channel_id) VALUES (?, ?)",
-                                  (uid, channel_id)).rowcount
-            if inserted and channel["fresh"]:
-                record_uploads(db, channel_id)
-            elif inserted and "download" in g.permissions:
-                needs_check = True
+            for source in sources:
+                key = source["id"]
+                if not channel_url(key):
+                    abort(404)
+                inserted = db.execute("INSERT OR IGNORE INTO channel_bells (user_id, channel_id) VALUES (?, ?)",
+                                      (uid, key)).rowcount
+                if inserted and source["fresh"]:
+                    record_uploads(db, key)
+                elif inserted and "download" in g.permissions:
+                    needs_check = True
         else:
-            db.execute("DELETE FROM channel_bells WHERE user_id = ? AND channel_id = ?", (uid, channel_id))
+            db.executemany("DELETE FROM channel_bells WHERE user_id = ? AND channel_id = ?",
+                           ((uid, source["id"]) for source in sources))
     if needs_check:
         current_app.extensions["channel_checks"].set()
     return notification_summary()

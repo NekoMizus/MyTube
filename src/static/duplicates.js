@@ -1,12 +1,14 @@
-import { $, data, info, el, button, clock, modal, toast } from './ui.js';
-import { setupTabs } from './search-tabs.js';
-import { prose } from './comments.js';
+import { $, data, info, el, button, modal, toast } from './ui.js';
 
-function searchTerm(value) {
+function searchTerm(value, kind) {
   const text = value.trim();
-  if (/^(https?:\/\/|\/watch\?)/i.test(text)) {
+  if (/^(https?:\/\/|\/(?:watch)?\?)/i.test(text)) {
     try {
       const url = new URL(text, location.origin);
+      if (kind === 'channel') {
+        const path = decodeURIComponent(url.pathname);
+        return url.searchParams.get('channel') || path.match(/^\/(?:channel\/|user\/)?([^/]+)/)?.[1] || text;
+      }
       if (url.hostname === 'youtu.be') return url.pathname.slice(1);
       return url.searchParams.get('v') || url.searchParams.get('nv') ||
         url.pathname.match(/^\/(?:watch|shorts)\/([^/]+)/)?.[1] || text;
@@ -16,19 +18,31 @@ function searchTerm(value) {
 }
 
 export function reportDuplicate(videos) {
-  const candidates = videos.filter(item => item.id !== info.id);
+  report('video', info.id, info.title, videos);
+}
+
+export function reportChannel(profile) {
+  const choices = data.channels.map(item => ({
+    id:item.channel_id, title:item.channel, uploader_id:item.uploader_id
+  }));
+  report('channel', profile.channel_id, profile.channel, choices);
+}
+
+function report(kind, id, title, choices) {
+  const channel = kind === 'channel';
+  const candidates = choices.filter(item => item.id !== id);
   const input = el('input');
   input.type = 'search';
-  input.placeholder = 'Title, channel, link or video ID';
-  input.ariaLabel = 'Find the other video';
+  input.placeholder = channel ? 'Name, handle, link or channel ID' : 'Title, channel, link or video ID';
+  input.ariaLabel = 'Find the other ' + kind;
   const results = el('div', 'duplicate-results');
   const status = el('p', 'secondary');
   status.setAttribute('role', 'status');
   const send = button('Send report', null, 'pill blue');
-  const form = el('form', 'duplicate-form', el('p', '', 'Find another copy of ', el('strong', '', info.title)),
+  const form = el('form', 'duplicate-form', el('p', '', channel ? 'Find another channel for ' : 'Find another copy of ', el('strong', '', title)),
     input, results, status, send);
   function search() {
-    const words = searchTerm(input.value).toLowerCase().split(/\s+/);
+    const words = searchTerm(input.value, kind).toLowerCase().split(/\s+/);
     results.replaceChildren();
     send.disabled = true;
     for (const item of candidates) {
@@ -45,18 +59,19 @@ export function reportDuplicate(videos) {
       results.append(el('label', '', choice, el('span', 'grow', item.title, el('span', 'secondary', label))));
       if (results.childElementCount === 20) break;
     }
-    status.textContent = results.childElementCount ? 'An admin will compare both videos.' : 'No other matching videos in your library.';
+    status.textContent = results.childElementCount ? 'An admin will compare both ' + kind + 's.' :
+      'No other matching ' + kind + 's in your library.';
   }
   input.oninput = search;
   form.onsubmit = async event => {
     event.preventDefault();
     if (send.disabled) return;
     const body = new FormData(form);
-    body.set('video_id', info.id);
+    body.set(kind + '_id', id);
     send.disabled = true;
     form.inert = true;
     try {
-      const response = await fetch('/duplicates', {
+      const response = await fetch(channel ? '/duplicates/channels' : '/duplicates', {
         method:'POST', mode:'same-origin', redirect:'error', body,
         headers:{'X-CSRF-Token':document.body.dataset.csrf}
       });
@@ -77,42 +92,4 @@ export function reportDuplicate(videos) {
   search();
   modal('Report as duplicate', form);
   input.focus();
-}
-
-function stats(item) {
-  const date = item.timestamp ? new Date(item.timestamp * 1000) : null;
-  const exactDate = date?.toLocaleDateString('en-US', {month:'short',day:'numeric',year:'numeric',
-    timeZone:data.alternates.length ? 'UTC' : undefined});
-  return [item.view_count != null && item.view_count.toLocaleString('en-US') + ' views', exactDate].filter(Boolean).join('  ');
-}
-
-function facts(item) {
-  const metrics = [item.duration && clock(item.duration), item.height && item.height + 'p', item.language,
-    item.like_count != null && item.like_count.toLocaleString('en-US') + ' likes',
-    item.comment_count != null && item.comment_count.toLocaleString('en-US') + ' comments'];
-  const details = el('div', 'grow', el('strong', '', item.title),
-    el('div', '', [item.channel, item.uploader_id || item.channel_id].filter(Boolean).join(' · ')),
-    el('div', 'secondary', metrics.filter(Boolean).join(' · ')),
-    el('div', 'secondary', [item.topic, ...(item.tags || [])].filter(Boolean).join(' · ')));
-  if (!item.thumbnail) return [details];
-  const image = el('img');
-  image.alt = '';
-  image.src = item.thumbnail;
-  image.loading = 'lazy';
-  return [image, details];
-}
-
-if (data.alternates.length) {
-  setupTabs([...document.querySelectorAll('#source-tabs button')]);
-  data.alternates.forEach((item, index) => {
-    const panel = $('#source-' + (index + 1));
-    panel.querySelector('.source-facts').append(...facts(item));
-    panel.querySelector('.source-stats').textContent = stats(item);
-    panel.querySelector('.prose').append(prose(item.description || 'No description available.'));
-  });
-}
-
-export function renderMetadata() {
-  $('#source-0 .source-facts')?.replaceChildren(...facts(info));
-  $('#stats').title = stats(info);
 }

@@ -279,3 +279,32 @@ CREATE VIEW IF NOT EXISTS library_related AS
 SELECT * FROM related_cards
 WHERE id NOT IN (SELECT source_id FROM video_merges)
   AND video_id NOT IN (SELECT source_id FROM video_merges);
+
+CREATE TABLE IF NOT EXISTS channel_reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    first_id TEXT NOT NULL REFERENCES channels ON DELETE CASCADE,
+    second_id TEXT NOT NULL REFERENCES channels ON DELETE CASCADE,
+    reporter INTEGER REFERENCES users ON DELETE SET NULL,
+    created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    dismissed INTEGER NOT NULL DEFAULT 0 CHECK (dismissed IN (0, 1)),
+    CHECK (first_id < second_id),
+    UNIQUE (first_id, second_id)
+);
+CREATE INDEX IF NOT EXISTS channel_report_by_second ON channel_reports(second_id);
+
+-- Uploads and refresh jobs still belong to the original provider channel.
+CREATE TABLE IF NOT EXISTS channel_merges (
+    source_id TEXT PRIMARY KEY NOT NULL REFERENCES channels,
+    kept_id TEXT NOT NULL REFERENCES channels,
+    mode TEXT NOT NULL CHECK (mode IN ('combined', 'tabs')),
+    CHECK (source_id != kept_id)
+);
+CREATE INDEX IF NOT EXISTS merged_channels ON channel_merges(kept_id);
+
+CREATE VIEW IF NOT EXISTS channel_sources AS
+SELECT c.*, coalesce(m.kept_id, c.id) AS page_id, m.mode
+FROM channels c LEFT JOIN channel_merges m ON m.source_id = c.id;
+
+CREATE VIEW IF NOT EXISTS local_channel_pages AS
+SELECT DISTINCT s.page_id FROM channel_sources s
+WHERE EXISTS (SELECT 1 FROM videos WHERE channel_id = s.id AND original IS NOT NULL);

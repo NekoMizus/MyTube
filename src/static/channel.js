@@ -1,11 +1,13 @@
 import { downloadJob } from './jobs.js';
 import { hasBell, setBell } from './notifications.js';
-import { $, button, compact, data, el, icon, modal, storage, storagePrefix, toast } from './ui.js';
+import { $, button, compact, data, el, icon, modal, storage, storagePrefix, toast, mergedChannel } from './ui.js';
 import { channelKey, channelUrl } from './directory.js';
+import { reportChannel } from './duplicates.js';
 
 // Subscriptions saved before channel IDs were available use handles or display names.
 export function isSubscribed(subscriptions, item) {
   if (!item || item.unknown_channel) return false;
+  item = mergedChannel(item);
   return hasBell(item.channel_id) || subscriptions.includes(channelKey(item)) ||
     subscriptions.includes(item.uploader_id || item.channel);
 }
@@ -39,6 +41,7 @@ window.addEventListener('storage', event => {
 });
 
 export function setupSubscription(item) {
+  item = mergedChannel(item);
   creator = item;
   const sub = $('#subscribe');
   const bell = $('#channel-bell');
@@ -140,7 +143,7 @@ export function channelStats(item, total) {
   return stats;
 }
 
-export function showProfile(item, photo, total) {
+export function showProfile(item, photo, total, updateSource) {
   const profile = $('#profile');
   if (item.banner) {
     $('#channel-banner').src = item.banner;
@@ -159,9 +162,13 @@ export function showProfile(item, photo, total) {
     details.onclick = () => modal(item.channel, el('p', 'channel-about', item.description));
   }
   setupSubscription(item);
+  if (data.channels.some(c => c.channel_id === item.channel_id)) {
+    $('#report-channel').hidden = false;
+    $('#report-channel').onclick = () => reportChannel(item);
+  }
   for (const control of profile.querySelectorAll('[data-update]')) {
     control.hidden = !item.channel_id;
-    control.onclick = () => update(profile, '/channels/' + item.channel_id + '/' + control.dataset.update);
+    control.onclick = () => update(profile, '/channels/' + encodeURIComponent(updateSource()) + '/' + control.dataset.update);
   }
   if ($('#create') && !item.channel_id && item.uploader_id?.startsWith('@')) {
     $('.profile-actions').append(button('Add channel', () => {
@@ -172,7 +179,7 @@ export function showProfile(item, photo, total) {
 }
 
 export function discoverChannel(channel, profile) {
-  if (!$('#create') || !channel || profile?.profile_loaded) return;
+  if (!$('#create') || !channel || profile?.sources || profile?.profile_loaded) return;
   if (!/^(UC[\w-]{22}|@[^/]+|nv:(?:ch:?[\w-]+|\d+))$/.test(channel)) return;
   const body = new FormData();
   body.set('channel', channel);

@@ -264,3 +264,4 @@ main>.profile strong {font-size:20px}
   .comparison {grid-template-columns:minmax(0,1fr)}
   .duplicate-report .buttons {gap:8px}
 }
+.comparison .avatar {color:var(--fg);width:76px;height:76px;margin:4px 0 12px;font-size:30px}

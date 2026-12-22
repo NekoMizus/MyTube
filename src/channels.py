@@ -297,8 +297,10 @@ def update(channel_id=None, action="add"):
 @channels.get("/thumbnails/<key>")
 def thumbnail(key):
     if "download" not in g.permissions and not database().execute("""
-        SELECT 1 FROM videos WHERE (channel_id = ? OR id = ?) AND original IS NOT NULL
-    """, (key.removeprefix("banner:"), key)).fetchone():
+        SELECT 1 FROM videos WHERE original IS NOT NULL AND
+            (id = :key OR channel_id = :channel OR channel_id IN (
+                SELECT source_id FROM channel_merges WHERE kept_id = :channel))
+    """, {"channel": key.removeprefix("banner:"), "key": key}).fetchone():
         abort(404)
     row = database().execute("SELECT image, mime FROM thumbnails WHERE id = ?", (key,)).fetchone()
     if row is None:

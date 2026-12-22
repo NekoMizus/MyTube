@@ -122,6 +122,28 @@ view counts can be approximate. Opening a video starts the usual watch
 download, including more detailed metadata. Accounts without **Add videos**
 see only channels and videos with local media.
 
+### Duplicate channels
+
+On a channel page, choose **Report as duplicate**. Search your library by
+channel name, handle, ID or link. Select the other channel and send the report.
+Both channels need a saved profile with a channel ID.
+
+In **Settings → Admin panel → Duplicates**, open either channel to compare
+uploads. Choose **Leave separate** to dismiss the report. To merge, select
+the page to keep and choose a layout.
+
+- **Combine directly** mixes uploads in one sortable list. Each video shows
+  its platform and original channel. Use **Update source** to choose which
+  channel to refresh.
+- **Combine with tabs** gives each original channel a separate tab. Sorting
+  and refresh controls apply to the selected source. Old channel links open
+  the matching tab.
+
+Both layouts keep the chosen profile and one sidebar entry. Merging groups
+applies the new layout to all their sources. Existing subscriptions follow
+the merged page. Existing alerts stay on their original sources until you
+change the bell, which controls all available sources together.
+
 ### Upload notifications
 
 On a channel or watch page, select **Subscribe**, then the bell beside

@@ -12,7 +12,8 @@ import { creatorKey } from './ranking.js';
 import { prose, renderComments } from './comments.js';
 import { track } from './telemetry.js';
 import { downloadJob } from './jobs.js';
-import { reportDuplicate, renderMetadata } from './duplicates.js';
+import { reportDuplicate } from './duplicates.js';
+import { renderMetadata } from './source-metadata.js';
 
 const video = $('#video');
 track(video, data, feedSettings, storage);

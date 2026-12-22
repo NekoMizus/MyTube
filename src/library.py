@@ -183,9 +183,10 @@ def resolve_creators(items, profiles):
     """Join handle-only suggestions to known channels without guessing from display names."""
     ids = {}
     handles = {}
-    for row in profiles:
-        if row["uploader_id"]:
-            handles[row["channel_id"]] = row["uploader_id"]
+    for profile in profiles:
+        for row in profile.get("sources", [profile]):
+            if row["uploader_id"]:
+                handles[row["channel_id"]] = row["uploader_id"]
     for item in items:
         if item.get("channel_id") and item.get("uploader_id"):
             handles.setdefault(item["channel_id"], item["uploader_id"])
@@ -204,15 +205,19 @@ def resolve_creators(items, profiles):
 
 def channel_profiles(allow_download, channel=None):
     """Return sidebar links, including profile details only for Home and channel pages."""
-    channels = []
+    def source_summary(item):
+        return {field: item[field] for field in ("channel_id", "channel", "uploader_id", "listed") if field in item}
+
+    channels = {}
     for row in database().execute("""
-        SELECT id, name, handle, subscribers, verified, metadata_updated, videos_updated,
+        SELECT id, page_id, mode, name, handle, subscribers, verified, metadata_updated, videos_updated,
                CASE WHEN id = ? OR handle = ? THEN description END AS description,
                EXISTS (SELECT 1 FROM thumbnails WHERE id = c.id) AS cached_avatar,
                EXISTS (SELECT 1 FROM thumbnails WHERE id = 'banner:' || c.id) AS cached_banner
-        FROM channels c
-        WHERE ? OR EXISTS (SELECT 1 FROM videos WHERE channel_id = c.id AND original IS NOT NULL)
-        ORDER BY name COLLATE NOCASE
+        FROM channel_sources c
+        WHERE ? OR (page_id IN (SELECT page_id FROM local_channel_pages) AND
+            (id = page_id OR EXISTS (SELECT 1 FROM videos WHERE channel_id = c.id AND original IS NOT NULL)))
+        ORDER BY id != page_id, name COLLATE NOCASE, id
     """, (channel, channel, allow_download)):
         profile = {"channel_id": row["id"], "channel": row["name"], "uploader_id": row["handle"]}
         if channel is not None:
@@ -223,8 +228,15 @@ def channel_profiles(allow_download, channel=None):
                 profile["banner"] = url_for("channels.thumbnail", key="banner:" + row["id"])
         if row["cached_avatar"]:
             profile["avatar"] = url_for("channels.thumbnail", key=row["id"])
-        channels.append(profile)
-    return channels
+        if row["id"] == row["page_id"]:
+            channels[row["id"]] = profile
+        else:
+            page = channels[row["page_id"]]
+            if "sources" not in page:
+                page["sources"] = [source_summary(page)]
+                page["layout"] = row["mode"]
+            page["sources"].append(source_summary(profile))
+    return list(channels.values())
 
 
 def sidebar_data(allow_download):
@@ -250,15 +262,18 @@ def sidebar_data(allow_download):
 
 def home_data(*, allow_download, channel="", feed=None):
     sync_library()
+    channels = channel_profiles(allow_download, channel)
     items = {row["id"]: card(row) for row in library_cards(allow_download)}
     if allow_download:
-        for item in seed_cards(channel, None):
-            items.setdefault(item["id"], item)
+        sources = next((c["sources"] for c in channels if "sources" in c
+                        and channel in (c["channel_id"], c["uploader_id"])), None)
+        for key in ([s["channel_id"] for s in sources] if sources else [channel]):
+            for item in seed_cards(key, None):
+                items.setdefault(item["id"], item)
         for row in database().execute("SELECT * FROM library_related ORDER BY video_id, position"):
             if row["id"] not in items:
                 items[row["id"]] = card(row, suggestion=True)
 
-    channels = channel_profiles(allow_download, channel)
     videos = list(items.values())
     resolve_creators(videos, channels)
     if not channel and feed not in ("history", "downloads", "subscriptions", "saved", "liked"):

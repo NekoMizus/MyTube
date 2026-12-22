@@ -7,13 +7,15 @@ import { addChannel, channelStats, discoverChannel, isSubscribed, showProfile, u
 import { channelUrl } from './directory.js';
 import { directory } from './sidebar.js';
 import { subscriptionFeed } from './subscriptions.js';
+import { setupTabs } from './search-tabs.js';
+import { channelVideos } from './channel-videos.js';
 
 const { videos } = data;
 const params = new URLSearchParams(location.search);
 const sections = [...document.querySelectorAll('#sidebar [data-feed]')];
 const section = sections.find(link => link.dataset.feed === params.get('feed')) || sections[0];
 const byId = new Map(videos.map(item => [item.id, item]));
-const { channel, channels, owner, avatar } = directory;
+const { channel, channels, sourceKey, avatar } = directory;
 const feed = channel ? 'channel' : section.dataset.feed;
 const profile = channels.get(channel);
 if (feed === 'channel') discoverChannel(channel, profile);
@@ -133,13 +135,18 @@ function newest(a,b) {
   return (b.timestamp || 0) - (a.timestamp || 0);
 }
 
-// Once a channel has a real upload list, don't mix in name-only suggestions.
-const uploads = feed === 'channel' ? videos.filter(v => !v.unknown_channel && owner(v) === channel &&
-  (!profile?.listed || v.local || v.channel_id === channel)) : [];
+const uploads = channelVideos(directory, videos);
+const { labels } = uploads;
 let sort = 'Latest';
+let activeSource;
 if (feed === 'channel' && profile) {
-  showProfile(profile, avatar(profile), uploads.length);
-  $('#channel-videos').hidden = !uploads.length;
+  const select = $('#update-source select');
+  if (select && profile.layout === 'combined') {
+    $('#update-source').hidden = false;
+    for (const [id, label] of labels) select.append(new Option(label, id));
+  }
+  showProfile(profile, avatar(profile), uploads.total, () => activeSource || select?.value || channel);
+  $('#channel-videos').hidden = !uploads.total;
   const controls = $('#channel-videos').querySelectorAll('button');
   for (const control of controls) {
     control.onclick = () => {
@@ -221,9 +228,7 @@ function render() {
   let items = videos;
   switch (feed) {
     case 'channel':
-      items = uploads.slice().sort((a,b) => newest(a,b) || (a.list_position || 0) - (b.list_position || 0));
-      if (sort === 'Popular') items.sort((a,b) => (b.view_count || 0) - (a.view_count || 0));
-      if (sort === 'Oldest') items.reverse();
+      items = uploads.sorted(sort, activeSource);
       heading = profile ? '' : channel;
       if (profile?.channel_id && $('#create')) hint = 'Select Update video list to check for new uploads.';
       break;
@@ -277,7 +282,7 @@ function renderLibrary(grid, items, saved) {
   let offset = 0;
   function appendVideos() {
     const batch = items.slice(offset, offset + 48);
-    grid.append(...batch.map(v => videoCard(v, saved, feed, render)));
+    grid.append(...batch.map(v => videoCard(v, saved, feed, render, labels.get(sourceKey(v)))));
     offset += batch.length;
     more.hidden = offset >= items.length;
   }
@@ -286,7 +291,35 @@ function renderLibrary(grid, items, saved) {
   appendVideos();
 }
 
-render();
+if (profile?.layout === 'tabs') {
+  const list = $('#channel-tabs');
+  list.hidden = false;
+  const grid = $('#grid');
+  grid.setAttribute('role', 'tabpanel');
+  grid.removeAttribute('aria-label');
+  grid.tabIndex = 0;
+  const tabs = [];
+  for (const [id, label] of labels) {
+    const tab = el('button', '', label);
+    tab.id = 'channel-tab-' + tabs.length;
+    tab.dataset.source = id;
+    tab.setAttribute('role', 'tab');
+    tab.setAttribute('aria-controls', 'grid');
+    tabs.push(tab);
+    list.append(tab);
+  }
+  const initial = labels.has(params.get('source')) ? params.get('source') : uploads.initial;
+  setupTabs(tabs, tabs.find(tab => tab.dataset.source === initial), tab => {
+    activeSource = tab.dataset.source;
+    list.scrollLeft += tab.getBoundingClientRect().left - list.getBoundingClientRect().left -
+      (list.clientWidth - tab.offsetWidth) / 2;
+    grid.setAttribute('aria-labelledby', tab.id);
+    const url = new URL(location.href);
+    url.searchParams.set('source', activeSource);
+    history.replaceState(null, '', url);
+    render();
+  });
+} else render();
 window.addEventListener('pageshow', event => { if (event.persisted) render(); });
 window.addEventListener('storage', event => {
   if (event.key === storagePrefix + 'historyPaused') {

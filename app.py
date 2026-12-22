@@ -12,7 +12,7 @@ from src.catalog import public_asset
 from src.channels import channels, refresh
 from src.download import (comments, download, thumbnail, thumbnail_cached, track, track_cached, valid_language,
                           watch_cached)
-from src.duplicates import report_duplicate
+from src.duplicates import report_channel, report_duplicate
 from src.events import log_request, record
 from src.jobs import DownloadQueue, init_jobs, submit
 from src.library import (canonical_id, first_video, home_data, index_download, init_library, library_choices,
@@ -53,6 +53,7 @@ def create_app(config=None):
     app.register_blueprint(playlists)
     app.register_blueprint(search)
     app.post("/duplicates")(report_duplicate)
+    app.post("/duplicates/channels")(report_channel)
 
     def watch_job(video_id, update=False):
         folder = video_folder(video_id)
@@ -107,8 +108,29 @@ def create_app(config=None):
     def home():
         if query := request.args.get("q", "").strip():
             return results(query)
-        data = home_data(allow_download="download" in g.permissions, channel=request.args.get("channel", "").strip(),
-                         feed=request.args.get("feed"))
+        channel = request.args.get("channel", "").strip()
+        allow_download = "download" in g.permissions
+        if channel:
+            source = database().execute("""
+                SELECT id, page_id, mode FROM channel_sources
+                WHERE (id = :key OR handle = :key COLLATE NOCASE) AND
+                      (:download OR page_id IN (SELECT page_id FROM local_channel_pages))
+                ORDER BY id = :key DESC LIMIT 1
+            """, {"key": channel, "download": allow_download}).fetchone()
+            if source and source["mode"]:
+                args = request.args.copy()
+                args["channel"] = source["page_id"]
+                if source["mode"] == "tabs":
+                    # A saved tab link may predate another group merge.
+                    selected = args.get("source")
+                    if not selected or not database().execute("""
+                        SELECT 1 FROM channel_merges WHERE source_id = ? AND kept_id = ?
+                    """, (selected, source["page_id"])).fetchone():
+                        args["source"] = source["id"]
+                else:
+                    args.pop("source", None)
+                return redirect(url_for("home") + "?" + urlencode(list(args.items(multi=True))))
+        data = home_data(allow_download=allow_download, channel=channel, feed=request.args.get("feed"))
         filtered = data.pop("filtered")
         return render_template("home.html", data=data, filtered=filtered)
 

@@ -5,18 +5,27 @@ export const channelUrl = item => '/?channel=' + encodeURIComponent(channelKey(i
 
 export function channelDirectory(profiles, videos, requestedChannel) {
   const channels = new Map(profiles.map(item => [item.channel_id, item]));
-  const handles = new Map(profiles.filter(c => c.uploader_id).map(c => [c.uploader_id, c.channel_id]));
+  const pages = new Map();
+  const handles = new Map();
+  for (const profile of profiles) {
+    for (const source of profile.sources || [profile]) {
+      pages.set(source.channel_id, profile.channel_id);
+      if (source.uploader_id) handles.set(source.uploader_id, source.channel_id);
+    }
+  }
   // Keep older handle links and suggestions that have only a display name working.
   const names = new Map(videos.filter(v => v.uploader_id).map(v => [v.channel, handles.get(v.uploader_id) || channelKey(v)]));
-  const owner = item => item.channel_id || handles.get(item.uploader_id) || item.uploader_id ||
+  const sourceKey = item => item.channel_id || handles.get(item.uploader_id) || item.uploader_id ||
     names.get(item.channel) || item.channel;
+  const owner = item => pages.get(sourceKey(item)) || sourceKey(item);
   for (const item of videos) {
     if (item.unknown_channel) continue;
     const key = owner(item);
     if (!channels.has(key)) channels.set(key, item);
     else if (item.avatar && !channels.get(key).avatar) channels.get(key).avatar = item.avatar;
   }
-  const channel = handles.get(requestedChannel) || requestedChannel;
+  const requested = handles.get(requestedChannel) || requestedChannel;
+  const channel = pages.get(requested) || requested;
 
   function avatar(item) {
     const name = item.channel;
@@ -36,5 +45,5 @@ export function channelDirectory(profiles, videos, requestedChannel) {
     return node;
   }
 
-  return { channel, channels, owner, avatar };
+  return { channel, channels, owner, sourceKey, avatar };
 }

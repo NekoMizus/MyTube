@@ -7,7 +7,7 @@ import { directory } from './sidebar.js';
 
 const { channels, owner, avatar } = directory;
 
-export function videoCard(item, saved, feed, render) {
+export function videoCard(item, saved, feed, render, sourceLabel) {
   const thumbnail = el('span','thumb',icon('play'));
   if (item.thumbnail) {
     const image = el('img');
@@ -40,7 +40,10 @@ export function videoCard(item, saved, feed, render) {
   const photo = el('a','',avatar(item));
   photo.tabIndex = -1;
   photo.ariaLabel = item.channel;
-  if (!item.unknown_channel) author.href = photo.href = channelUrl(channels.get(owner(item)) || item);
+  if (!item.unknown_channel) {
+    const page = channels.get(owner(item));
+    author.href = photo.href = channelUrl(page?.layout === 'tabs' ? item : page || item);
+  }
 
   const stats = [];
   if (item.view_count != null) stats.push(compact(item.view_count) + (item.view_count === 1 ? ' view' : ' views'));
@@ -50,6 +53,8 @@ export function videoCard(item, saved, feed, render) {
   if (feed === 'search') {
     caption.append(counts,el('div','result-author',photo,author));
     if (item.local) caption.append(el('span','downloaded',icon('check'),'Downloaded'));
+  } else if (sourceLabel) {
+    caption.append(el('div', 'upload-source', sourceLabel), counts);
   } else caption.append(author,counts);
 
   const saveLabel = () => saved.includes(item.id) ? 'Remove from Watch later' : 'Save to Watch later';

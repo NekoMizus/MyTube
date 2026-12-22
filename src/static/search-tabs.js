@@ -16,8 +16,10 @@ export function setupTabs(tabs, initial, onSelect = () => {}) {
       const active = option === tab;
       option.ariaSelected = String(active);
       option.tabIndex = active ? 0 : -1;
-      option.ownerDocument.getElementById(option.getAttribute('aria-controls')).hidden = !active;
+      if (!active) option.ownerDocument.getElementById(option.getAttribute('aria-controls')).hidden = true;
     }
+    // Channel tabs reuse the same grid, while search and metadata have separate panels.
+    tab.ownerDocument.getElementById(tab.getAttribute('aria-controls')).hidden = false;
     onSelect(tab);
   }
 
