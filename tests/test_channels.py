@@ -312,3 +312,41 @@ class CreatorTest(SignedInTest):
         self.assertEqual(data["channels"][0]["channel_follower_count"], 10)
         self.assertFalse(data["videos"][0]["local"])
         self.assertIsNone(channel_url("https://www.nicovideo.jp.example/user/42"))
+
+    @patch("src.channels.fetch_image", return_value=("image/jpeg", b"image"))
+    @patch("src.nico_channels.channel_page")
+    def test_nico_official_channel_reuses_listing_metadata_and_images(self, page, fetch):
+        address = "https://ch.nicovideo.jp/example/video"
+        header = """
+            <meta property="og:site_name" content="Example">
+            <meta property="og:image" content="https://img.cdn.nimg.jp/icon.jpg">
+            <meta property="og:description" content="A &amp; B">
+            <script>content.channel_id = 'ch123';</script>
+            <style>section.site_body {background-image:url(https://secure-dcdn.cdn.nimg.jp/banner.jpg);}</style>
+        """
+        card = """
+            <a class="watchLink" href="https://www.nicovideo.jp/watch/so123">
+                <img src="https://nicovideo.cdn.nimg.jp/123.jpg" alt="Episode 1">
+                <strong data-style="videoLength">1:23</strong><p>Film</p>
+                <dd>4,000</dd><dd>30</dd><p>2021/10/08(金) 19:00</p>
+            </a>
+        """
+        page.side_effect = [(address, header), (address, header + card + '<a class="next" aria-disabled="false"></a>'),
+                            (address, header + card.replace("123", "456"))]
+        result = post(self.client, "/channels", channel=address, mode="discover")
+        self.assertEqual(result.json, {"channel_id": "nv:ch123", "missing": 0})
+        self.assertEqual(page.call_count, 1)
+        self.assertEqual(fetch.call_count, 2)
+        self.assertEqual(post(self.client, "/channels/nv:ch123/videos").status_code, 200)
+        self.assertEqual(page.call_count, 3)
+        self.assertEqual(fetch.call_count, 4)
+        data = page_data(self.client.get("/?channel=nv:ch123"))
+        self.assertEqual(data["channels"][0]["description"], "A & B")
+        self.assertTrue(data["channels"][0]["banner"])
+        self.assertEqual([item["id"] for item in data["videos"]], ["nv:so123", "nv:so456"])
+        first = data["videos"][0]
+        self.assertEqual(first["duration"], 83)
+        self.assertEqual(first["view_count"], 4000)
+        self.assertEqual(first["timestamp"], 1633687200)
+        self.assertEqual(first["title"], "Episode 1")
+        self.assertFalse(first["local"])

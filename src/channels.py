@@ -19,7 +19,7 @@ channels = Blueprint("channels", __name__)
 YOUTUBE = "https://www.youtube.com/"
 IMAGE_URL = re.compile(
     r"https://(?:i[1-4]?\.ytimg\.com|yt3\.(?:ggpht|googleusercontent)\.com|"
-    r"(?:img\.nicoprofile|img\.cdn|nicovideo\.cdn|secure-dcdn|secure-d|res)\.nimg\.jp)/[^\s\\]+"
+    r"(?:img\.nicoprofile|img\.cdn|nicovideo\.cdn|secure-dcdn(?:\.cdn)?|secure-d|res)\.nimg\.jp)/[^\s\\]+"
 )
 IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp", "image/avif"}
 MAX_IMAGE = 5 * 1024 * 1024
@@ -88,9 +88,12 @@ def image_url(info, *, avatar=False, banner=False):
         return max(choices)[1]
     if banner:
         return None
-    fallback = text(info.get("thumbnail")) or ""
-    if IMAGE_URL.fullmatch(fallback) and not (avatar and info.get("thumbnails")):
-        return fallback
+    # The Nico flat playlist extractor supplies ordered image URLs in thumbnail.
+    fallback = info.get("thumbnail")
+    if not (avatar and info.get("thumbnails")):
+        for url in fallback if isinstance(fallback, list) else [fallback]:
+            if isinstance(url, str) and IMAGE_URL.fullmatch(url):
+                return url
     if not avatar and YOUTUBE_ID.fullmatch(text(info.get("id")) or ""):
         return f"https://i.ytimg.com/vi/{info['id']}/hqdefault.jpg"
     return None
@@ -257,6 +260,8 @@ def update(channel_id=None, action="add"):
             channel_id = url.rsplit("/", 1)[1]
         elif url.startswith(nico_channels.NICO):
             channel_id = "nv:" + url.rsplit("/", 1)[1]
+        elif url.startswith(nico_channels.CHANNEL) and re.fullmatch(r"ch[0-9]+", url.split("/")[-2]):
+            channel_id = "nv:" + url.split("/")[-2]
     else:
         if action not in ("metadata", "videos") or not database().execute(
                 "SELECT 1 FROM channels WHERE id = ?", (channel_id,)).fetchone():

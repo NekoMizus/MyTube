@@ -36,7 +36,8 @@ channels can take a few minutes. This skips media, subtitles and comments.
 
 Opening a creator by ID or handle for the first time requests their profile
 and images. Choose **Update video list** when you want to import the uploads.
-Use a Nico user URL such as `https://www.nicovideo.jp/user/419948`.
+Nico accepts user URLs such as `https://www.nicovideo.jp/user/419948` and
+official channel URLs such as `https://ch.nicovideo.jp/ch2646036/video`.
 
 Open a channel from the sidebar or select its name on Home or Watch.
 Sort by **Latest**, **Popular** or **Oldest**. **Subscribe** adds the channel

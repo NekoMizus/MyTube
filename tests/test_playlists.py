@@ -55,11 +55,12 @@ class PlaylistTest(SignedInTest):
         for path in ("/playlist?nv=123", "/playlist?p=nv123", "/playlist/nico/123"):
             self.assertIn('data-id="nv123"', self.client.get(path).text)
         self.extract.return_value = {"id": "123", "title": "My list", "entries": [
-            {"id": "sm9", "title": "Nico", "thumbnail": "https://nicovideo.cdn.nimg.jp/42.jpg"}]}
+            {"id": "sm9", "title": "Nico", "thumbnail": ["https://bad.example", "https://nicovideo.cdn.nimg.jp/42.jpg"]}]}
         result = post(self.client, "/playlist/nv123/discover")
         self.assertEqual(result.status_code, 200)
         self.extract.assert_called_once_with("https://www.nicovideo.jp/mylist/123", download=False,
                                              ie_key="NiconicoPlaylist")
+        self.image.assert_called_once_with("https://nicovideo.cdn.nimg.jp/42.jpg")
         self.assertIn("nv:sm9", self.client.get("/playlist?nv=123").text)
         self.assertIn("Adding playlist", self.client.get("/playlist?yt=123").text)
 
