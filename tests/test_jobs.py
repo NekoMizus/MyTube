@@ -61,6 +61,10 @@ class QueueTest(SignedInTest):
             mock.assert_called_once()
         self.assertIn("Failed", self.client.get("/settings/queue").text)
         self.assertNotIn("bob", self.viewer.get("/settings/queue").text)
+        shared = self.other.get("/settings/queue").text
+        self.assertIn("Shared request", shared)
+        self.assertIn("00000000001", shared)
+        self.assertNotIn("alice", shared)
 
     def test_limits_apply_across_sessions_to_groups_and_members(self):
         url = "/settings/limits"
@@ -102,3 +106,23 @@ class QueueTest(SignedInTest):
         with patch("app.download", side_effect=OSError):
             self.assertEqual(self.request(self.viewer).status_code, 429)
             self.assertEqual(self.request(self.client).status_code, 502)
+
+    def test_cache_hits_do_not_consume_quota(self):
+        key = "00000000001"
+        folder = self.root / ("yt" + key)
+        folder.mkdir()
+        base = folder / folder.name
+        for suffix in (".webm", ".jpg", ".en.vtt", ".dub.es.m4a"):
+            base.with_suffix(suffix).write_bytes(b"saved")
+        base.with_suffix(".info.json").write_text('{"title":"Already downloaded"}')
+        self.viewer.get("/watch?v=" + key)
+        self.assertEqual(post(self.client, "/settings/limits", category_id=1, daily=0).status_code, 302)
+        with patch("subprocess.run") as run:
+            self.assertEqual(self.request(self.viewer).status_code, 204)
+            for asset, language in (("thumbnail", ""), ("subtitles", "en"), ("dub", "es")):
+                url = f"/watch/{key}/{asset}"
+                self.assertEqual(post(self.viewer, url, language=language).status_code, 204)
+            self.assertEqual(post(self.viewer, f"/watch/{key}/metadata").status_code, 429)
+            self.assertEqual(post(self.viewer, f"/watch/{key}/dub", language="de").status_code, 429)
+            self.assertEqual(self.db.execute("SELECT count(*) FROM jobs").fetchone()[0], 0)
+            run.assert_not_called()

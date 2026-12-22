@@ -9,7 +9,8 @@ from src.admin import admin
 from src.auth import auth
 from src.catalog import public_asset
 from src.channels import channels, refresh
-from src.download import comments, download, thumbnail, track, valid_language
+from src.download import (comments, download, thumbnail, thumbnail_cached, track, track_cached, valid_language,
+                          watch_cached)
 from src.events import log_request, record
 from src.jobs import DownloadQueue, submit
 from src.library import first_video, home_data, index_download, init_library, library_choices, sync_library, watch_data
@@ -123,14 +124,15 @@ def create_app(config=None):
     def download_video(video_id):
         if "download" not in g.permissions or request.headers.get("X-MyTube") != "watch":
             abort(403)
-        checked_folder(video_id)
+        if watch_cached(checked_folder(video_id)):
+            return "", 204
         return submit("watch", video_id=video_id)
 
     @app.post("/watch/<video_id>/<asset>")
     def update_asset(video_id, asset):
         if "download" not in g.permissions:
             abort(403)
-        checked_folder(video_id)
+        folder = checked_folder(video_id)
         if asset == "metadata":
             return submit("metadata", video_id=video_id, update=True)
         if not database().execute("SELECT 1 FROM videos WHERE id = ?", (video_id,)).fetchone():
@@ -140,11 +142,16 @@ def create_app(config=None):
                 abort(403)
             return submit("comments", video_id=video_id)
         if asset == "thumbnail":
+            if thumbnail_cached(video_id):
+                return "", 204
             return submit("thumbnail", video_id=video_id)
         if asset in ("subtitles", "dub"):
             language = request.form.get("language", "").strip()
             if not valid_language(language):
                 return {"error": "Use a language code such as en or pt-BR."}, 400
+            if track_cached(folder, asset, language):
+                index_download(folder)
+                return "", 204
             return submit(asset, video_id=video_id, track_type=asset, language=language)
         abort(404)
 

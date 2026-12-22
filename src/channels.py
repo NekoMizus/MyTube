@@ -214,13 +214,19 @@ def channel_data(info, action, expected_id):
     return key, info, entries
 
 
+def cached_profile(url, expected_id):
+    handle = url.rsplit("/", 1)[-1] if url.startswith(YOUTUBE + "@") else None
+    row = database().execute("""
+        SELECT id FROM channels WHERE (id = ? OR handle = ?) AND metadata_updated IS NOT NULL
+    """, (expected_id, handle)).fetchone()
+    if row:
+        return {"channel_id": row["id"], "missing": 0}
+
+
 def refresh(url, action, expected_id):
     if action == "discover":
-        cached = database().execute("""
-            SELECT id FROM channels WHERE (id = ? OR handle = ?) AND metadata_updated IS NOT NULL
-        """, (expected_id, url.rsplit("/", 1)[-1])).fetchone()
-        if cached:
-            return {"channel_id": cached["id"], "missing": 0}
+        if cached := cached_profile(url, expected_id):
+            return cached
         action = "metadata"
     if url.startswith(YOUTUBE):
         key, info, entries = metadata(
@@ -269,6 +275,8 @@ def update(channel_id=None, action="add"):
         url = channel_url(channel_id)
     if not url:
         abort(404)
+    if action == "discover" and (cached := cached_profile(url, channel_id)):
+        return cached
     return submit("channel", url=url, action=action, expected_id=channel_id)
 
 

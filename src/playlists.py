@@ -243,7 +243,10 @@ def refresh(key, action):
     if action not in ("discover", "metadata", "videos"):
         abort(404)
     remote_key(key[:2], key[2:])
-    if action != "discover" and not get_playlist(key):
+    existing = get_playlist(key)
+    if action == "discover" and existing:
+        return {"id": key, "missing": 0}
+    if action != "discover" and not existing:
         abort(404)
     return submit("playlist", key=key, action=action)
 

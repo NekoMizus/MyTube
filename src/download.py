@@ -43,6 +43,10 @@ def known_info(key):
     return database().execute("SELECT * FROM videos WHERE id = ? AND has_info", (key,)).fetchone()
 
 
+def watch_cached(folder):
+    return bool(original(folder) and known_info(folder_key(folder)))
+
+
 def publish_images(stage, folder):
     for ext in IMAGE_TYPES:
         image = stage / f"{folder.name}.{ext}"
@@ -113,14 +117,24 @@ def download(folder, *, update=False):
         index_download(folder, details)
 
 
+def thumbnail_cached(video_id):
+    row = database().execute("""
+        SELECT cached_thumbnail, thumbnail FROM video_cards WHERE id = ?
+    """, (video_id,)).fetchone()
+    if not row or row["cached_thumbnail"]:
+        return bool(row)
+    name = row["thumbnail"]
+    if not name or name.endswith(".poster.webp"):
+        return False
+    path = video_folder(video_id) / name
+    return path.is_file() and not path.is_symlink() and path.stat().st_size > 0
+
+
 def thumbnail(video_id):
     """Recover just a missing thumbnail, reusing the metadata already in SQLite."""
-    folder = video_folder(video_id)
-    if database().execute("""
-        SELECT 1 FROM video_cards WHERE id = ? AND (cached_thumbnail OR
-        (thumbnail IS NOT NULL AND thumbnail NOT LIKE '%.poster.webp'))
-    """, (video_id,)).fetchone():
+    if thumbnail_cached(video_id):
         return
+    folder = video_folder(video_id)
     if source(video_id) == "yt":
         image = fetch_image(f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg")
         if image:
@@ -173,6 +187,12 @@ def valid_language(language):
     return language.lower() != "all" and len(language) <= 32 and LANGUAGE.fullmatch(language)
 
 
+def track_cached(folder, track_type, language):
+    suffix = f".dub.{language}.m4a" if track_type == "dub" else f".{language}.vtt"
+    name = folder / (folder.name + suffix)
+    return name.is_file() and not name.is_symlink() and name.stat().st_size > 0
+
+
 def track(video_id, track_type, language):
     if not valid_language(language):
         raise ValueError("Invalid language")
@@ -188,7 +208,7 @@ def track(video_id, track_type, language):
         name = folder.name + suffix + ".m4a"
     else:
         raise ValueError("Unknown track")
-    if not (folder / name).is_file():
+    if not track_cached(folder, track_type, language):
         with staging() as temp:
             stage = extract(temp, folder, track_type, *args, suffix=suffix)
             asset = stage / name

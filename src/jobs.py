@@ -100,10 +100,20 @@ def status(job_id):
 @jobs.get("/settings/queue")
 def queue():
     rows = database().execute("""
-        SELECT j.id, j.kind, j.created, j.state, u.username, j.status FROM jobs j JOIN users u ON j.user_id = u.id
-        WHERE ? OR j.user_id = ? ORDER BY j.id DESC LIMIT 100
-    """, (g.admin, g.user["id"])).fetchall()
-    return render_template("queue.html", rows=rows)
+        SELECT j.id, j.kind, j.created, j.state, j.status, j.payload,
+               CASE WHEN :admin OR j.user_id = :uid THEN u.username END AS username
+        FROM jobs j JOIN users u ON j.user_id = u.id
+        WHERE :admin OR j.user_id = :uid OR EXISTS (
+            SELECT 1 FROM job_followers f WHERE f.job_id = j.id AND f.user_id = :uid)
+        ORDER BY j.id DESC LIMIT 100
+    """, {"admin": g.admin, "uid": g.user["id"]})
+    entries = []
+    for row in rows:
+        params = json.loads(row["payload"])
+        target = (params.get("video_id") or params.get("key") or params.get("expected_id")
+                  or params.get("url") or params.get("dataset"))
+        entries.append({**row, "target": target, "language": params.get("language")})
+    return render_template("queue.html", rows=entries)
 
 
 def claim(lane):
