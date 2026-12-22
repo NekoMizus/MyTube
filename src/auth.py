@@ -26,6 +26,9 @@ def authenticate():
     if request.method == "POST":
         if request.endpoint == "playlists.order" and g.user:
             request.max_content_length = 1_048_576
+        elif request.endpoint in ("playlists.create", "playlists.edit") and g.user:
+            # Up to 5,000 characters in a URL-encoded Unicode description.
+            request.max_content_length = 65_536
         token = request.headers.get("X-CSRF-Token") or request.form.get("csrf", "")
         if not token or not secrets.compare_digest(token.encode(), session.get("csrf", "").encode()):
             abort(403)

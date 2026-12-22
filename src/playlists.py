@@ -9,19 +9,21 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 from yt_dlp import YoutubeDL
 
 from .accounts import FormError, database, transaction
-from .catalog import CHANNEL_ID, number, save_listing_details, summary, text
-from .channels import cache_images
+from .catalog import CHANNEL_ID, number, public_asset, save_listing_details, summary, text
+from .channels import MAX_IMAGE, cache_images, save_images
 from .features import sort_entries
 from .jobs import submit
-from .library import card, sync_library
+from .library import card, sync_library, video_thumbnail
 from .providers import listing_options, metadata, youtube_js
 from .sources import NICO_ID, VIDEO_ID, YOUTUBE_ID
+from .storage import video_folder
 from .youniverse import seeded_listing
 
 playlists = Blueprint("playlists", __name__)
 YT_LIST = re.compile(r"[A-Za-z0-9_-]{1,128}")
 NV_LIST = re.compile(r"[0-9]{1,18}")
 LOCAL_LIST = re.compile(r"local-[0-9a-f]{32}")
+CREATOR_ID = re.compile(rf"(?:{CHANNEL_ID.pattern}|@[\w.·-]{{1,100}}|nv:(?:ch)?[0-9]{{1,18}})")
 ORIGINS = {"yt": "Downloaded from YouTube", "nv": "Downloaded from Nico", "local": "Locally created"}
 
 
@@ -82,21 +84,21 @@ def save_listing(db, key, raw):
     channel = text(raw.get("channel")) or text(raw.get("uploader"))
     channel_id = text(raw.get("channel_id"))
     if key.startswith("nv:"):
-        uid = channel_id or text(raw.get("uploader_id")) or ""
+        uid = (channel_id or text(raw.get("uploader_id")) or "").removeprefix("nv:")
         channel_id = "nv:" + uid if re.fullmatch(r"(?:ch)?[0-9]{1,18}", uid) else None
     elif not CHANNEL_ID.fullmatch(channel_id or ""):
         channel_id = None
-    if channel_id and channel:
+    if channel_id:
+        channel = channel or channel_id
         db.execute("INSERT OR IGNORE INTO channels (id, name) VALUES (?, ?)", (channel_id, channel))
-    else:
-        channel_id = None
     db.execute("""
-        INSERT INTO videos (id, title, channel, channel_id, uploader_id, topic, duration, view_count,
+        INSERT INTO videos (id, title, channel, channel_id, uploader_id, channel_is_verified, topic, duration, view_count,
                             timestamp, upload_date, description)
-        VALUES (:id, :title, :channel, :channel_id, :uploader_id, :topic, :duration, :view_count,
+        VALUES (:id, :title, :channel, :channel_id, :uploader_id, :channel_is_verified, :topic, :duration, :view_count,
                 :timestamp, :upload_date, :description)
         ON CONFLICT(id) DO UPDATE SET title = coalesce(excluded.title, title),
             channel = coalesce(excluded.channel, channel), channel_id = coalesce(channel_id, excluded.channel_id),
+            channel_is_verified = coalesce(excluded.channel_is_verified, channel_is_verified),
             uploader_id = coalesce(excluded.uploader_id, uploader_id), topic = coalesce(excluded.topic, topic),
             duration = coalesce(excluded.duration, duration), view_count = coalesce(excluded.view_count, view_count),
             timestamp = coalesce(excluded.timestamp, timestamp), upload_date = coalesce(excluded.upload_date, upload_date),
@@ -197,15 +199,15 @@ def directory():
         WHERE :download OR p.source = 'local' OR c.original IS NOT NULL
         ORDER BY p.metadata_updated DESC, p.id
     """, {"download": "download" in g.permissions})
-    return [dict(row) | {"cover": cover(row)} for row in rows]
+    return [dict(row) | {"cover": video_thumbnail(row["cover_id"], row)} for row in rows]
 
 
-def cover(row):
-    if row["thumbnail"]:
-        return url_for("media", video_id=row["cover_id"], filename=row["thumbnail"])
-    if row["cached_thumbnail"]:
-        return url_for("channels.thumbnail", key=row["cover_id"])
-    return ""
+def creator_link(playlist):
+    key = playlist["creator_id"] or ""
+    if playlist["source"] == "nv" and not key.startswith("nv:"):
+        key = "nv:" + key
+    if CREATOR_ID.fullmatch(key):
+        return url_for("home", channel=key)
 
 
 @playlists.get("/playlist")
@@ -232,7 +234,7 @@ def view(site=None, value=None):
     mode = preference["mode"] if preference else ("source" if shared else "inherit")
     return render_template("playlist.html", key=key, playlist=playlist, origin=ORIGINS[playlist["source"]],
                            cover=items[0]["thumbnail"] if items else "", mode=mode, shared=shared,
-                           manage=manage, editable=can_edit(playlist),
+                           manage=manage, editable=can_edit(playlist), creator_link=creator_link(playlist),
                            data={"videos": ordered(items, key, shared=shared)})
 
 
@@ -302,13 +304,53 @@ def order(key):
     return "", 204
 
 
-def fields():
+def fields(current=None):
+    def optional(name):
+        value = request.form.get(name)
+        if value is None and current:
+            return current[name]
+        return (value or "").strip() or None
+
     title = request.form.get("title", "").strip()
-    description = request.form.get("description", "").strip()
-    creator = request.form.get("creator", "").strip() or g.user["username"]
+    description = optional("description") or ""
+    creator = optional("creator") or g.user["username"]
     if not 1 <= len(title) <= 150 or len(description) > 5000 or len(creator) > 100:
         raise FormError("Use a title up to 150 characters, a creator up to 100 and a description up to 5,000.")
-    return title, description, creator
+    creator_id = optional("creator_id")
+    if creator_id and not CREATOR_ID.fullmatch(creator_id):
+        raise FormError("Enter a YouTube channel ID, @handle or Nico ID such as nv:123.")
+    views = optional("view_count")
+    if views is not None:
+        if not re.fullmatch(r"[0-9]{1,19}", str(views)) or int(views) >= 2**63:
+            raise FormError("Enter a whole number of views between 0 and 9,223,372,036,854,775,807.")
+        views = int(views)
+    return title, description, creator, creator_id, views
+
+
+def save_suggestion(db, video_id):
+    row = db.execute("""
+        SELECT * FROM related_cards WHERE id = ?
+        ORDER BY thumbnail IS NULL, channel_id IS NULL, details IS NULL LIMIT 1
+    """, (video_id,)).fetchone()
+    if not row:
+        listing = seeded_listing(video_id)
+        if not listing:
+            raise FormError("Choose a video from your library.")
+        save_listing(db, video_id, listing)
+        return
+    listing = dict(row) | json.loads(row["details"] or "{}")
+    if row["channel_is_verified"] is not None:
+        listing["channel_is_verified"] = bool(row["channel_is_verified"])
+    save_listing(db, video_id, listing)
+    if row["thumbnail"]:
+        # Keep the local cover even if the source's suggestions change later.
+        try:
+            root = video_folder(row["video_id"]).parent
+            path = public_asset(root, row["video_id"], row["thumbnail"])
+            if path and 0 < path.stat().st_size <= MAX_IMAGE:
+                save_images(db, [(video_id, "image/jpeg", path.read_bytes())])
+        except (OSError, ValueError):
+            pass
 
 
 def add_entry(db, key, video_id):
@@ -317,11 +359,9 @@ def add_entry(db, key, video_id):
     if not db.execute("""
         SELECT 1 FROM videos WHERE id = ? AND (original IS NOT NULL OR ?)
     """, (video_id, "download" in g.permissions)).fetchone():
-        related = db.execute("SELECT * FROM related_videos WHERE id = ? LIMIT 1", (video_id,)).fetchone()
-        related = related or seeded_listing(video_id)
-        if not related or "download" not in g.permissions:
+        if "download" not in g.permissions:
             raise FormError("Choose a video from your library.")
-        save_listing(db, video_id, dict(related))
+        save_suggestion(db, video_id)
     db.execute("""
         INSERT INTO playlist_items (playlist_id, video_id, position)
         SELECT ?, ?, coalesce(max(position), -1) + 1 FROM playlist_items WHERE playlist_id = ?
@@ -341,8 +381,8 @@ def create():
     try:
         with transaction() as db:
             db.execute("""
-                INSERT INTO playlists (id, source, owner_id, title, description, creator)
-                VALUES (?, 'local', ?, ?, ?, ?)
+                INSERT INTO playlists (id, source, owner_id, title, description, creator, creator_id, view_count)
+                VALUES (?, 'local', ?, ?, ?, ?, ?, ?)
             """, (key, g.user["id"], *fields()))
             if video_id := request.form.get("video_id", "").strip():
                 add_entry(db, key, video_id)
@@ -364,9 +404,9 @@ def edit(key):
                 abort(403)
             if action == "metadata":
                 db.execute("""
-                    UPDATE playlists SET title = ?, description = ?, creator = ?,
+                    UPDATE playlists SET title = ?, description = ?, creator = ?, creator_id = ?, view_count = ?,
                            metadata_updated = CURRENT_TIMESTAMP WHERE id = ?
-                """, (*fields(), key))
+                """, (*fields(playlist), key))
             elif action == "delete":
                 db.execute("DELETE FROM playlists WHERE id = ?", (key,))
                 return redirect(url_for("playlists.view"))

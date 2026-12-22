@@ -11,7 +11,7 @@ from .catalog import (AUDIO, CAPTIONS, COMMENT_FLAGS, QUALITY, SUMMARY, import_l
                       import_video, modified)
 from .features import attach_features
 from .recommendations import filter_suggestions
-from .sources import folder_name
+from .sources import folder_name, remote_thumbnail
 from .storage import storage_paths
 from .youniverse import seed_cards
 
@@ -53,6 +53,14 @@ def media_url(video_id, filename):
     return url_for("media", video_id=video_id, filename=filename)
 
 
+def video_thumbnail(key, row):
+    if row["cached_thumbnail"] and (not row["thumbnail"] or row["thumbnail"].endswith(".poster.webp")):
+        return url_for("channels.thumbnail", key=key)
+    if row["thumbnail"]:
+        return media_url(key, row["thumbnail"])
+    return remote_thumbnail(key) if key and not row["original"] else ""
+
+
 def card(row, *, suggestion=False):
     item = {key: row[key] for key in SUMMARY if row[key] is not None}
     if "channel_is_verified" in item:
@@ -67,8 +75,7 @@ def card(row, *, suggestion=False):
             item.update(json.loads(row["details"]))
         if row["channel_id"]:
             item["channel_id"] = row["channel_id"]
-        item["thumbnail"] = (media_url(row["video_id"], row["thumbnail"]) if row["thumbnail"]
-                             else f"https://i.ytimg.com/vi/{key}/mqdefault.jpg")
+        item["thumbnail"] = media_url(row["video_id"], row["thumbnail"]) if row["thumbnail"] else remote_thumbnail(key)
         return item
     if row["channel_id"]:
         item["channel_id"] = row["channel_id"]
@@ -80,9 +87,7 @@ def card(row, *, suggestion=False):
         item["avatar"] = media_url(key, row["avatar"])
     if row["list_position"] is not None:
         item["list_position"] = row["list_position"]
-    item["thumbnail"] = media_url(key, row["thumbnail"]) if row["thumbnail"] else ""
-    if row["cached_thumbnail"] and (not item["thumbnail"] or item["thumbnail"].endswith(".poster.webp")):
-        item["thumbnail"] = url_for("channels.thumbnail", key=key)
+    item["thumbnail"] = video_thumbnail(key, row)
     return item
 
 
@@ -96,12 +101,7 @@ def add_suggestions(items, video_id=None):
                 AND id IN (SELECT id FROM related_videos WHERE video_id = ?)
         """, (video_id,))}
     for row in database().execute("""
-        SELECT r.*, f.filename AS thumbnail, rc.channel_id, rd.details FROM related_videos r JOIN videos v ON v.id = r.video_id
-        LEFT JOIN related_details rd ON rd.video_id = r.video_id AND rd.position = r.position
-        LEFT JOIN related_channels rc ON rc.video_id = r.video_id AND rc.position = r.position
-        LEFT JOIN video_files f ON f.video_id = r.video_id AND f.filename = 'related-' || r.id || '.jpg'
-        WHERE (v.original IS NOT NULL OR v.has_info) AND (? IS NULL OR r.video_id = ?)
-        ORDER BY r.video_id, r.position
+        SELECT * FROM related_cards WHERE ? IS NULL OR video_id = ? ORDER BY video_id, position
     """, (video_id, video_id)):
         key = row["id"]
         if key not in items and key != video_id:

@@ -18,6 +18,11 @@
   <label>Title<input name="title" required maxlength="150" value="{{ current.title if current else '' }}"></label>
   <label>Creator<input name="creator" maxlength="100" value="{{ current.creator if current else g.user.username }}"></label>
   <label>Description<textarea name="description" rows="4" maxlength="5000">{{ current.description if current else '' }}</textarea></label>
+  <details class="list-optional">
+    <summary>Optional details</summary>
+    <label>Creator channel ID or handle<input name="creator_id" maxlength="101" placeholder="UC…, @handle or nv:123" value="{{ current.creator_id or '' if current else '' }}"></label>
+    <label>Recorded views<input name="view_count" inputmode="numeric" pattern="[0-9]+" maxlength="19" value="{{ current.view_count if current and current.view_count is not none else '' }}"></label>
+  </details>
   {% if not current %}
   <label>First video ID (optional)<input name="video_id" maxlength="24" value="{{ video_id }}" placeholder="A video from your library"></label>
   {% endif %}

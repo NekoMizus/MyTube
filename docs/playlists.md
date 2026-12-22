@@ -26,8 +26,10 @@ and has its own saved playback setting.
 
 Choose **New playlist** in Playlists or **Save to playlist** in a video’s
 menu. Local playlists are shared with the library. Their creator and the
-admin can change the title, creator credit, description and entries. Deleting
-a playlist keeps its videos.
+admin can change the title, creator credit, description and entries.
+**Optional details** lets you link a YouTube channel ID, @handle or Nico
+creator (such as `nv:123`) and record an existing view count. This count is
+edited manually. Deleting a playlist keeps its videos.
 
 Choose **My order** for a personal preference. The admin can change
 **Everyone’s default** on imported lists, and local creators can do the

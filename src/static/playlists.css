@@ -68,7 +68,10 @@
 .list-form textarea {resize:vertical}
 .list-form .pill {justify-self:start}
 .edit-list {margin:16px 0}
-.edit-list summary {cursor:pointer;font-weight:500}
+.lists-page summary {cursor:pointer;font-weight:500}
+.list-optional label {margin-top:12px}
+.list-creator {font-weight:600}
+.list-creator:hover {text-decoration:underline}
 #delete-list button,.lists-page .list-error {color:#ffb6ad;margin-top:16px}
 .add-entry {display:flex;gap:8px;align-items:center;margin-top:16px}
 .add-entry input {width:100%}

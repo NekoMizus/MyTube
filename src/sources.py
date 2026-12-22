@@ -11,6 +11,10 @@ def source(key):
     return "nv" if key.startswith("nv:") else "yt"
 
 
+def remote_thumbnail(key):
+    return f"https://i.ytimg.com/vi/{key}/mqdefault.jpg" if YOUTUBE_ID.fullmatch(key) else ""
+
+
 def folder_name(key):
     return "nv" + key[3:] if source(key) == "nv" else "yt" + key
 

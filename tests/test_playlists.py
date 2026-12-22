@@ -1,7 +1,8 @@
+import json
 from unittest.mock import patch
 
 from support import SignedInTest, post, signup
-from test_channels import entry, page_data
+from test_channels import CHANNEL, entry, page_data
 
 
 class PlaylistTest(SignedInTest):
@@ -137,6 +138,59 @@ class PlaylistTest(SignedInTest):
         for mode, first in (("latest", "Second"), ("oldest", "First"), ("popular", "Second"), ("source", "First")):
             self.assertEqual(self.order(mode).status_code, 204)
             self.assertEqual(self.items()[0]["title"], first)
+
+    def test_optional_creator_link_and_views_match_imported_playlists(self):
+        self.result.update(channel_id=CHANNEL, view_count=1234)
+        self.discover()
+        response = post(self.client, "/playlists/new", title="Songs", creator="Me", creator_id=CHANNEL,
+                        view_count="1234")
+        for page in (self.page, response.location):
+            html = self.client.get(page).text
+            self.assertIn(f'href="/?channel={CHANNEL}">Me</a>', html)
+            self.assertIn("1,234 views", html)
+        key = self.client.get("/playlists/mine").json["playlists"][0]["id"]
+        edit = f"/playlists/{key}/edit"
+        for invalid in ({"creator_id": "https://example.org"}, {"view_count": "-1"},
+                        {"view_count": "1.5"}, {"view_count": str(2**63)}):
+            post(self.client, edit, title="Invalid", action="metadata", **invalid)
+            self.assertIn("1,234 views", self.client.get(response.location).text)
+            self.assertNotIn("Invalid", self.client.get(response.location).text)
+        post(self.client, edit, action="metadata", title="Edited", creator_id="nv:ch123", view_count="0")
+        html = self.client.get(response.location).text
+        self.assertIn('href="/?channel=nv:ch123">Me</a>', html)
+        self.assertIn("0 views", html)
+        post(self.client, edit, action="metadata", title="Edited", creator_id="", view_count="")
+        self.assertNotIn('class="list-creator"', self.client.get(response.location).text)
+        self.assertNotIn("0 views", self.client.get(response.location).text)
+        description = "音楽" * 2500
+        post(self.client, edit, action="metadata", title="Edited", description=description)
+        self.assertIn(description, self.client.get(response.location).text)
+
+    def test_saved_suggestion_keeps_creator_details_and_cover(self):
+        folder = self.root / "yt11111111111"
+        folder.mkdir()
+        (folder / (folder.name + ".webm")).touch()
+        (folder / "related-22222222222.jpg").write_bytes(b"cached")
+        (folder / (folder.name + ".info.json")).write_text(json.dumps({
+            "title": "Video", "related": [
+                {"id": "22222222222", "title": "Song", "channel_id": CHANNEL, "channel": "Example",
+                 "tags": ["music"], "like_count": 22, "channel_is_verified": True},
+                {"id": "nv:sm9", "title": "Nico", "channel_id": "nv:321", "channel": "Creator"}]
+        }))
+        self.client.get("/")
+        self.page = post(self.client, "/playlists/new", title="Music", video_id="22222222222").location
+        item, = self.items()
+        self.assertEqual(item["channel_id"], CHANNEL)
+        self.assertTrue(item["channel_is_verified"])
+        self.assertEqual(self.client.get(item["thumbnail"]).data, b"cached")
+        self.assertIn(f'src="{item["thumbnail"]}"', self.client.get("/playlist").text)
+        items = {item["id"]: item for item in page_data(self.client.get("/"))["videos"]}
+        self.assertEqual(items["22222222222"]["tags"], ["music"])
+        self.assertEqual(items["22222222222"]["like_count"], 22)
+        self.page = post(self.client, "/playlists/new", title="Nico", video_id="nv:sm9").location
+        self.assertEqual(self.items()[0]["channel_id"], "nv:321")
+        self.assertEqual(self.items()[0]["thumbnail"], "")
+        self.image.assert_not_called()
 
     def test_local_playlist_creation_editing_and_permissions(self):
         self.discover()

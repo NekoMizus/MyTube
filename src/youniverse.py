@@ -17,7 +17,7 @@ import requests
 from .accounts import database, transaction
 from .catalog import CHANNEL_ID, number, text
 from .events import record
-from .sources import YOUTUBE_ID
+from .sources import YOUTUBE_ID, remote_thumbnail
 
 ZENODO = "https://zenodo.org/records/4650046/files/"
 FILES = {"channels": "df_channels_en.tsv.gz", "videos": "yt_metadata_en.jsonl.gz"}
@@ -229,7 +229,7 @@ def seed_cards(channel, query):
         item = {key: value for key, value in dict(row).items() if value is not None}
         key = item["id"]
         item.update(url=url_for("watch", v=key), local=False, tags=json.loads(item["tags"]),
-                    thumbnail=f"https://i.ytimg.com/vi/{key}/mqdefault.jpg")
+                    thumbnail=remote_thumbnail(key))
         yield item
 
 

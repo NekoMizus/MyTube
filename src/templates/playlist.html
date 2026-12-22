@@ -15,7 +15,9 @@
     <section class="list-info">
       {{ artwork(cover) }}
       <h1>{{ playlist.title }}</h1>
-      {% if playlist.creator %}<strong>{{ playlist.creator }}</strong>{% endif %}
+      {% if creator_link %}
+      <a class="list-creator" href="{{ creator_link }}">{{ playlist.creator or playlist.creator_id }}</a>
+      {% elif playlist.creator %}<strong>{{ playlist.creator }}</strong>{% endif %}
       <p>{{ origin }} · {{ data.videos|length }} {{ "video" if data.videos|length == 1 else "videos" }}
         {% if playlist.view_count is not none %} · {{ "{:,}".format(playlist.view_count) }} views{% endif %}</p>
       {% if data.videos %}<a class="pill white" id="play-all" href="{{ data.videos[0].url }}&amp;play=1">{{ icon("play") }}Play all</a>{% endif %}

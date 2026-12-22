@@ -92,6 +92,15 @@ CREATE TABLE IF NOT EXISTS related_videos (
     upload_date TEXT,
     PRIMARY KEY (video_id, position)
 );
+CREATE INDEX IF NOT EXISTS related_by_id ON related_videos(id);
+
+CREATE VIEW IF NOT EXISTS related_cards AS
+SELECT r.*, f.filename AS thumbnail, rc.channel_id, rd.details
+FROM related_videos r JOIN videos v ON v.id = r.video_id
+LEFT JOIN related_details rd USING (video_id, position)
+LEFT JOIN related_channels rc USING (video_id, position)
+LEFT JOIN video_files f ON f.video_id = r.video_id AND f.filename = 'related-' || r.id || '.jpg'
+WHERE v.original IS NOT NULL OR v.has_info;
 
 CREATE TABLE IF NOT EXISTS imports (
     video_id TEXT PRIMARY KEY REFERENCES videos ON DELETE CASCADE,
