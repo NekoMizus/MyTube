@@ -77,9 +77,13 @@ if (order) {
   const message = order.querySelector('[role=status]');
   const save = $('#save-order');
   const all = [...rows.querySelectorAll('[data-entry]')];
-  const records = new Map(data.videos.map(item => [String(item.entry_id), item]));
+  const records = new Map(data.videos.map(item => [item.entry_id, item]));
+  const byId = new Map(all.map(row => [Number(row.dataset.entry), row]));
+  const sequence = () => [...rows.querySelectorAll('[data-entry]')].map(row => Number(row.dataset.entry));
+  let custom = mode.value === 'custom' ? sequence() : null;
   let dragged;
   function moved() {
+    custom = sequence();
     mode.value = 'custom';
     message.textContent = 'Order changed. Save to keep this order.';
     for (const row of all) row.classList.remove('dragging');
@@ -117,16 +121,21 @@ if (order) {
     };
   }
   mode.onchange = () => {
-    if (['latest','oldest','popular'].includes(mode.value)) {
+    let ids;
+    if (mode.value === 'source') ids = data.source_order;
+    else if (mode.value === 'inherit') ids = data.shared_order;
+    else if (mode.value === 'custom') ids = custom ??= sequence();
+    else {
       const field = mode.value === 'popular' ? 'view_count' : 'timestamp';
       const direction = mode.value === 'oldest' ? 1 : -1;
-      rows.append(...all.slice().sort((a, b) => {
-        const left = records.get(a.dataset.entry)[field];
-        const right = records.get(b.dataset.entry)[field];
+      ids = data.source_order.slice().sort((a, b) => {
+        const left = records.get(a)[field];
+        const right = records.get(b)[field];
         return left == null || right == null ? Number(left == null) - Number(right == null) : direction * (left - right);
-      }));
+      });
     }
-    message.textContent = 'Save to apply this order.';
+    for (const id of ids) rows.append(byId.get(id));
+    message.textContent = 'Previewing this order. Save to apply it.';
   };
   save.onclick = async () => {
     save.disabled = true;
@@ -136,10 +145,15 @@ if (order) {
         headers: {'X-CSRF-Token': document.body.dataset.csrf, 'Content-Type': 'application/json'},
         body: JSON.stringify({
           mode: mode.value, scope: order.dataset.scope, revision: Number(order.dataset.revision),
-          entries: [...rows.querySelectorAll('[data-entry]')].map(row => Number(row.dataset.entry))
+          entries: mode.value === 'custom' ? sequence() : []
         })
       });
-      if (!response.ok) throw new Error();
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+        message.textContent = result.error || 'Couldn’t save. Reload to check for changes.';
+        save.disabled = false;
+        return;
+      }
       location.reload();
     } catch {
       message.textContent = 'Couldn’t save. Reload to check for changes.';

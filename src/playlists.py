@@ -178,7 +178,7 @@ def playlist_items(key):
 def playback(key, video_id):
     if not key or not (playlist := get_playlist(key)):
         return None
-    items = ordered(playlist_items(key), key)
+    items = sort_entries(playlist_items(key), order_for(key, g.user["id"]) or order_for(key, 0))
     entry = request.args.get("entry", type=int)
     for i, item in enumerate(items):
         if item["id"] == video_id and (entry is None or entry == item["entry_id"]):
@@ -230,12 +230,19 @@ def view(site=None, value=None):
         abort(403)
     manage = g.admin or can_edit(playlist)
     shared = manage and request.args.get("order") == "shared"
-    preference = order_for(key, 0 if shared else g.user["id"])
+    default = order_for(key, 0)
+    personal = order_for(key, g.user["id"])
+    preference = default if shared else personal
     mode = preference["mode"] if preference else ("source" if shared else "inherit")
+    shared_items = sort_entries(items, default)
+    playback_items = sort_entries(items, personal) if personal else shared_items
+    data = {"videos": shared_items if shared else playback_items,
+            "source_order": [item["entry_id"] for item in items],
+            "shared_order": [item["entry_id"] for item in shared_items]}
     return render_template("playlist.html", key=key, playlist=playlist, origin=ORIGINS[playlist["source"]],
                            cover=items[0]["thumbnail"] if items else "", mode=mode, shared=shared,
                            manage=manage, editable=can_edit(playlist), creator_link=creator_link(playlist),
-                           data={"videos": ordered(items, key, shared=shared)})
+                           data=data, playback_items=playback_items)
 
 
 @playlists.post("/playlist/<key>/<action>")
@@ -261,12 +268,6 @@ def order_for(key, viewer):
     return database().execute("""
         SELECT mode, sequence FROM playlist_orders WHERE playlist_id = ? AND viewer = ?
     """, (key, viewer)).fetchone()
-
-
-def ordered(items, key, *, shared=False):
-    preference = None if shared else order_for(key, g.user["id"])
-    preference = preference or order_for(key, 0)
-    return sort_entries(items, preference)
 
 
 @playlists.post("/playlists/<key>/order")

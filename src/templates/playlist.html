@@ -20,7 +20,9 @@
       {% elif playlist.creator %}<strong>{{ playlist.creator }}</strong>{% endif %}
       <p>{{ origin }} · {{ data.videos|length }} {{ "video" if data.videos|length == 1 else "videos" }}
         {% if playlist.view_count is not none %} · {{ "{:,}".format(playlist.view_count) }} views{% endif %}</p>
-      {% if data.videos %}<a class="pill white" id="play-all" href="{{ data.videos[0].url }}&amp;play=1">{{ icon("play") }}Play all</a>{% endif %}
+      {% if playback_items %}
+      <a class="pill white" id="play-all" href="{{ playback_items[0].url }}&amp;play=1">{{ icon("play") }}{{ "Play my order" if shared else "Play all" }}</a>
+      {% endif %}
       {% if playlist.description %}<p class="prose">{{ playlist.description }}</p>{% endif %}
       {% if editable %}
       <details class="edit-list">

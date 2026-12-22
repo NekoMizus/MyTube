@@ -33,8 +33,9 @@ edited manually. Deleting a playlist keeps its videos.
 
 Choose **My order** for a personal preference. The admin can change
 **Everyone’s default** on imported lists, and local creators can do the
-same on their own lists. Pick a sort mode or drag handles, then select
-**Save order**. Use the up and down buttons on a keyboard or touch screen.
+same on their own lists. Pick a sort mode or drag handles to preview the
+order, then select **Save order**. Playback uses your saved order.
+Use the up and down buttons on a keyboard or touch screen.
 New items follow the existing custom order.
 
 **Original order** restores the source sequence. **Shared default** removes
