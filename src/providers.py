@@ -44,3 +44,15 @@ def metadata(yt_dlp, youtube):
     except (OSError, ValueError, subprocess.SubprocessError, YoutubeDLError) as exc:
         record("download", f"{PROVIDERS[first]} metadata fallback", detail=type(exc).__name__)
         return backup()
+
+
+def listing_options(kind, *, videos):
+    from yt_dlp import parse_options
+
+    config = Path(__file__).resolve().parents[1] / "config" / "yt-dlp" / (kind + ".conf")
+    options = parse_options(["--ignore-config", "--no-plugin-dirs", "--config-locations", str(config)]).ydl_opts
+    if videos:
+        options.pop("playlist_items", None)
+    else:
+        options["playlist_items"] = "0"
+    return options

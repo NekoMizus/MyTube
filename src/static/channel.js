@@ -34,7 +34,7 @@ async function update(container, url, body) {
   const status = container.querySelector('[role=status]');
   const controls = container.querySelectorAll('input, button[data-update], .channel-form button');
   for (const control of controls) control.disabled = true;
-  status.textContent = url.endsWith('/metadata') ? 'Updating channel details…' :
+  status.textContent = url.endsWith('/metadata') || body?.get('mode') === 'discover' ? 'Updating channel details…' :
     'Loading videos and saving thumbnails. Large channels can take a few minutes.';
   try {
     const response = await downloadJob(url, body);
@@ -78,6 +78,10 @@ export function addChannel() {
 
 export function showProfile(item, photo, total) {
   const profile = $('#profile');
+  if (item.banner) {
+    $('#channel-banner').src = item.banner;
+    $('#channel-banner').hidden = false;
+  }
   profile.hidden = false;
   profile.prepend(photo);
   const title = $('#profile h1');
@@ -105,4 +109,19 @@ export function showProfile(item, photo, total) {
       $('#channel-address').value = item.uploader_id;
     }, 'pill'));
   }
+}
+
+export function discoverChannel(channel, profile) {
+  if (!$('#create') || !channel || profile?.profile_loaded) return;
+  if (!/^(UC[\w-]{22}|@[^/]+|nv:(?:ch:?[\w-]+|\d+))$/.test(channel)) return;
+  const body = new FormData();
+  body.set('channel', channel);
+  body.set('mode', 'discover');
+  const container = $('#profile');
+  if (!profile) {
+    container.hidden = false;
+    $('.profile-actions').hidden = true;
+    $('#profile h1').textContent = channel;
+  }
+  update(container, '/channels', body);
 }

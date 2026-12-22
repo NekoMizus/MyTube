@@ -109,9 +109,10 @@ def home_data(*, allow_download, channel):
 
     channels = []
     for row in database().execute("""
-        SELECT id, name, handle, subscribers, verified, videos_updated,
+        SELECT id, name, handle, subscribers, verified, metadata_updated, videos_updated,
                CASE WHEN id = ? OR handle = ? THEN description END AS description,
-               EXISTS (SELECT 1 FROM thumbnails WHERE id = c.id) AS cached_avatar
+               EXISTS (SELECT 1 FROM thumbnails WHERE id = c.id) AS cached_avatar,
+               EXISTS (SELECT 1 FROM thumbnails WHERE id = 'banner:' || c.id) AS cached_banner
         FROM channels c
         WHERE ? OR EXISTS (SELECT 1 FROM videos WHERE channel_id = c.id AND original IS NOT NULL)
         ORDER BY name COLLATE NOCASE
@@ -119,6 +120,9 @@ def home_data(*, allow_download, channel):
         profile = {"channel_id": row["id"], "channel": row["name"], "uploader_id": row["handle"],
                    "channel_follower_count": row["subscribers"], "channel_is_verified": bool(row["verified"]),
                    "description": row["description"], "listed": row["videos_updated"] is not None}
+        if row["cached_banner"]:
+            profile["banner"] = url_for("channels.thumbnail", key="banner:" + row["id"])
+        profile["profile_loaded"] = bool(row["metadata_updated"])
         if row["cached_avatar"]:
             profile["avatar"] = url_for("channels.thumbnail", key=row["id"])
         channels.append(profile)

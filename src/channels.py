@@ -11,12 +11,16 @@ from yt_dlp import YoutubeDL
 from .accounts import database, transaction
 from .catalog import CHANNEL_ID, flag, number, summary, text
 from .jobs import submit
-from .providers import metadata, youtube_js
+from . import nico_channels
+from .providers import listing_options, metadata, youtube_js
 from .sources import YOUTUBE_ID
 
 channels = Blueprint("channels", __name__)
 YOUTUBE = "https://www.youtube.com/"
-IMAGE_URL = re.compile(r"https://(?:i[1-4]?\.ytimg\.com|yt3\.(?:ggpht|googleusercontent)\.com)/[^\s\\]+")
+IMAGE_URL = re.compile(
+    r"https://(?:i[1-4]?\.ytimg\.com|yt3\.(?:ggpht|googleusercontent)\.com|"
+    r"(?:img\.nicoprofile|img\.cdn|nicovideo\.cdn|secure-dcdn|secure-d|res)\.nimg\.jp)/[^\s\\]+"
+)
 IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp", "image/avif"}
 MAX_IMAGE = 5 * 1024 * 1024
 
@@ -24,6 +28,8 @@ MAX_IMAGE = 5 * 1024 * 1024
 def channel_url(value):
     """Rebuild a root channel URL. Never pass a user-supplied host or query to yt-dlp."""
     path = unquote(value.strip().split("?", 1)[0].split("#", 1)[0])
+    if nico := nico_channels.creator_url(path):
+        return nico
     path = re.sub(r"^(?:https?://)?(?:(?:www|m)\.)?youtube\.com/", "", path, flags=re.I)
     path = re.sub(r"/(?:videos|shorts|streams|featured|about)/?$", "", path).rstrip("/")
     channel_id = path.removeprefix("channel/")
@@ -35,13 +41,7 @@ def channel_url(value):
 
 
 def extract_channel(url, *, videos):
-    options = {
-        "quiet": True, "skip_download": True, "getcomments": False, "extract_flat": True,
-        "socket_timeout": 20, "extractor_args": {"youtubetab": {"approximate_date": ["true"]}},
-    }
-    if not videos:
-        # YoutubeTab skips the extra tab requests and YoutubeDL selects zero items.
-        options["playlist_items"] = "0"
+    options = listing_options("channel", videos=videos)
     with YoutubeDL(options) as ydl:
         return ydl.extract_info(url, download=False, ie_key="YoutubeTab")
 
@@ -65,7 +65,7 @@ def uploads(playlist):
         raise ValueError("Invalid channel entries")
 
 
-def image_url(info, *, avatar=False):
+def image_url(info, *, avatar=False, banner=False):
     choices = []
     for item in info.get("thumbnails") or []:
         if not isinstance(item, dict):
@@ -73,6 +73,11 @@ def image_url(info, *, avatar=False):
         url = text(item.get("url")) or ""
         if not IMAGE_URL.fullmatch(url):
             continue
+        if banner:
+            if item.get("id") == "banner_uncropped":
+                return url
+            if (item.get("preference") or 0) >= 0:
+                continue
         if avatar:
             if item.get("id") == "avatar_uncropped":
                 return url
@@ -81,16 +86,18 @@ def image_url(info, *, avatar=False):
         choices.append((number(item.get("width")) or 0, url))
     if choices:
         return max(choices)[1]
+    if banner:
+        return None
     fallback = text(info.get("thumbnail")) or ""
     if IMAGE_URL.fullmatch(fallback) and not (avatar and info.get("thumbnails")):
         return fallback
-    if not avatar:
+    if not avatar and YOUTUBE_ID.fullmatch(text(info.get("id")) or ""):
         return f"https://i.ytimg.com/vi/{info['id']}/hqdefault.jpg"
     return None
 
 
 def fetch_image(url):
-    if not url:
+    if not url or not IMAGE_URL.fullmatch(url):
         return None
     try:
         with requests.get(url, stream=True, timeout=(5, 15), allow_redirects=False) as response:
@@ -131,7 +138,7 @@ def cache_thumbnails(channel_id, entries):
     return missing
 
 
-def save_profile(db, key, info, avatar):
+def save_profile(db, key, info, avatar, banner):
     name = text(info.get("channel")) or text(info.get("uploader")) or text(info.get("title"))
     if not name:
         raise ValueError("Missing channel name")
@@ -146,6 +153,8 @@ def save_profile(db, key, info, avatar):
           number(info.get("channel_follower_count")), flag(info.get("channel_is_verified"))))
     if avatar:
         save_images(db, [(key, *avatar)])
+    if banner:
+        save_images(db, [("banner:" + key, *banner)])
 
 
 def save_uploads(db, key, entries):
@@ -196,14 +205,30 @@ def channel_data(info, action, expected_id):
 
 
 def refresh(url, action, expected_id):
-    key, info, entries = metadata(
-        lambda: channel_data(extract_channel(url, videos=action != "metadata"), action, expected_id),
-        lambda: channel_data(youtube_js("channel", url, action), action, expected_id),
-    )
-    avatar = fetch_image(image_url(info, avatar=True)) if action != "videos" else None
+    if action == "discover":
+        cached = database().execute("""
+            SELECT id FROM channels WHERE (id = ? OR handle = ?) AND metadata_updated IS NOT NULL
+        """, (expected_id, url.rsplit("/", 1)[-1])).fetchone()
+        if cached:
+            return {"channel_id": cached["id"], "missing": 0}
+        action = "metadata"
+    if url.startswith(YOUTUBE):
+        key, info, entries = metadata(
+            lambda: channel_data(extract_channel(url, videos=action != "metadata"), action, expected_id),
+            lambda: channel_data(youtube_js("channel", url, action), action, expected_id),
+        )
+    else:
+        key, info, entries = nico_channels.channel_data(url, action)
+        if expected_id and key != expected_id:
+            raise ValueError("Unexpected channel")
+    avatar = banner = None
+    if action != "videos":
+        avatar = fetch_image(image_url(info, avatar=True))
+        if banner_url := image_url(info, banner=True):
+            banner = fetch_image(banner_url)
     with transaction() as db:
         if action != "videos":
-            save_profile(db, key, info, avatar)
+            save_profile(db, key, info, avatar, banner)
         if action != "metadata":
             save_uploads(db, key, entries)
     missing = cache_thumbnails(key, entries) if entries else 0
@@ -216,16 +241,22 @@ def update(channel_id=None, action="add"):
     if "download" not in g.permissions:
         abort(403)
     if channel_id is None:
+        if request.form.get("mode") == "discover":
+            action = "discover"
         url = channel_url(request.form.get("channel", ""))
         if not url:
-            return {"error": "Enter a YouTube channel URL, @handle or channel ID."}, 400
+            return {"error": "Enter a YouTube or Nico creator URL, @handle or channel ID."}, 400
         if url.startswith(YOUTUBE + "channel/"):
             channel_id = url.rsplit("/", 1)[1]
+        elif url.startswith(nico_channels.NICO):
+            channel_id = "nv:" + url.rsplit("/", 1)[1]
     else:
         if action not in ("metadata", "videos") or not database().execute(
                 "SELECT 1 FROM channels WHERE id = ?", (channel_id,)).fetchone():
             abort(404)
         url = channel_url(channel_id)
+    if not url:
+        abort(404)
     return submit("channel", url=url, action=action, expected_id=channel_id)
 
 
@@ -233,7 +264,7 @@ def update(channel_id=None, action="add"):
 def thumbnail(key):
     if "download" not in g.permissions and not database().execute("""
         SELECT 1 FROM videos WHERE (channel_id = ? OR id = ?) AND original IS NOT NULL
-    """, (key, key)).fetchone():
+    """, (key.removeprefix("banner:"), key)).fetchone():
         abort(404)
     row = database().execute("SELECT image, mime FROM thumbnails WHERE id = ?", (key,)).fetchone()
     if row is None:

@@ -70,7 +70,7 @@ class ChannelTest(SignedInTest):
         self.assertTrue(options["extract_flat"])
         self.assertFalse(options["getcomments"])
         self.assertNotIn("playlist_items", options)
-        self.assertEqual(self.image.call_args_list, [call(AVATAR), call(THUMB), call(THUMB), call(THUMB)])
+        self.assertEqual(self.image.call_args_list, [call(AVATAR), call(AVATAR + "-banner"), call(THUMB), call(THUMB), call(THUMB)])
         self.assertEqual(list(self.root.iterdir()), [])
         self.assertEqual(self.db.execute("SELECT count(*) FROM comments").fetchone()[0], 0)
         response = self.client.get(PAGE)
@@ -97,7 +97,7 @@ class ChannelTest(SignedInTest):
         self.assertEqual(self.ydl.call_args.args[0]["playlist_items"], "0")
         self.extract.assert_called_with("https://www.youtube.com/channel/" + CHANNEL,
                                         download=False, ie_key="YoutubeTab")
-        self.image.assert_called_once_with(AVATAR)
+        self.assertEqual(self.image.call_args_list, [call(AVATAR), call(AVATAR + '-banner')])
         self.assertEqual(self.client.get("/thumbnails/" + CHANNEL).data, b"new avatar")
         video, = page_data(self.client.get(PAGE))["videos"]
         self.assertEqual(video["channel"], "Renamed")
@@ -278,3 +278,37 @@ class CatalogTest(SignedInTest):
             self.assertEqual(data["related"][0]["title"], "Suggested")
             self.assertEqual(data["comments"][0]["text"], "Saved comment")
             self.assertFalse(b"private-stream-url-do-not-import" in self.db_path.read_bytes())
+
+
+class CreatorTest(SignedInTest):
+    @patch("src.channels.fetch_image", return_value=("image/jpeg", b"avatar"))
+    @patch("src.channels.extract_channel")
+    def test_discovery_only_fetches_once_and_includes_banner(self, extract, fetch):
+        extract.return_value = playlist()
+        for _ in range(2):
+            response = post(self.client, "/channels", channel=CHANNEL, mode="discover")
+            self.assertEqual(response.status_code, 200)
+        extract.assert_called_once_with("https://www.youtube.com/channel/" + CHANNEL, videos=False)
+        data = page_data(self.client.get(PAGE))
+        self.assertTrue(data["channels"][0]["profile_loaded"])
+        self.assertEqual(data["videos"], [])
+        self.assertEqual(self.client.get(data["channels"][0]["banner"]).data, b"avatar")
+
+    @patch("src.channels.fetch_image", return_value=("image/jpeg", b"image"))
+    @patch("src.nico_channels.api")
+    def test_nico_user_import(self, api, fetch):
+        api.side_effect = [
+            {"user": {"id": 42, "nickname": "Example", "followerCount": 10,
+                      "icons": {"large": "https://img.nicoprofile.nimg.jp/avatars/42.jpg"}}},
+            {"totalCount": 1, "items": [{"essential": {
+                "id": "sm9", "title": "Demo", "count": {"view": 42}, "registeredAt": "2010-10-01T12:00:00+09:00",
+                "thumbnail": {"largeUrl": "https://nicovideo.cdn.nimg.jp/42.jpg"}}}]},
+        ]
+        result = post(self.client, "/channels", channel="https://www.nicovideo.jp/user/42/video")
+        self.assertEqual(result.json, {"channel_id": "nv:42", "missing": 0})
+        data = page_data(self.client.get("/?channel=nv:42"))
+        self.assertEqual(data["videos"][0]["id"], "nv:sm9")
+        self.assertEqual(data["videos"][0]["view_count"], 42)
+        self.assertEqual(data["channels"][0]["channel_follower_count"], 10)
+        self.assertFalse(data["videos"][0]["local"])
+        self.assertIsNone(channel_url("https://www.nicovideo.jp.example/user/42"))

@@ -57,7 +57,7 @@
 </template>
 <template id="add-channel">
   <form class="watch-form channel-form" action="{{ url_for('channels.update') }}" method="post">
-    <label for="channel-address">YouTube channel URL, @handle or channel ID</label>
+    <label for="channel-address">YouTube or Nico creator URL, @handle or channel ID</label>
     <div class="copy-row">
       <input id="channel-address" name="channel" required maxlength="512" placeholder="@channel" autocapitalize="off" spellcheck="false">
       <button class="pill white">Add channel</button>

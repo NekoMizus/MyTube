@@ -8,7 +8,7 @@ only metadata and related suggestions. Each video appears once. Opening a
 suggestion starts the normal download on the watch page. **Downloads** lists
 only videos with a local media file.
 
-Use **Create** (the **+** button on phones) to enter an 11-character YouTube
+Use **Create** (the **+** button on phones) to enter a YouTube or Nico
 video ID. With an empty library, the same form appears on Home. Selecting a
 file from your device in **Create** opens a temporary preview.
 
@@ -29,17 +29,21 @@ links point to your local server and require sign-in.
 
 ## Channels
 
-With **Add videos**, choose **Create → Add a channel** and enter a YouTube
+With **Add videos**, choose **Create → Add a channel** and enter a YouTube or Nico
 channel URL, @handle or channel ID. MyTube saves the profile, avatar and
 available listings and thumbnails for videos, Shorts and streams. Large
 channels can take a few minutes. This skips media, subtitles and comments.
+
+Opening a creator by ID or handle for the first time requests their profile
+and images. Choose **Update video list** when you want to import the uploads.
+Use a Nico user URL such as `https://www.nicovideo.jp/user/419948`.
 
 Open a channel from the sidebar or select its name on Home or Watch.
 Sort by **Latest**, **Popular** or **Oldest**. **Subscribe** adds the channel
 to this browser’s Subscriptions feed.
 
 - **Update metadata** refreshes the channel name, handle, description,
-  subscriber count, verification and avatar when available.
+  subscriber count, verification, avatar and banner when available.
 - **Update video list** checks all upload tabs, updates listings and retries
   missing thumbnails. It keeps your downloads even if an upload disappears.
 

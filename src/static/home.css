@@ -151,3 +151,4 @@ body.compact>#sidebar {padding:4px}
   #profile [role=status],.profile-actions {grid-column:1/-1}
   .profile-actions .pill {font-size:13px;padding:0 12px}
 }
+#channel-banner {width:100%;max-width:2200px;margin:18px auto 0;aspect-ratio:6/1;object-fit:cover;border-radius:14px}

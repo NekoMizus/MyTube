@@ -1,6 +1,6 @@
 import { $, data, el, icon, button, clock, compact, ago, menuItem, menu, modal, storage, storagePrefix, toast, search } from './ui.js';
 import { matches, setupHeader, setupTopicScroll, share, toggleList } from './browse.js';
-import { addChannel, channelKey, channelUrl, isSubscribed, showProfile } from './channel.js';
+import { addChannel, discoverChannel, channelKey, channelUrl, isSubscribed, showProfile } from './channel.js';
 
 const { videos } = data;
 const params = new URLSearchParams(location.search);
@@ -25,6 +25,7 @@ for (const item of videos) {
 const channel = handles.get(params.get('channel')) || params.get('channel');
 const feed = query ? 'search' : channel ? 'channel' : section.dataset.feed;
 const profile = channels.get(channel);
+if (feed === 'channel') discoverChannel(channel, profile);
 if ($('#first-channel')) $('#first-channel').onclick = addChannel;
 
 setupHeader(videos);
