@@ -19,7 +19,9 @@ class Rule:
 OPTIONS = {
     "history": Rule("Recent videos", "Use this many entries from your watch history.", 20, 0, 200),
     "likes": Rule("Liked video influence", "How much each liked video counts compared with one recent play.", 2, 0, 10),
-    "random": Rule("Randomize Home", "Shuffle suggestions without scoring them. Exclusions still apply.", 0, 0, 1),
+    "random": Rule("Randomize Home", "Shuffle all videos together to ignore points and the shuffle count.", 0, 0, 1),
+    "shuffle_count": Rule("Shuffle count", "Shuffle this many ranked videos at a time. Use 1 to keep rank order.", 200, 1, 10000),
+    "page_size": Rule("Videos per page", "How many recommendations to show on each Home page.", 50, 1, 500),
 }
 BASIC = {
     "channel": Rule("Same channel", "Videos by the same creator.", 6),
@@ -111,7 +113,11 @@ def effective():
     choices = {row["rule"]: row for row in db.execute("SELECT * FROM signal_consent WHERE user_id = ?", (uid,))}
     for key, bounds in policy.items():
         value = values.get(key, RULES[key].default)
-        bounds["value"] = min(bounds["maximum"], max(bounds["minimum"], value)) if bounds["enabled"] else 0
+        if bounds["enabled"]:
+            bounds["value"] = min(bounds["maximum"], max(bounds["minimum"], value))
+        else:
+            # Disabling the page size preference still needs to produce a usable feed.
+            bounds["value"] = RULES[key].default if key == "page_size" else 0
         bounds["points"] = bounds["value"]
         if key in TELEMETRY:
             consent = choices.get(key)

@@ -1,4 +1,4 @@
-import { hasHidden, hideOptions, restore, suggestions } from './discovery.js';
+import { hasHidden, hideOptions, homeSuggestions, restore } from './discovery.js';
 import { $, data, el, icon, button, clock, compact, ago, menuItem, menu, modal, storage, storagePrefix, search } from './ui.js';
 import { matches, searchLink, setupHeader, setupTopicScroll, share, toggleSaved, savedItems, addToPlaylist } from './browse.js';
 import { addChannel, discoverChannel, channelKey, channelUrl, isSubscribed, showProfile } from './channel.js';
@@ -225,10 +225,13 @@ const presets = ['All', 'Recently uploaded', 'Most viewed', 'Unwatched'];
 const topics = new Set(videos.map(item => item.topic).filter(name => name && !presets.includes(name)));
 const choices = ['All', ...topics, ...presets.slice(1)];
 let selected = choices.includes(params.get('topic')) ? params.get('topic') : 'All';
+const recommendations = feed === 'home' ? homeSuggestions(videos) : null;
+let page = 1;
 if (videos.length && feed === 'home') {
   for (const name of choices) {
     filters.append(button(name,event => {
       selected = name;
+      page = 1;
       const url = new URL(location.href);
       if (name === 'All') url.searchParams.delete('topic');
       else url.searchParams.set('topic', name);
@@ -239,8 +242,35 @@ if (videos.length && feed === 'home') {
     }));
   }
   setupTopicScroll(filters);
+  $('#previous-page').onclick = () => changePage(page - 1);
+  $('#next-page').onclick = () => changePage(page + 1);
 }
 $('#restore').onclick = restore;
+
+function changePage(number) {
+  page = number;
+  render();
+  window.scrollTo(0,0);
+  $('#grid .title')?.focus({preventScroll:true});
+}
+
+function homePage(recent) {
+  let filter, compare;
+  if (topics.has(selected)) filter = item => item.topic === selected;
+  else if (selected === 'Recently uploaded') compare = newest;
+  else if (selected === 'Most viewed') compare = (a,b) => (b.view_count || 0) - (a.view_count || 0);
+  else if (selected === 'Unwatched') {
+    const seen = new Set(recent);
+    filter = item => !seen.has(item.id);
+  }
+  const result = recommendations(page, filter, compare);
+  page = result.page;
+  $('#home-pages').hidden = result.pages < 2;
+  $('#previous-page').disabled = page === 1;
+  $('#next-page').disabled = page >= result.pages;
+  $('#home-pages [role=status]').textContent = 'Page ' + page + ' of ' + result.pages;
+  return result.items;
+}
 
 function render() {
   $('#restore').hidden = feed !== 'home' || !hasHidden();
@@ -289,12 +319,8 @@ function render() {
       break;
     default:
       heading = '';
-      items = suggestions(videos);
-      if (!items.length) hint = 'Review your hidden suggestions in Settings or search the library.';
-      if (topics.has(selected)) items = items.filter(v => v.topic === selected);
-      else if (selected === 'Recently uploaded') items.sort(newest);
-      else if (selected === 'Most viewed') items.sort((a,b) => (b.view_count || 0) - (a.view_count || 0));
-      else if (selected === 'Unwatched') items = items.filter(v => !recent.includes(v.id));
+      items = homePage(recent);
+      if (selected === 'All') hint = 'Review your hidden suggestions in Settings or search the library.';
   }
   $('#topics').hidden = feed !== 'home';
   for (const option of filters.children) option.ariaPressed = String(option.textContent === selected);
@@ -303,6 +329,19 @@ function render() {
   const title = feed === 'channel' && profile ? profile.channel : heading;
   document.title = title ? title + ' - MyTube' : 'MyTube';
   const grid = $('#grid');
+  if (feed === 'home') grid.replaceChildren(...items.map(v => card(v, saved)));
+  else renderLibrary(grid, items, saved);
+  $('#no-results').hidden = !!items.length;
+  $('#no-results h2').textContent = query ? 'No results found' : feed === 'home' ? 'No matching suggestions' : 'No videos here yet';
+  $('#no-results p').textContent = hint;
+  const offer = $('#no-results .watch-form');
+  if (offer) {
+    offer.hidden = !query || items.length > 0;
+    if (!offer.hidden && /^(?:[a-zA-Z0-9_-]{11}|(?:nv:)?[a-z]{2}\d{1,18})$/.test(query)) offer.querySelector('input').value = query;
+  }
+}
+
+function renderLibrary(grid, items, saved) {
   const more = $('#show-more');
   let offset = 0;
   function appendVideos() {
@@ -314,15 +353,8 @@ function render() {
   grid.replaceChildren();
   more.onclick = appendVideos;
   appendVideos();
-  $('#no-results').hidden = !!items.length;
-  $('#no-results h2').textContent = query ? 'No results found' : feed === 'home' ? 'No matching suggestions' : 'No videos here yet';
-  $('#no-results p').textContent = hint;
-  const offer = $('#no-results .watch-form');
-  if (offer) {
-    offer.hidden = !query || items.length > 0;
-    if (!offer.hidden && /^(?:[a-zA-Z0-9_-]{11}|(?:nv:)?[a-z]{2}\d{1,18})$/.test(query)) offer.querySelector('input').value = query;
-  }
 }
+
 render();
 window.addEventListener('pageshow', event => { if (event.persisted) render(); });
 window.addEventListener('storage', event => {

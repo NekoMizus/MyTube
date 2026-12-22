@@ -27,7 +27,7 @@
     <span class="status">{{ icon("lock") }}{{ "Unavailable" if key in telemetry else "Disabled by admin" }}</span>
     {% elif key == 'random' %}
     <select name="random" aria-label="Randomize Home">
-      {% for value, label in [(0, "Use points"), (1, "Shuffle")] if setting.minimum <= value <= setting.maximum %}
+      {% for value, label in [(0, "Use points"), (1, "Shuffle all")] if setting.minimum <= value <= setting.maximum %}
       <option value="{{ value }}" {% if setting.value == value %}selected{% endif %}>{{ label }}</option>
       {% endfor %}
     </select>

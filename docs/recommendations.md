@@ -4,6 +4,18 @@ Home suggests videos from the library. Watch only suggests entries from
 the current video’s related list, including matching downloads. A playlist
 queue follows its own saved order.
 
+## Home pages
+
+Home ranks videos by points, shuffles the top 200 and shows 50 per page.
+On page 5 it shuffles ranks 201–400, and so on. **Previous** and **Next**
+keep the same order until you reload Home.
+
+Under **Settings → Recommendations → Home**, set **Shuffle count** and
+**Videos per page** independently. A page can finish one group and start
+the next. Use a shuffle count of 1 to keep score order, or choose
+**Shuffle all** to ignore scores. Topic filters keep the current order.
+Sorts such as **Most viewed** take priority.
+
 ## Do not suggest
 
 On a suggestion’s menu choose **Not interested** to hide a video, or
@@ -24,11 +36,9 @@ keeps full access.
 
 Under **Recommendations**, use sliders or check **Advanced user** to
 enter exact values. Set a rule to zero to skip it or give it negative
-points to move matches down. Choose **Shuffle** for a random Home feed.
-Topic filters keep that order. Explicit sorts such as **Most viewed**
-take priority. **Feed policy** lets the admin disable a rule or limit
-its range. Account, category and site limits all apply. If their ranges
-do not overlap, that rule is off.
+points to move matches down. **Feed policy** lets the admin disable a rule
+or limit its range. Account, category and site limits all apply. If their
+ranges do not overlap, that rule is off.
 
 By default Home uses the 20 most recent plays and counts each liked
 video twice. Both settings can be set to zero. History, likes,
@@ -46,7 +56,7 @@ a video to itself. Watch uses the current video as its only reference.
   playlists follows your effective playlist order.
 - Popularity counts use a logarithmic scale. Recency falls to half after
   30 days. Views per day counts the first day as one full day. Missing
-  counts earn no points. Ties keep the original order.
+  counts earn no points. Ties keep the original order before shuffling.
 
 ## Optional telemetry
 

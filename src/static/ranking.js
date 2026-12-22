@@ -77,13 +77,43 @@ function metrics(item, state, seen, now) {
   };
 }
 
+function shuffleRange(items, start, end, random) {
+  for (let i = end - 1; i > start; i--) {
+    const j = start + Math.floor(random() * (i - start + 1));
+    [items[i], items[j]] = [items[j], items[i]];
+  }
+}
+
 export function shuffle(items, random = Math.random) {
   const result = items.slice();
-  for (let i = result.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [result[i], result[j]] = [result[j], result[i]];
-  }
+  shuffleRange(result, 0, result.length, random);
   return result;
+}
+
+// Keep one order for this visit, including when a topic shows only part of a group.
+export function homePages(ranked, weights, random = Math.random) {
+  const {shuffle_count: groupSize, page_size: pageSize} = weights;
+  const ordered = ranked.slice();
+  let ready = weights.random || groupSize < 2 ? ranked.length : 0;
+  return (page, include, compare) => {
+    let items = include ? ranked.filter(include) : ranked;
+    const pages = Math.ceil(items.length / pageSize);
+    page = Math.max(1, Math.min(page, pages));
+    const end = Math.min(page * pageSize, items.length);
+    if (compare) {
+      items = items.slice().sort(compare);
+    } else {
+      // The last matching rank tells us which group must be shuffled for this page.
+      const through = include && end ? ranked.indexOf(items[end - 1]) + 1 : end;
+      while (ready < through) {
+        const next = Math.min(ready + groupSize, ordered.length);
+        shuffleRange(ordered, ready, next, random);
+        ready = next;
+      }
+      items = include ? ordered.filter(include) : ordered;
+    }
+    return {page, pages, items:items.slice((page - 1) * pageSize, end)};
+  };
 }
 
 export function rank(items, weights, state, current = null, now = Date.now() / 1000) {

@@ -85,6 +85,9 @@ body.compact>#sidebar {padding:4px}
 .caption .author {display:block;width:fit-content;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .caption .author:hover {color:var(--fg)}
 .caption .icon {margin-left:4px}
+#home-pages {display:flex;align-items:center;justify-content:center;gap:16px;margin:32px auto 0}
+#home-pages .icon {width:18px;height:18px}
+#home-pages [role=status] {color:var(--muted);font-variant-numeric:tabular-nums}
 #restore {display:flex;margin:32px auto 0}
 .empty-feed {max-width:460px;text-align:center;margin:12vh auto 0;line-height:1.6}
 .empty-feed>.icon {width:60px;height:60px;margin:0 auto 18px;stroke-width:1.25;color:var(--accent)}
@@ -104,6 +107,8 @@ body.compact>#sidebar {padding:4px}
   #home #filters {gap:8px}
 }
 @media(max-width:640px) {
+  #home-pages button {width:40px;height:40px;padding:0}
+  #home-pages button span {display:none}
   #grid {grid-template-columns:minmax(0,1fr);gap:26px}
   #home {padding:0 12px 44px}
   #home #topics {margin-bottom:4px}

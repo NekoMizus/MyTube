@@ -63,6 +63,15 @@
     </div>
   </div>
   <section id="grid" aria-label="Videos"></section>
+  <nav id="home-pages" aria-label="Home pages" hidden>
+    <button type="button" class="pill" id="previous-page" aria-label="Previous page">
+      {{ icon("chevron", "flip") }}<span>Previous</span>
+    </button>
+    <span role="status"></span>
+    <button type="button" class="pill" id="next-page" aria-label="Next page">
+      <span>Next</span>{{ icon("chevron") }}
+    </button>
+  </nav>
   <button class="pill" id="show-more" hidden>Show more videos</button>
   <div id="no-results" class="empty-feed" role="status" hidden>
     {{ icon("search") }}

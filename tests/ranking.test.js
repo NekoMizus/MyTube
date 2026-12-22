@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { rank, shuffle } from '../src/static/ranking.js';
+import { homePages, rank, shuffle } from '../src/static/ranking.js';
 
 const now = 1700000000;
 const reference = {id:'first', title:'The art of cooking', tags:['Food'], channel_id:'cook', duration:300,
@@ -34,11 +34,55 @@ test('Home combines the history window with independent likes and skips self-mat
 test('Watch uses only the current video, even with Home shuffle and likes enabled', () => {
   const alt = {id:'alt', channel_id:'music'};
   const items = [alt, next];
-  const settings = {channel:3, likes:10, history:2, random:1};
+  const settings = {channel:3, likes:10, history:2, random:1, shuffle_count:200, page_size:1};
   assert.deepEqual(rank(items, settings, state, reference), [next, alt]);
   assert.deepEqual(items, [alt, next]);
   assert.deepEqual(shuffle(items, () => 0), [next, alt]);
   assert.deepEqual(rank(items, settings, state).sort((a,b) => a.id.localeCompare(b.id)), items);
+});
+
+test('Home shuffles each ranked group once, only when its first page is reached', () => {
+  const items = Array.from({length:403}, (_, i) => ({id:String(i), view_count:i}));
+  const weights = {views:1, shuffle_count:200, page_size:50};
+  const ranked = rank(items, weights, state);
+  let draws = 0;
+  const page = homePages(ranked, weights, () => { draws++; return 0; });
+  const first = page(1);
+  assert.equal(first.pages, 9);
+  assert.equal(first.items.length, 50);
+  assert.equal(draws, 199);
+  const top = [1,2,3,4].flatMap(n => page(n).items);
+  assert.deepEqual(top, [...ranked.slice(1,200), ranked[0]]);
+  assert.equal(draws, 199);
+  const next = [5,6,7,8].flatMap(n => page(n).items);
+  assert.deepEqual(next, [...ranked.slice(201,400), ranked[200]]);
+  assert.equal(draws, 398);
+  assert.deepEqual(page(9).items, [items[1], items[0], items[2]]);
+  assert.deepEqual(page(1), first);
+  assert.equal(draws, 400);
+  assert.deepEqual(ranked, items.slice().reverse());
+});
+
+test('Custom pages cross shuffle boundaries and preserve the order under filters', () => {
+  const items = [1,2,3,4,5,6,7,8,9,10];
+  const page = homePages(items, {shuffle_count:3, page_size:4}, () => 0);
+  const odd = n => n % 2 === 1;
+  assert.deepEqual(page(1, odd).items, [3,1,5,9]);
+  assert.deepEqual(page(1).items, [2,3,1,5]);
+  assert.deepEqual(page(2).items, [6,4,8,9]);
+  assert.deepEqual(page(3).items, [7,10]);
+  assert.deepEqual(page(1, null, (a,b) => b - a).items, [10,9,8,7]);
+  assert.deepEqual(page(3, odd), {page:2, pages:2, items:[7]});
+  assert.deepEqual(page(2, () => false), {page:1, pages:0, items:[]});
+  assert.deepEqual(page(1).items, [2,3,1,5]);
+});
+
+test('Rank order and the full shuffle option bypass grouped shuffling', () => {
+  for (const settings of [{shuffle_count:0}, {shuffle_count:1}, {shuffle_count:3, random:1}]) {
+    const page = homePages([4,2,1,3], {...settings, page_size:2}, assert.fail);
+    assert.deepEqual(page(1).items, [4,2]);
+    assert.deepEqual(page(2).items, [1,3]);
+  }
 });
 
 test('Creator matching ignores placeholders, folds handles and preserves case-sensitive channel IDs', () => {

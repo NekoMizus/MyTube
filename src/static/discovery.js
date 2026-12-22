@@ -1,5 +1,5 @@
 import { feedSettings as settings, menuItem, storage, toast } from './ui.js';
-import { creatorKey, rank, shuffle } from './ranking.js';
+import { creatorKey, homePages, rank, shuffle } from './ranking.js';
 import { channelKey, isSubscribed } from './channel.js';
 
 const hidden = new Set(storage.get('dismissed', []));
@@ -56,14 +56,17 @@ export async function restore() {
   }
 }
 
-let shuffled;
+export function homeSuggestions(candidates) {
+  const pages = homePages(suggestions(candidates), settings.weights);
+  return (page, filter, compare) => {
+    if (!hidden.size && !muted.size) return pages(page, filter, compare);
+    return pages(page, item => visible(item) && (!filter || filter(item)), compare);
+  };
+}
 
 export function suggestions(candidates, current = null) {
-  if (!current && settings.weights.random) {
-    shuffled ??= shuffle(candidates);
-    return shuffled.filter(visible);
-  }
   const items = candidates.filter(visible);
+  if (!current && settings.weights.random) return shuffle(items);
   const subscriptions = storage.get('subscriptions', []);
   const state = {history:storage.get('history', []), liked:new Set(), partial:new Set(), subscribed:new Set()};
   for (const item of items) {

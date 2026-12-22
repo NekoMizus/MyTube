@@ -105,6 +105,36 @@ class RecommendationTest(SignedInTest):
     def weights(self, client):
         return page_data(client.get("/"), "recommendation")["weights"]
 
+    def test_home_shuffle_and_page_size_are_personal_and_validated_together(self):
+        def counts(client):
+            weights = self.weights(client)
+            return weights["shuffle_count"], weights["page_size"]
+
+        self.assertEqual(counts(self.viewer), (200, 50))
+        post(self.viewer, self.settings, shuffle_count=7, page_size=3)
+        self.assertEqual(counts(self.viewer), (7, 3))
+        self.assertEqual(counts(self.client), (200, 50))
+        form = self.viewer.get(self.settings).text
+        self.assertIn('name="shuffle_count" aria-label="Shuffle count" type="number"', form)
+        self.assertIn('name="page_size" aria-label="Videos per page" type="number"', form)
+        for group, size in [(0, 1), (10001, 1), (5, 0), (5, "1.5"), (5, 501)]:
+            with self.subTest(group=group, size=size):
+                post(self.viewer, self.settings, shuffle_count=group, page_size=size)
+                self.assertEqual(counts(self.viewer), (7, 3))
+        post(self.viewer, self.settings, shuffle_count=1, page_size=10)
+        self.assertEqual(counts(self.viewer), (1, 10))
+
+    def test_home_counts_respect_policy_and_disabled_paging_uses_default(self):
+        policy = "/settings/algorithm"
+        post(self.client, policy, enabled_shuffle_count="allow", max_shuffle_count=100,
+             enabled_page_size="allow", min_page_size=60)
+        weights = self.weights(self.viewer)
+        self.assertEqual((weights["shuffle_count"], weights["page_size"]), (100, 60))
+        post(self.client, policy, enabled_shuffle_count="deny", enabled_page_size="deny")
+        post(self.viewer, self.settings, shuffle_count=5, page_size=2)
+        weights = self.weights(self.viewer)
+        self.assertEqual((weights["shuffle_count"], weights["page_size"]), (0, 50))
+
     def test_policy_bounds_clamp_existing_settings_and_validate_changes(self):
         policy = "/settings/algorithm"
         post(self.viewer, self.settings, channel=19, tags=-6, advanced="on", history=4, random=1)
