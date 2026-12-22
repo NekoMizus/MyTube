@@ -13,7 +13,7 @@ from .catalog import CHANNEL_ID, number, public_asset, save_listing_details, sum
 from .channels import MAX_IMAGE, cache_images, save_images
 from .features import sort_entries
 from .jobs import submit
-from .library import card, sync_library, video_thumbnail
+from .library import card, related_listing, sync_library, video_thumbnail
 from .providers import listing_options, metadata, youtube_js
 from .sources import NICO_ID, VIDEO_ID, YOUTUBE_ID
 from .storage import video_folder
@@ -329,10 +329,7 @@ def fields(current=None):
 
 
 def save_suggestion(db, video_id):
-    row = db.execute("""
-        SELECT * FROM related_cards WHERE id = ?
-        ORDER BY thumbnail IS NULL, channel_id IS NULL, details IS NULL LIMIT 1
-    """, (video_id,)).fetchone()
+    row = related_listing(db, video_id)
     if not row:
         listing = seeded_listing(video_id)
         if not listing:

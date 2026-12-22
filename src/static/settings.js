@@ -40,7 +40,13 @@ function paintGlow() {
 }
 glow.hidden = !storage.get('ambient', true);
 poster.onload = paintGlow;
-if (info.poster) poster.src = info.poster;
+export function updatePoster() {
+  if (info.poster) {
+    if (video.getAttribute('poster') !== info.poster) video.poster = info.poster;
+    poster.src = info.poster;
+  }
+}
+updatePoster();
 video.addEventListener('timeupdate', paintGlow);
 video.addEventListener('loadeddata', paintGlow);
 

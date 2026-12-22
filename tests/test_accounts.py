@@ -219,6 +219,7 @@ class AccountsTest(SignedInTest):
         page = member.get("/watch")
         self.assertIn(b"download.js", page.data)
         self.assertNotIn(b"restricted comment", page.data)
+        self.assertEqual(member.get("/watch", headers={"Accept": "application/json"}).json["comments"], [])
         self.assertNotIn(b'id="comments"', page.data)
         self.assertEqual(member.post(route, headers=headers).status_code, 204)
         download.assert_called_once_with(folder)

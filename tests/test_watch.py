@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 import subprocess
+from threading import Event
+import time
 import unittest
 from unittest.mock import patch
 
@@ -118,6 +120,84 @@ class WatchTest(SignedInTest):
         self.assertFalse(parsed.ydl_opts["getcomments"])
         return parsed.ydl_opts
 
+    def test_metadata_only_watch_is_readable_before_download(self):
+        self.video.unlink()
+        self.write_json(".info.json", {"title": "Early title", "description": "Details",
+                                     "related": [{"id": "22222222222", "title": "Next"}]})
+        self.write_json(".comments.json", [{"id": "one", "text": "Saved comment"}])
+        self.base.with_suffix(".webp").write_bytes(b"poster")
+        path = "/watch?v=" + self.id
+        html = self.client.get(path).text
+        self.assertIn('id="player"', html)
+        player = html.split('id="player"', 1)[1].split("</section>")[0]
+        self.assertIn('id="download"', player)
+        self.assertIn("Downloading video…", player)
+        self.assertIn('poster="' + self.path + '.webp"', player)
+        self.assertNotIn('src=""', player)
+        self.assertIn("<h1>Early title</h1>", html)
+        data = self.page(path)
+        self.assertFalse(data["video"]["local"])
+        self.assertEqual(data["sources"], [])
+        self.assertEqual(data["comments"][0]["text"], "Saved comment")
+        self.assertEqual(data["related"][0]["title"], "Next")
+
+    @patch("subprocess.run")
+    def test_first_watch_publishes_details_before_media_and_retries_only_media(self, run):
+        self.video.unlink()
+        ready, release = Event(), Event()
+
+        def fetch(command, *, cwd, **kwargs):
+            stage = Path(cwd) / self.folder.name
+            stage.mkdir()
+            if run.call_count == 1:
+                self.assertIn("--print-to-file", command)
+                index = command.index("--print-to-file")
+                self.assertTrue(command[index + 1].startswith("before_dl:"))
+                (stage / self.video.name).write_bytes(b"partial")
+                (stage / (self.base.name + ".info.json")).write_text('{"title":"Ready","url":"private"}')
+                (stage / (self.base.name + ".jpg")).write_bytes(b"image")
+                (Path(cwd) / command[index + 2]).touch()
+                ready.set()
+                release.wait(5)
+                raise subprocess.CalledProcessError(1, command)
+            self.assertFalse(self.download_options(command)["writeinfojson"])
+            (stage / self.video.name).write_bytes(b"complete")
+
+        run.side_effect = fetch
+        headers = {"X-MyTube": "watch", "X-CSRF-Token": self.token, "Prefer": "respond-async"}
+        job = self.client.post("/watch/download/" + self.id, headers=headers)
+        self.assertEqual(job.status_code, 202)
+        try:
+            self.assertTrue(ready.wait(2))
+            for _ in range(100):
+                pending = self.client.get(job.location)
+                if pending.json.get("has_info"):
+                    break
+                time.sleep(.02)
+            self.assertEqual(pending.status_code, 202)
+            self.assertTrue(pending.json["has_info"])
+            self.assertFalse(pending.json["local"])
+            page = self.client.get("/watch?v=" + self.id, headers={"Accept": "application/json"})
+            self.assertEqual(page.json["video"]["title"], "Ready")
+            self.assertNotIn("private", page.text)
+            self.assertEqual(page.json["video"]["thumbnail"], self.path + ".jpg")
+            self.assertEqual(self.client.get(self.path + ".webm").status_code, 404)
+        finally:
+            release.set()
+            for _ in range(100):
+                if not self.app.extensions["downloads"].busy:
+                    break
+                time.sleep(.02)
+        self.assertEqual(self.client.get(job.location).status_code, 502)
+        self.assertEqual(self.page("/watch?v=" + self.id)["video"]["title"], "Ready")
+        self.assertEqual(self.download(self.id).status_code, 204)
+        self.assertEqual(self.video.read_bytes(), b"complete")
+        result = self.client.get("/watch?v=" + self.id + "&player=1", headers={"Accept": "application/json"})
+        self.assertEqual(result.json["sources"][0]["url"], self.path + ".webm")
+        self.assertNotIn("comments", result.json)
+        self.assertNotIn("related", result.json)
+        self.assertEqual(run.call_count, 2)
+
     @patch("subprocess.run")
     def test_visit_downloads_missing_video_and_metadata_once(self, run):
         self.video.unlink()
@@ -222,6 +302,10 @@ class WatchTest(SignedInTest):
             item = self.page()["related"][0]
             self.assertEqual(item["url"], "/watch?v=22222222222")
             self.assertFalse(item.get("local"))
+            preview = self.page(item["url"])
+            self.assertEqual(preview["video"]["title"], "Next")
+            self.assertFalse(preview["has_info"])
+            self.assertEqual(preview["sources"], [])
 
 
 if __name__ == "__main__":

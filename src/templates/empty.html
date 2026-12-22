@@ -10,15 +10,9 @@
 <body>
   <main class="empty">
     <a class="brand" href="/"><img src="/static/logo.svg" alt="">MyTube</a>
-    {% if download_id %}
-    <h1>Adding {{ download_id }} to your library</h1>
-    {% include "download.html" %}
-    <a href="{{ url_for('home') }}">Back to home</a>
-    {% else %}
     <h1>No local videos yet</h1>
     {% if 'download' in g.permissions %}{% include "video-form.html" %}{% endif %}
     <a href="{{ url_for('watch') }}">Refresh</a>
-    {% endif %}
   </main>
 </body>
 </html>

@@ -13,7 +13,7 @@ from .features import attach_features
 from .recommendations import filter_suggestions
 from .sources import folder_name, remote_thumbnail
 from .storage import storage_paths
-from .youniverse import seed_cards
+from .youniverse import seed_cards, seeded_listing
 
 EXTRAS = Path(__file__).parent / "extras"
 
@@ -107,6 +107,29 @@ def add_suggestions(items, video_id=None):
         key = row["id"]
         if key not in items and key != video_id:
             items[key] = card(listings[key]) if key in listings else card(row, suggestion=True)
+
+
+def related_listing(db, video_id):
+    return db.execute("""
+        SELECT * FROM related_cards WHERE id = ?
+        ORDER BY thumbnail IS NULL, channel_id IS NULL, details IS NULL LIMIT 1
+    """, (video_id,)).fetchone()
+
+
+def preview_card(db, video_id):
+    """Reuse a suggestion or batch listing without adding it to the library on GET."""
+    if row := related_listing(db, video_id):
+        return card(row, suggestion=True)
+    seed = seeded_listing(video_id)
+    if seed:
+        fields = (*SUMMARY, "id", "channel_id", "tags", "like_count", "description")
+        item = {key: seed[key] for key in fields if seed.get(key) is not None}
+        item.setdefault("channel", item["channel_id"])
+        item["thumbnail"] = remote_thumbnail(video_id)
+    else:
+        item = {"id": video_id, "title": video_id, "unknown_channel": True,
+                "channel": "Nico" if video_id.startswith("nv:") else "YouTube", "thumbnail": ""}
+    return dict(item, url=url_for("watch", v=video_id), local=False)
 
 
 def library_cards(allow_download):
@@ -208,37 +231,44 @@ def read_comments(video_id):
     return comments
 
 
-def watch_data(video_id, *, allow_download, allow_comments):
+def watch_data(video_id, *, allow_download, allow_comments, player_only=False):
     db = database()
     row = db.execute("""
         SELECT c.*, v.description, v.like_count, v.fps, v.height, v.language
         FROM video_cards c JOIN videos v USING (id)
-        WHERE c.id = ? AND c.original IS NOT NULL
+        WHERE c.id = ?
     """, (video_id,)).fetchone()
-    if not row:
+    if not allow_download and (not row or not row["original"]):
         return None
-    current = card(row)
-    for key in ("description", "like_count", "fps", "height", "language", "channel_follower_count"):
-        if row[key] is not None:
-            current[key] = row[key]
+    current = card(row) if row else preview_card(db, video_id)
+    if row:
+        for key in ("description", "like_count", "fps", "height", "language", "channel_follower_count"):
+            if row[key] is not None:
+                current[key] = row[key]
     files = {name: media_url(video_id, name) for name, in db.execute(
         "SELECT filename FROM video_files WHERE video_id = ? ORDER BY filename", (video_id,))}
     prefix = folder_name(video_id) + "."
     current["poster"] = files.get(prefix + "poster.webp", current["thumbnail"])
     current["previews"] = files.get(prefix + "previews.jpg")
-    current["chapters"] = [dict(chapter) for chapter in db.execute("""
-        SELECT title, start_time, end_time FROM chapters WHERE video_id = ? ORDER BY position
-    """, (video_id,))]
-    sources = [{"height": row["height"], "url": media_url(video_id, row["original"])}]
-    tracks, audio = [], []
+    sources, tracks, audio = [], [], []
+    if current["local"]:
+        sources.append({"height": row["height"], "url": media_url(video_id, row["original"])})
     for name, url in files.items():
         suffix = name.removeprefix(prefix)
-        if match := QUALITY.fullmatch(suffix):
+        if current["local"] and (match := QUALITY.fullmatch(suffix)):
             sources.append({"height": int(match[1]), "url": url})
         elif match := CAPTIONS.fullmatch(suffix):
             tracks.append({"lang": match[2], "dub": bool(match[1]), "url": url})
         elif match := AUDIO.fullmatch(suffix):
             audio.append({"lang": match[1], "url": url})
+    data = {"video": current, "sources": sources, "tracks": tracks, "audio": audio,
+            "has_info": bool(row and row["has_info"])}
+    if player_only:
+        # The details are already on screen. Avoid resending comments and recommendations.
+        return data
+    current["chapters"] = [dict(chapter) for chapter in db.execute("""
+        SELECT title, start_time, end_time FROM chapters WHERE video_id = ? ORDER BY position
+    """, (video_id,))]
     current["versions"] = []
     current["growth"] = []
     for version in db.execute("""
@@ -262,5 +292,4 @@ def watch_data(video_id, *, allow_download, allow_comments):
     resolve_creators([current, *related.values()])
     suggestions = filter_suggestions(related.values())
     attach_features([current, *suggestions])
-    return {"video": current, "sources": sources, "tracks": tracks, "audio": audio,
-            "comments": comments, "related": suggestions, "has_info": bool(row["has_info"])}
+    return {**data, "comments": comments, "related": suggestions}

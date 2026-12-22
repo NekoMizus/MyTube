@@ -81,9 +81,18 @@ class PlaylistTest(SignedInTest):
 
     def test_authorization_and_playlist_playback(self):
         self.discover()
+        url = self.items()[2]["url"]
+        preview = page_data(self.client.get(url), "watch")
+        self.assertEqual(preview["playlist"]["index"], 2)
+        self.assertEqual(preview["video"]["title"], "First")
+        self.assertEqual(preview["video"]["poster"], "/thumbnails/11111111111")
+        self.assertFalse(preview["has_info"])
+        self.assertEqual(preview["sources"], [])
         post(self.client, "/settings/signups", signup="open", category=1)
         member = self.app.test_client()
         signup(member, "viewer", "open")
+        self.assertEqual(member.get(url).status_code, 403)
+        self.assertEqual(member.get(url + "&player=1", headers={"Accept": "application/json"}).status_code, 403)
         self.assertEqual(member.get(self.page).status_code, 403)
         self.assertEqual(post(member, self.url + "videos").status_code, 403)
         self.assertEqual(self.client.post(self.url + "videos").status_code, 403)

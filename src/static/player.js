@@ -6,7 +6,7 @@ import { scoredLink } from './score-navigation.js';
 const video = $('#video');
 const player = $('#player');
 const timeline = $('#timeline');
-const chapters = (info.chapters || []).filter(c => Number.isFinite(c.start_time));
+let chapters = [];
 const preview = $('#preview');
 const ending = $('#ending');
 const positionKey = 'position:' + info.id;
@@ -19,6 +19,7 @@ let idleTimeout, feedbackTimeout, spinnerTimeout, countdown;
 let panelType;
 let next = data.related[0];
 let lastSave = 0;
+let pendingSeek;
 
 function control(id, name, label) {
   const node = $(id);
@@ -55,10 +56,15 @@ function feedback(text, symbol) {
 }
 
 function savePosition() {
+  if (!video.readyState) return;
   storage.set(positionKey, video.ended || video.currentTime > duration() - 2 ? 0 : video.currentTime);
 }
 
 export function seek(time) {
+  if (!video.readyState) {
+    pendingSeek = time;
+    return;
+  }
   if (video.ended) control('#play','play','Play (k)');
   ending.hidden = true;
   clearInterval(countdown);
@@ -67,6 +73,7 @@ export function seek(time) {
 }
 
 function play() {
+  if (!info.local) return;
   if (video.ended) seek(0);
   video.play().catch(error => {
     if (error.name !== 'AbortError') feedback('Press play to start');
@@ -181,13 +188,15 @@ video.addEventListener('timeupdate', () => {
     lastSave = video.currentTime;
   }
 });
-buildTimeline();
+export function updateChapters() {
+  chapters = info.chapters.filter(c => Number.isFinite(c.start_time));
+  buildTimeline();
+}
+updateChapters();
 
 function tile(node,time) {
-  if (!info.previews) {
-    node.hidden = true;
-    return;
-  }
+  node.hidden = !info.previews;
+  if (node.hidden) return;
   const interval = Math.max(5, Math.ceil(info.duration / 720));
   const index = Math.max(0, Math.floor(Math.min(time, duration() - .1) / interval));
   const rows = Math.floor(info.duration / (10 * interval)) + 1;
@@ -430,6 +439,7 @@ document.addEventListener('keydown', event => {
   const target = event.target;
   if (event.defaultPrevented || event.isComposing || $('dialog').open ||
       target.isContentEditable || target.matches('textarea,input:not([type=range])')) return;
+  if (!info.local && !['/', '?', 'n', 'p', 'medianexttrack', 'mediaprevioustrack'].includes(key)) return;
   // Shift changes the character (e.g. 1 to !), but the physical digit stays the same.
   const digit = event.shiftKey && /^(?:Digit|Numpad)?(\d)$/.exec(event.code || key);
   if (digit && !event.altKey && !event.metaKey) {
@@ -506,7 +516,7 @@ if (navigator.mediaSession) {
 
 const params = new URLSearchParams(location.search);
 function start() {
-  const time = params.has('t') ? parseFloat(params.get('t')) : storage.get(positionKey, 0);
+  const time = pendingSeek ?? (params.has('t') ? parseFloat(params.get('t')) : storage.get(positionKey, 0));
   if (time > 0 && time < duration()) seek(time);
   if (params.has('play')) play();
 }

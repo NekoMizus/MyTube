@@ -1,5 +1,6 @@
 """Stage, validate and publish only the requested playback assets."""
 
+from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import datetime
 import json
 from pathlib import Path
@@ -29,6 +30,9 @@ def extract(temp, folder, kind, *args, stdout=subprocess.DEVNULL, suffix=""):
     else:
         program = ["-m", "yt_dlp"]
     flags = [] if kind == "comments" else ["--no-write-comments"]
+    if kind == "watch":
+        # before_dl runs after yt-dlp has closed both the thumbnail and info JSON.
+        flags.extend(["--print-to-file", "before_dl:%(id)s", "metadata.ready", "--no-simulate"])
     subprocess.run(
         [sys.executable, *program, "--ignore-config", "--no-plugin-dirs",
          "--config-locations", str(CONFIG / (kind + ".conf")), *flags,
@@ -56,16 +60,27 @@ def publish_images(stage, folder):
     return False
 
 
-def fetch_metadata(temp, folder, *, with_video):
+def fetch_metadata(temp, folder, *, video_worker=None):
     key = folder_key(folder)
     stage = Path(temp) / folder.name
 
     def from_dlp():
-        extract(temp, folder, "watch" if with_video else "metadata")
+        pending = None
+        if video_worker:
+            pending = video_worker.submit(extract, temp, folder, "watch")
+            marker = Path(temp) / "metadata.ready"
+            while not pending.done() and not marker.exists():
+                wait([pending], timeout=.2)
+            if not marker.exists():
+                pending.result()  # Extraction failures can still use the fallback reader.
+        else:
+            extract(temp, folder, "metadata")
         details = video_info(stage)
         if not details:
+            if pending:
+                pending.result()  # Finish using the stage before provider fallback.
             raise OSError("Missing metadata")
-        return details
+        return details, pending
 
     def from_js():
         if stage.exists():
@@ -81,7 +96,7 @@ def fetch_metadata(temp, folder, *, with_video):
         if image:
             mime, data = image
             (stage / (folder.name + "." + mime.split("/")[1])).write_bytes(data)
-        return details
+        return details, None
 
     if source(key) == "nv":
         return from_dlp()
@@ -89,32 +104,37 @@ def fetch_metadata(temp, folder, *, with_video):
 
 
 def download(folder, *, update=False):
-    """Only a watch visit may fetch missing media. Combine first-time assets into one extraction."""
+    """Publish watch details as soon as available, keeping unfinished media in staging."""
     key = folder_key(folder)
     info = None if update else known_info(key)
     needs_video = not original(folder) and not update
     if not needs_video and info:
         return
-    with staging() as temp:
+    with staging() as temp, ThreadPoolExecutor(max_workers=1) as worker:
         stage = Path(temp) / folder.name
-        details = None if info else fetch_metadata(temp, folder, with_video=needs_video)
+        pending = None
+        if not info:
+            info, pending = fetch_metadata(temp, folder, video_worker=worker if needs_video else None)
+            # A pasted ID may reveal its topic only after the first extraction.
+            if not folder.exists():
+                folder = video_folder(key, topic=info.get("topic"))
+            ensure_folder(folder)
+            publish_images(stage, folder)
+            publish(stage / (folder.name + ".info.json"), folder)
+            index_download(folder, info)
         if needs_video:
-            if not original(stage):
+            if pending:
+                pending.result()
+            else:
                 extract(temp, folder, "video")
             media = original(stage)
             if not media or not media.stat().st_size:
                 raise OSError("Missing video")
-        # A pasted ID may reveal its topic only after the first extraction.
-        if details and not folder.exists():
-            folder = video_folder(key, topic=details.get("topic"))
-        ensure_folder(folder)
-        if not info:
-            publish_images(stage, folder)
-            publish(stage / (folder.name + ".info.json"), folder)
-        if needs_video:
+            ensure_folder(folder)
             publish(media, folder)
-            previews(folder, (details or info)["duration"])
-        index_download(folder, details)
+            index_download(folder)
+            previews(folder, info["duration"])
+            index_download(folder)
 
 
 def thumbnail_cached(video_id):

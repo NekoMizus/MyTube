@@ -44,8 +44,6 @@ img,svg {display:block}
 .empty>a:last-child,.prose a,.timestamp {color:var(--link)}
 #download {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0;line-height:1.5}
 #download progress {width:90px;accent-color:var(--accent)}
-.empty #download {flex-direction:column;align-items:start}
-.empty #download progress {width:100%}
 /* Masthead */
 header,.header-group,.brand,#search {display:flex;align-items:center}
 header {height:56px;background:var(--bg);position:sticky;top:0;z-index:10;padding:0 24px 0 16px;justify-content:space-between;gap:32px}
@@ -264,6 +262,8 @@ kbd {font:500 14px Roboto,sans-serif;color:#ccc;white-space:nowrap}
   header .header-group {gap:1px}
   header .brand img {width:30px}
   header .brand {font-size:20px}
+  .actions {gap:6px}
+  .actions .pill:not(.circle) {padding-inline:8px}
   .actions #save span {display:none}
   .comment .avatar {width:30px;height:30px}
 }

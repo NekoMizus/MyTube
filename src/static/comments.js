@@ -141,7 +141,7 @@ function comment(row, replies, parentId) {
     body.querySelector(':scope > .editor')?.remove();
     const form = el('div');
     actions.after(form);
-    editor(form,parentId,() => render(parentId),existing);
+    editor(form,parentId,() => renderComments(parentId),existing);
   }
   const actions = el('div','comment-actions',like,count,dislike,button('Reply',() => compose(),'pill'));
   if (row.is_favorited) {
@@ -162,7 +162,7 @@ function comment(row, replies, parentId) {
         }
         posts.splice(0,posts.length,...keep);
         storage.set(postKey, posts);
-        render(parentId);
+        renderComments(parentId);
       }));
     }
     menu(options,...items);
@@ -182,7 +182,7 @@ function comment(row, replies, parentId) {
   return article;
 }
 
-function render(expandId) {
+export function renderComments(expandId) {
   const rows = posts.concat(data.comments);
   $('#comment-count').textContent = rows.length.toLocaleString('en-US') + (rows.length === 1 ? ' Comment' : ' Comments');
   const roots = rows.filter(r => !r.parent || r.parent === 'root');
@@ -200,14 +200,14 @@ function render(expandId) {
 }
 
 $('#sort')?.addEventListener('click', () => {
-  const choose = value => { newest = value; render(); };
+  const choose = value => { newest = value; renderComments(); };
   menu($('#sort'),menuItem(!newest ? 'check' : '', 'Top comments', () => choose(false)),
        menuItem(newest ? 'check' : '', 'Newest first', () => choose(true)));
 });
 if ($('#comments')) {
-  editor($('#composer'),null,render);
+  editor($('#composer'),null,renderComments);
   const target = data.comments.concat(posts).find(row => '#comment-' + row.id === location.hash);
   if (target) $('#comments').classList.add('all');
-  render(target?.parent);
+  renderComments(target?.parent);
   if (target) requestAnimationFrame(() => document.getElementById('comment-' + target.id)?.scrollIntoView({block:'center'}));
 }

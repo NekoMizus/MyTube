@@ -118,17 +118,19 @@ def create_app(config=None):
         if folder.is_dir():
             index_download(folder)
         can_download = "download" in g.permissions
-        data = watch_data(video_id, allow_download=can_download, allow_comments="comments" in g.permissions)
+        as_json = request.accept_mimetypes.best == "application/json"
+        data = watch_data(video_id, allow_download=can_download, allow_comments="comments" in g.permissions,
+                          player_only=as_json and request.args.get("player") == "1")
         if not data:
-            if not can_download:
-                return render_template("denied.html", message="You can only watch videos already in the library."), 403
-            return render_template("empty.html", download_id=video_id)
-        data["playlist"] = playback(request.args.get("list"), video_id)
-        has_info = data.pop("has_info")
+            return render_template("denied.html", message="You can only watch videos already in the library."), 403
+        complete = data["video"]["local"] and data["has_info"]
         image = data["video"]["thumbnail"]
-        data["needs_thumbnail"] = can_download and has_info and (not image or image.endswith(".poster.webp"))
+        data["needs_thumbnail"] = can_download and complete and (not image or image.endswith(".poster.webp"))
+        if as_json:
+            return {"user": g.user["id"], **data}
+        data["playlist"] = playback(request.args.get("list"), video_id)
         return render_template("watch.html", data=data,
-                               download_id=video_id if can_download and not has_info else None)
+                               download_id=video_id if can_download and not complete else None)
 
     @app.post("/watch/download/<video_id>")
     def download_video(video_id):

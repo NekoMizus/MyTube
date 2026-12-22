@@ -15,7 +15,7 @@
     <canvas width="40" height="24" id="glow" aria-hidden="true"></canvas>
     <section id="player" aria-label="Video player" tabindex="0">
       <video id="video" playsinline preload="metadata" {% if video.poster %}poster="{{ video.poster }}"{% endif %}
-        src="{{ data.sources[0].url }}" aria-label="{{ video.title }}">
+        {% if video.local %}src="{{ data.sources[0].url }}"{% endif %} aria-label="{{ video.title }}">
         {% for track in data.tracks %}
         <track src="{{ track.url }}" kind="subtitles" srclang="{{ track.lang }}" label="{{ track.lang }}">
         {% endfor %}
@@ -25,7 +25,7 @@
       <div id="buffering" hidden></div>
       <div id="ending" hidden></div>
       <div id="screen-title">{{ video.title }}</div>
-      <div id="controls">
+      <div id="controls" {% if not video.local %}hidden{% endif %}>
         <div id="timeline" role="slider" aria-label="Seek" tabindex="0" aria-valuemin="0">
           <div id="preview" hidden><div class="tile"></div><strong></strong><span></span></div>
           <div id="track"><div id="segments"></div><span id="marker"></span></div>
@@ -53,12 +53,13 @@
         </div>
       </div>
       <div id="settings-menu" class="popup" hidden></div>
+      {% if not video.local %}{% include "download.html" %}{% endif %}
     </section>
   </div>
   <section id="details" aria-label="Video details">
     <h1>{{ video.title }}</h1>
   {{ telemetry_notice() }}
-    {% if download_id %}{% include "download.html" %}{% endif %}
+    {% if download_id and video.local %}{% include "download.html" %}{% endif %}
     <div class="meta">
       <div class="owner">
         <a id="channel" {% if not video.unknown_channel %}href="{{ url_for('home', channel=video.channel_id or video.uploader_id or video.channel) }}"{% endif %}>

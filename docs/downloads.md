@@ -38,8 +38,14 @@ Nico uses yt-dlp for videos and Nico’s own pages and APIs for creator data.
 Enter a YouTube ID or a Nico video ID such as `sm9`. You can also open
 `/watch?nv=sm9` or use `nv:sm9` to distinguish an ambiguous 11-character
 ID from YouTube. Nico downloads use the prefix `nv`. Only a watch visit
-fetches missing media. FFmpeg builds seek previews with up to 720 frames.
-Missing thumbnails can be repaired separately.
+fetches missing media.
+
+Watch shows saved details or a listing immediately. On a first visit,
+the title, description, thumbnail and related videos appear as they become
+available. The player shows **Downloading video…** until the file is ready.
+Playback controls appear without reloading the page, even while FFmpeg
+builds seek previews (up to 720 frames). If the video download fails,
+**Retry** reuses saved details. Missing thumbnails can be repaired separately.
 
 Expand the description, enter a language code such as `es` or `pt-BR`, and
 choose **Get subtitles** or **Get dub**. Only tracks offered by the source

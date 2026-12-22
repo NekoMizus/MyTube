@@ -77,8 +77,8 @@ def submit(kind, **params):
     return status(job_id)
 
 
-def waiting(job_id):
-    return {"id": job_id}, 202, {"Location": url_for("jobs.status", job_id=job_id), "Retry-After": "2"}
+def waiting(job_id, **progress):
+    return {"id": job_id, **progress}, 202, {"Location": url_for("jobs.status", job_id=job_id), "Retry-After": "2"}
 
 
 @jobs.get("/jobs/<int:job_id>")
@@ -86,13 +86,17 @@ def status(job_id):
     if job_id >= 2**63:
         abort(404)
     job = database().execute("""
-        SELECT id, kind, state, result, status FROM jobs WHERE id = ? AND
+        SELECT id, kind, state, payload, result, status FROM jobs WHERE id = ? AND
         (? OR user_id = ? OR EXISTS (SELECT 1 FROM job_followers WHERE job_id = jobs.id AND user_id = ?))
     """, (job_id, g.admin, g.user["id"], g.user["id"])).fetchone()
     if not job:
         abort(404)
     if job["state"] in ("queued", "running"):
         current_app.extensions["bulk" if job["kind"] == "youniverse" else "downloads"].start()
+        if job["kind"] == "watch" and "download" in g.permissions:
+            video_id = json.loads(job["payload"])["video_id"]
+            row = database().execute("SELECT has_info, original FROM videos WHERE id = ?", (video_id,)).fetchone()
+            return waiting(job_id, has_info=bool(row and row["has_info"]), local=bool(row and row["original"]))
         return waiting(job_id)
     return json.loads(job["result"]), job["status"]
 
