@@ -1,7 +1,7 @@
 import { hasHidden, hideOptions, suggestions } from './discovery.js';
 import { $, data, feedSettings, info, el, icon, button, clock, compact, ago, menuItem, menu, modal, toast, storage, shortcuts } from './ui.js';
 import { seek, openPanel, goTo, setNext, setPlaybackMode } from './player.js';
-import { matches, searchLink, setupHeader, setupTopicScroll, share, toggleList, addToPlaylist } from './browse.js';
+import { matches, searchLink, setupHeader, setupTopicScroll, share, toggleSaved, savedItems, addToPlaylist } from './browse.js';
 import { isSubscribed, setupSubscription } from './channel.js';
 import { creatorKey } from './ranking.js';
 import { prose } from './comments.js';
@@ -19,8 +19,7 @@ const stats = $('#stats');
 const description = info.description || '';
 
 function save(item) {
-  const added = toggleList(saved,'saved',item.id);
-  toast(added ? 'Saved to Watch later' : 'Removed from Watch later');
+  toggleSaved(saved, item);
   updateSave();
 }
 
@@ -235,7 +234,7 @@ async function withLibrary(action) {
   action();
 }
 
-const watchLater = () => withLibrary(() => showList('Watch later', list.filter(v => saved.includes(v.id))));
+const watchLater = () => withLibrary(() => showList('Watch later', savedItems(list, saved)));
 const subscribed = () => {
   const subscriptions = storage.get('subscriptions', []);
   return list.filter(v => isSubscribed(subscriptions, v) ||

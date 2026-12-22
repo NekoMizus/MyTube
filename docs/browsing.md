@@ -24,7 +24,9 @@ file from your device in **Create** opens a temporary preview.
 
 History, progress, ratings, subscriptions, saved videos
 and new comments stay in this browser, separated by MyTube account. The
-admin keeps the browser’s existing library preferences and history. Shared
+browser keeps a short preview for each saved remote video so **Watch later**
+still works when Home shows a different sample. Removing it clears the preview.
+The admin keeps the browser’s existing library preferences and history. Shared
 links point to your local server and require sign-in.
 
 ## Channels

@@ -1,6 +1,6 @@
 import { hasHidden, hideOptions, restore, suggestions } from './discovery.js';
-import { $, data, el, icon, button, clock, compact, ago, menuItem, menu, modal, storage, storagePrefix, toast, search } from './ui.js';
-import { matches, searchLink, setupHeader, setupTopicScroll, share, toggleList, addToPlaylist } from './browse.js';
+import { $, data, el, icon, button, clock, compact, ago, menuItem, menu, modal, storage, storagePrefix, search } from './ui.js';
+import { matches, searchLink, setupHeader, setupTopicScroll, share, toggleSaved, savedItems, addToPlaylist } from './browse.js';
 import { addChannel, discoverChannel, channelKey, channelUrl, isSubscribed, showProfile } from './channel.js';
 
 const { videos } = data;
@@ -164,7 +164,7 @@ function card(item, saved) {
   const photo = el('a','',avatar(item));
   photo.tabIndex = -1;
   photo.ariaLabel = item.channel;
-  if (!item.unknown_channel) author.href = photo.href = channelUrl(channels.get(owner(item)));
+  if (!item.unknown_channel) author.href = photo.href = channelUrl(channels.get(owner(item)) || item);
 
   const stats = [];
   if (item.view_count != null) stats.push(compact(item.view_count) + (item.view_count === 1 ? ' view' : ' views'));
@@ -173,8 +173,7 @@ function card(item, saved) {
 
   const saveLabel = () => saved.includes(item.id) ? 'Remove from Watch later' : 'Save to Watch later';
   function save() {
-    const added = toggleList(saved, 'saved', item.id);
-    toast(added ? 'Saved to Watch later' : 'Removed from Watch later');
+    toggleSaved(saved, item);
     if (feed === 'saved') render();
     else updateSave();
   }
@@ -273,7 +272,7 @@ function render() {
       hint = 'Subscribe to a channel on the watch page to see its videos here.';
       break;
     case 'saved':
-      items = videos.filter(v => saved.includes(v.id));
+      items = savedItems(videos, saved);
       hint = 'Choose Save to Watch later from a video’s menu.';
       break;
     case 'liked':

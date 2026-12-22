@@ -1,12 +1,33 @@
 import { $, feedSettings, el, button, menuItem, modal, copy, toast, storage, search, clock } from './ui.js';
 import { addChannel } from './channel.js';
 
-export function toggleList(collection, key, value) {
-  const index = collection.indexOf(value);
-  if (index >= 0) collection.splice(index,1);
-  else collection.push(value);
-  storage.set(key,collection);
-  return index === -1;
+export function toggleSaved(saved, item) {
+  const index = saved.indexOf(item.id);
+  if (index >= 0) saved.splice(index, 1);
+  else saved.push(item.id);
+  storage.set('saved', saved);
+  // YouNiverse samples and related lists change. Keep only the public card
+  // fields needed when this remote video is missing from a later page.
+  const cards = storage.get('saved-cards', []).filter(card => card?.id !== item.id);
+  if (index < 0 && !item.local) {
+    const { id, title, channel, channel_id, uploader_id, unknown_channel, duration, view_count, timestamp } = item;
+    cards.push({ id, title, channel, channel_id, uploader_id, unknown_channel, duration, view_count, timestamp });
+  }
+  storage.set('saved-cards', cards);
+  toast(index < 0 ? 'Saved to Watch later' : 'Removed from Watch later');
+}
+
+export function savedItems(list, saved) {
+  const items = new Map(list.map(item => [item.id, item]));
+  if ($('#create')) {
+    for (const card of storage.get('saved-cards', [])) {
+      if (typeof card?.id !== 'string' || items.has(card.id) || !/^(?:[\w-]{11}|nv:(?:[a-z]{2})?\d{1,18})$/.test(card.id)) continue;
+      if (typeof card.title !== 'string' || typeof card.channel !== 'string' || !card.channel) continue;
+      const thumbnail = card.id.startsWith('nv:') ? '' : 'https://i.ytimg.com/vi/' + card.id + '/mqdefault.jpg';
+      items.set(card.id, {...card, local:false, url:'/watch?v=' + encodeURIComponent(card.id), thumbnail});
+    }
+  }
+  return saved.map(id => items.get(id)).filter(Boolean);
 }
 
 export function share(item, video) {
