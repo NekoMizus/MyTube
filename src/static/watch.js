@@ -3,6 +3,7 @@ import { $, data, feedSettings, info, el, icon, button, clock, compact, ago, men
 import { seek, openPanel, goTo, setNext, setPlaybackMode } from './player.js';
 import { matches, searchLink, setupHeader, setupTopicScroll, share, toggleList, addToPlaylist } from './browse.js';
 import { isSubscribed, setupSubscription } from './channel.js';
+import { creatorKey } from './ranking.js';
 import { prose } from './comments.js';
 import { track } from './telemetry.js';
 import { downloadJob } from './jobs.js';
@@ -172,12 +173,13 @@ function recommendation(item) {
 
 const filters = $('#filters');
 const byChannel = 'From ' + info.channel;
+const sameChannel = item => !info.unknown_channel && creatorKey(item) === creatorKey(info);
 let topic = 'All';
 function recommendations() {
   const items = suggestions(data.related, info);
   setNext(data.playlist ? data.playlist.items[data.playlist.index + 1] : items[0]);
   const results = items.filter(v => topic === 'All' || v.topic === topic ||
-    (topic === byChannel && v.channel === info.channel) || (topic === 'Downloads' && v.local));
+    (topic === byChannel && sameChannel(v)) || (topic === 'Downloads' && v.local));
   $('#recommendations').replaceChildren(...results.map(recommendation));
   for (const option of filters.children) option.ariaPressed = String(option.textContent === topic);
   if (hasHidden()) {
@@ -185,7 +187,7 @@ function recommendations() {
   }
 }
 const topics = new Set(['All']);
-if (data.related.some(v => v.channel === info.channel)) topics.add(byChannel);
+if (data.related.some(sameChannel)) topics.add(byChannel);
 if (data.related.some(v => v.local)) topics.add('Downloads');
 for (const item of data.related) if (item.topic) topics.add(item.topic);
 for (const name of topics) {
@@ -237,7 +239,7 @@ const watchLater = () => withLibrary(() => showList('Watch later', list.filter(v
 const subscribed = () => {
   const subscriptions = storage.get('subscriptions', []);
   return list.filter(v => isSubscribed(subscriptions, v) ||
-    (v.channel === info.channel && isSubscribed(subscriptions, info)));
+    (sameChannel(v) && isSubscribed(subscriptions, info)));
 };
 function accountMenu(anchor) {
   menu(anchor,$('#account-options').content.cloneNode(true),

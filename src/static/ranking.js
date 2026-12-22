@@ -4,10 +4,12 @@ import { periods } from './telemetry.js';
 const normalized = term => term.normalize('NFKC').toLowerCase().trim();
 const strength = (value, ceiling) => Math.min(1, Math.log1p(Math.max(0, value || 0)) / Math.log1p(ceiling));
 
+export const creatorKey = item => item.unknown_channel ? null : item.channel_id || (item.uploader_id || item.channel)?.toLowerCase();
+
 function features(item) {
   return {
     id: item.id,
-    creator: item.channel_id || item.uploader_id || item.channel,
+    creator: creatorKey(item),
     keywords: new Set(normalized(item.title || '').match(/[\p{L}\p{N}]+/gu)),
     tags: new Set([...(item.tags || []), item.topic].filter(Boolean).map(normalized)),
     commenters: new Set(item.commenters),

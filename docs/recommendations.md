@@ -10,7 +10,9 @@ On a suggestion’s menu choose **Not interested** to hide a video, or
 **Don’t recommend channel** to hide a creator. Under **Settings →
 Recommendations**, remove an exclusion or add a video ID, channel ID,
 handle or name. Prefix Nico video IDs with `nv:`. These choices follow
-your account. Direct links, searches, library feeds and playlists still
+your account. MyTube matches known channel IDs to their handles. A video
+with no creator information can only be hidden individually.
+Direct links, searches, library feeds and playlists still
 work. **Restore hidden suggestions** on Home clears personal exclusions.
 
 **Admin panel → Feed policy** applies exclusions to all members, a category

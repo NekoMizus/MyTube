@@ -84,7 +84,11 @@
   {% else %}
   <section class="empty-feed" id="welcome">
     {{ icon("subscriptions") }}
-    {% if 'download' in g.permissions %}
+    {% if data.filtered %}
+    <h1>No matching suggestions</h1>
+    <p>Search the library or review your recommendation settings.</p>
+    <a class="pill" href="{{ url_for('recommendations.preferences', _anchor='exclusions') }}">Manage suggestions</a>
+    {% elif 'download' in g.permissions %}
     <h1>Watch your first video</h1>
     {% include "video-form.html" %}
     <button class="pill" id="first-channel">{{ icon("plus") }}Add a channel</button>

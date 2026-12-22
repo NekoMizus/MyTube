@@ -69,16 +69,17 @@ def card(row, *, suggestion=False):
     local = not suggestion and bool(row["original"])
     item.update(id=key, url=url_for("watch", v=key), local=local)
     item["title"] = item.get("title") or key
-    item["channel"] = item.get("channel") or ("Local video" if local else "Nico" if key.startswith("nv:") else "YouTube")
+    if row["channel_id"]:
+        item["channel_id"] = row["channel_id"]
+    creator = item.get("channel") or item.get("uploader_id") or item.get("channel_id")
+    if not creator:
+        item["unknown_channel"] = True
+    item["channel"] = creator or ("Local video" if local else "Nico" if key.startswith("nv:") else "YouTube")
     if suggestion:
         if row["details"]:
             item.update(json.loads(row["details"]))
-        if row["channel_id"]:
-            item["channel_id"] = row["channel_id"]
         item["thumbnail"] = media_url(row["video_id"], row["thumbnail"]) if row["thumbnail"] else remote_thumbnail(key)
         return item
-    if row["channel_id"]:
-        item["channel_id"] = row["channel_id"]
     if row["channel_follower_count"] is not None:
         item["channel_follower_count"] = row["channel_follower_count"]
     if row["cached_avatar"]:
@@ -117,6 +118,33 @@ def library_cards(allow_download):
     """, (allow_download,))
 
 
+def resolve_creators(items, profiles=None):
+    """Join handle-only suggestions to known channels without guessing from display names."""
+    if profiles is None:
+        profiles = database().execute("""
+            SELECT id AS channel_id, handle AS uploader_id FROM channels WHERE handle LIKE '@%'
+        """)
+    ids = {}
+    handles = {}
+    for row in profiles:
+        if row["uploader_id"]:
+            handles[row["channel_id"]] = row["uploader_id"]
+    for item in items:
+        if item.get("channel_id") and item.get("uploader_id"):
+            handles.setdefault(item["channel_id"], item["uploader_id"])
+    for key, handle in handles.items():
+        if handle.startswith("@"):
+            alias = handle.casefold()
+            if ids.setdefault(alias, key) != key:
+                ids[alias] = None
+    for item in items:
+        handle = item.get("uploader_id")
+        if handle and not item.get("channel_id") and (key := ids.get(handle.casefold())):
+            item["channel_id"] = key
+        elif not handle and (handle := handles.get(item.get("channel_id"))):
+            item["uploader_id"] = handle
+
+
 def home_data(*, allow_download, channel, query=None):
     sync_library()
     items = {row["id"]: card(row) for row in library_cards(allow_download)}
@@ -145,10 +173,11 @@ def home_data(*, allow_download, channel, query=None):
             profile["avatar"] = url_for("channels.thumbnail", key=row["id"])
         channels.append(profile)
     videos = list(items.values())
+    resolve_creators(videos, channels)
     if not query and not channel and request.args.get("feed") not in ("history", "downloads", "subscriptions", "saved", "liked"):
         videos = filter_suggestions(videos)
         attach_features(videos)
-    return {"videos": videos, "channels": channels}
+    return {"videos": videos, "channels": channels, "filtered": bool(items) and not videos}
 
 
 def library_choices(allow_download):
@@ -230,6 +259,7 @@ def watch_data(video_id, *, allow_download, allow_comments):
     """, (video_id, video_id))}
     if allow_download:
         add_suggestions(related, video_id)
+    resolve_creators([current, *related.values()])
     suggestions = filter_suggestions(related.values())
     attach_features([current, *suggestions])
     return {"video": current, "sources": sources, "tracks": tracks, "audio": audio,

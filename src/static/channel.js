@@ -1,16 +1,21 @@
 import { downloadJob } from './jobs.js';
 import { $, button, compact, el, icon, modal, storage, toast } from './ui.js';
 
-export const channelKey = item => item.channel_id || item.uploader_id || item.channel;
+export const channelKey = item => item.unknown_channel ? null : item.channel_id || item.uploader_id || item.channel;
 export const channelUrl = item => '/?channel=' + encodeURIComponent(channelKey(item));
 
 // Subscriptions saved before channel IDs were available use handles or display names.
 export function isSubscribed(subscriptions, item) {
+  if (!item || item.unknown_channel) return false;
   return subscriptions.includes(channelKey(item)) || subscriptions.includes(item.uploader_id || item.channel);
 }
 
 export function setupSubscription(item) {
   const sub = $('#subscribe');
+  if (item.unknown_channel) {
+    sub.hidden = true;
+    return;
+  }
   function render() {
     const joined = isSubscribed(storage.get('subscriptions', []), item);
     sub.classList.toggle('white', !joined);

@@ -82,7 +82,7 @@ def collect(payload):
 
 def subjects(item):
     creator = item.get("channel_id") or item.get("uploader_id") or item.get("channel")
-    result = {"creator:" + creator} if creator else set()
+    result = {"creator:" + creator} if creator and not item.get("unknown_channel") else set()
     for tag in [item.get("topic"), *item.get("tags", [])]:
         if tag:
             result.add("tag:" + tag.strip().casefold())

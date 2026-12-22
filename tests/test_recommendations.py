@@ -2,7 +2,7 @@ import json
 from unittest.mock import patch
 
 from support import SignedInTest, post, signup
-from test_channels import page_data
+from test_channels import CHANNEL, page_data
 
 
 class RecommendationTest(SignedInTest):
@@ -71,6 +71,35 @@ class RecommendationTest(SignedInTest):
         self.assertIn("4" * 11, self.viewer.get(self.settings).text)
         post(self.client, self.admin, scope="category:1", action="remove", id=1)
         self.assertIn("2" * 11, self.ids(self.viewer))
+
+    def test_channel_id_matches_handle_only_on_both_pages(self):
+        from src.accounts import database
+        self.client.get("/")
+        with self.app.app_context(), database() as db:
+            db.execute("INSERT INTO channels(id, name, handle) VALUES (?, 'Pets', '@PetS')", (CHANNEL,))
+        related = page_data(self.client.get("/watch?v=11111111111"), "watch")["related"]
+        self.assertEqual([item["channel_id"] for item in related], [CHANNEL, CHANNEL])
+        post(self.client, self.mine, kind="channel", target=CHANNEL)
+        self.assertEqual(self.ids(self.client), ["1" * 11, "4" * 11])
+        self.assertEqual(self.related(self.client), [])
+        for path in ("/?q=+++", "/?channel=+++", "/?feed=unknown"):
+            self.assertEqual(self.ids(self.client, path), self.ids(self.client))
+        self.assertIn("5" * 11, self.ids(self.client, "/?q=Pets"))
+        post(self.client, self.mine, kind="channel", target="@music")
+        home = self.client.get("/")
+        self.assertEqual(page_data(home)["videos"], [])
+        self.assertIn("No matching suggestions", home.text)
+        self.assertNotIn("Watch your first video", home.text)
+
+    def test_placeholder_names_are_not_creators(self):
+        base = self.root / "yt00000000000"
+        base.mkdir()
+        (base / (base.name + ".webm")).touch()
+        post(self.viewer, self.mine, kind="channel", target="Local video")
+        first = page_data(self.viewer.get("/"))["videos"][0]
+        self.assertEqual(first["id"], "0" * 11)
+        self.assertTrue(first["unknown_channel"])
+        self.assertNotIn("channel=Local", self.viewer.get(first["url"]).text)
 
     def weights(self, client):
         return page_data(client.get("/"), "recommendation")["weights"]

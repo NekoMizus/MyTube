@@ -1,11 +1,11 @@
 import { feedSettings as settings, menuItem, storage, toast } from './ui.js';
-import { rank, shuffle } from './ranking.js';
+import { creatorKey, rank, shuffle } from './ranking.js';
 import { channelKey, isSubscribed } from './channel.js';
 
 const hidden = new Set(storage.get('dismissed', []));
 const muted = new Set();
 export const hasHidden = () => settings.personal || hidden.size > 0 || muted.size > 0;
-const visible = item => !hidden.has(item.id) && !muted.has(channelKey(item));
+const visible = item => !hidden.has(item.id) && !muted.has(creatorKey(item));
 
 async function change(body) {
   try {
@@ -36,16 +36,16 @@ export function hideOptions(item, render) {
     const video = kind === 'video';
     const target = video ? item.id : channelKey(item);
     if (await change(new URLSearchParams({kind, target, label:video ? item.title : item.channel}))) {
-      (video ? hidden : muted).add(target);
+      if (video) hidden.add(target);
+      else muted.add(creatorKey(item));
       settings.personal = true;
       render();
       toast('Suggestion hidden. Manage exclusions in Settings.');
     }
   }
-  return [
-    menuItem('close', 'Not interested', () => hide('video')),
-    menuItem('person', 'Don’t recommend channel', () => hide('channel'))
-  ];
+  const options = [menuItem('close', 'Not interested', () => hide('video'))];
+  if (!item.unknown_channel) options.push(menuItem('person', 'Don’t recommend channel', () => hide('channel')));
+  return options;
 }
 
 export async function restore() {

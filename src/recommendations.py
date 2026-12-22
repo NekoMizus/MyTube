@@ -76,9 +76,14 @@ def filter_suggestions(items):
     channels = {channel_key(row["target"]) for row in blocked if row["kind"] == "channel"}
     if not blocked:
         return list(items)
-    return [item for item in items if item["id"] not in videos and
-            not any(channel_key(item[key]) in channels for key in ("channel_id", "uploader_id", "channel")
-                    if item.get(key))]
+
+    def blocked_channel(item):
+        if item.get("unknown_channel"):
+            return False
+        return any(channel_key(item[key]) in channels for key in ("channel_id", "uploader_id", "channel")
+                   if item.get(key))
+
+    return [item for item in items if item["id"] not in videos and not blocked_channel(item)]
 
 
 def add_exclusion(db, scope, kind, target, label, visible):

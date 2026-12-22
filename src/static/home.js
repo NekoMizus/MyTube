@@ -19,11 +19,13 @@ const names = new Map(videos.filter(v => v.uploader_id).map(v => [v.channel, han
 const owner = item => item.channel_id || handles.get(item.uploader_id) || item.uploader_id ||
   names.get(item.channel) || item.channel;
 for (const item of videos) {
+  if (item.unknown_channel) continue;
   const key = owner(item);
   if (!channels.has(key)) channels.set(key, item);
   else if (item.avatar && !channels.get(key).avatar) channels.get(key).avatar = item.avatar;
 }
-const channel = handles.get(params.get('channel')) || params.get('channel');
+const requestedChannel = params.get('channel')?.trim();
+const channel = handles.get(requestedChannel) || requestedChannel;
 const feed = query ? 'search' : channel ? 'channel' : section.dataset.feed;
 const profile = channels.get(channel);
 if (feed === 'channel') discoverChannel(channel, profile);
@@ -87,7 +89,7 @@ $('#account').onclick = event => {
 };
 const subscribed = () => {
   const subscriptions = storage.get('subscriptions', []);
-  return videos.filter(item => isSubscribed(subscriptions, channels.get(owner(item)))).sort(newest);
+  return videos.filter(item => !item.unknown_channel && isSubscribed(subscriptions, channels.get(owner(item)))).sort(newest);
 };
 $('#notifications').onclick = () => {
   const links = subscribed().map(item => menuItem('play', item.title, item.url));
@@ -99,7 +101,7 @@ function avatar(item) {
   const name = item.channel;
   const node = el('span','avatar',Array.from(name)[0].toUpperCase());
   node.ariaHidden = 'true';
-  const photo = channels.get(owner(item)).avatar;
+  const photo = !item.unknown_channel && channels.get(owner(item))?.avatar;
   if (photo) {
     const image = el('img');
     image.alt = '';
@@ -162,7 +164,7 @@ function card(item, saved) {
   const photo = el('a','',avatar(item));
   photo.tabIndex = -1;
   photo.ariaLabel = item.channel;
-  author.href = photo.href = channelUrl(channels.get(owner(item)));
+  if (!item.unknown_channel) author.href = photo.href = channelUrl(channels.get(owner(item)));
 
   const stats = [];
   if (item.view_count != null) stats.push(compact(item.view_count) + (item.view_count === 1 ? ' view' : ' views'));
@@ -203,7 +205,7 @@ function newest(a,b) {
 }
 
 // Once a channel has a real upload list, don't mix in name-only suggestions.
-const uploads = feed === 'channel' ? videos.filter(v => owner(v) === channel &&
+const uploads = feed === 'channel' ? videos.filter(v => !v.unknown_channel && owner(v) === channel &&
   (!profile?.listed || v.local || v.channel_id === channel)) : [];
 let sort = 'Latest';
 if (feed === 'channel' && profile) {
@@ -289,6 +291,7 @@ function render() {
     default:
       heading = '';
       items = suggestions(videos);
+      if (!items.length) hint = 'Review your hidden suggestions in Settings or search the library.';
       if (topics.has(selected)) items = items.filter(v => v.topic === selected);
       else if (selected === 'Recently uploaded') items.sort(newest);
       else if (selected === 'Most viewed') items.sort((a,b) => (b.view_count || 0) - (a.view_count || 0));
@@ -313,7 +316,7 @@ function render() {
   more.onclick = appendVideos;
   appendVideos();
   $('#no-results').hidden = !!items.length;
-  $('#no-results h2').textContent = query ? 'No results found' : 'No videos here yet';
+  $('#no-results h2').textContent = query ? 'No results found' : feed === 'home' ? 'No matching suggestions' : 'No videos here yet';
   $('#no-results p').textContent = hint;
   const offer = $('#no-results .watch-form');
   if (offer) {

@@ -40,3 +40,13 @@ test('Watch uses only the current video, even with Home shuffle and likes enable
   assert.deepEqual(shuffle(items, () => 0), [next, alt]);
   assert.deepEqual(rank(items, settings, state).sort((a,b) => a.id.localeCompare(b.id)), items);
 });
+
+test('Creator matching ignores placeholders, folds handles and preserves case-sensitive channel IDs', () => {
+  const unknown = {id:'missing', channel:'Local video', unknown_channel:true};
+  const match = {id:'other', uploader_id:'@Music'};
+  const list = [next, unknown, match];
+  const weights = {channel:10};
+  assert.deepEqual(rank(list, weights, state, {...unknown, id:'current'}), list);
+  assert.equal(rank(list, weights, state, {id:'current', uploader_id:'@music'})[0], match);
+  assert.deepEqual(rank([unknown, next], weights, state, {id:'current', channel_id:'COOK'}), [unknown, next]);
+});
