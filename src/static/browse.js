@@ -95,7 +95,7 @@ export function setupHeader(list, onSearch) {
     if (!query.value.trim() || onSearch) e.preventDefault();
     if (!query.value.trim()) return query.focus();
     closeSearch();
-    if (onSearch) onSearch(matches(list, query.value).map(item => ({...item, url:searchLink(item.url)})));
+    if (onSearch) onSearch(query.value);
   };
   $('#mobile-search').onclick = search;
   $('#back').onclick = closeSearch;

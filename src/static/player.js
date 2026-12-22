@@ -349,8 +349,8 @@ export function goTo(item) {
 }
 function previousVideo() {
   const prev = sessionStorage.getItem(storagePrefix + 'previousVideo');
-  const item = data.related.find(item => item.local && item.url === prev);
-  if (item) goTo(item);
+  if (data.playlist) return goTo(data.playlist.items[data.playlist.index - 1]);
+  if (/^\/watch\?v=(?:[\w-]{11}|nv(?::|%3A)(?:[a-z]{2})?\d{1,18})$/.test(prev)) goTo({url:prev});
 }
 $('#next').onclick = () => goTo(next);
 function onEnd() {

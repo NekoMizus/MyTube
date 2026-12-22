@@ -1,7 +1,7 @@
 import { hasHidden, hideOptions, suggestions } from './discovery.js';
 import { $, data, feedSettings, info, el, icon, button, clock, compact, ago, menuItem, menu, modal, toast, storage, shortcuts } from './ui.js';
 import { seek, openPanel, goTo, setNext, setPlaybackMode } from './player.js';
-import { setupHeader, setupTopicScroll, share, toggleList, addToPlaylist } from './browse.js';
+import { matches, searchLink, setupHeader, setupTopicScroll, share, toggleList, addToPlaylist } from './browse.js';
 import { isSubscribed, setupSubscription } from './channel.js';
 import { prose } from './comments.js';
 import { track } from './telemetry.js';
@@ -206,14 +206,34 @@ function showList(name,items,empty='No videos here yet.') {
       if (e.ctrlKey || e.metaKey || e.shiftKey) return;
       e.preventDefault();
       $('#dialog').close();
-      if (item === info) window.scrollTo(0,0);
+      if (item.id === info.id) window.scrollTo(0,0);
       else goTo(item);
     };
     return link;
   });
   modal(name,...(content.length ? content : [el('p','secondary',empty)]));
 }
-const watchLater = () => showList('Watch later',list.filter(v => saved.includes(v.id)));
+// Load the full library only when a viewer opens one of these controls.
+let choices;
+async function withLibrary(action) {
+  choices ??= fetch('/library/choices', {mode:'same-origin', redirect:'error'}).then(async response => {
+    if (!response.ok) throw new Error();
+    const known = new Set(list.map(item => item.id));
+    for (const item of (await response.json()).videos) {
+      if (!known.has(item.id)) list.push(item);
+    }
+  });
+  try {
+    await choices;
+  } catch {
+    choices = null;
+    toast('Couldn’t open the full library. Reload to check your access.');
+    return;
+  }
+  action();
+}
+
+const watchLater = () => withLibrary(() => showList('Watch later', list.filter(v => saved.includes(v.id))));
 const subscribed = () => {
   const subscriptions = storage.get('subscriptions', []);
   return list.filter(v => isSubscribed(subscriptions, v) ||
@@ -221,16 +241,20 @@ const subscribed = () => {
 };
 function accountMenu(anchor) {
   menu(anchor,$('#account-options').content.cloneNode(true),
-    menuItem('home','Home','/'),menuItem('download','Downloads',() => showList('Downloads',list.filter(v => v.local))),
-    menuItem('bell','Subscriptions',() => showList('Subscriptions',subscribed())),
-    menuItem('clock','Watch later', watchLater),menuItem('like','Liked videos',() =>
-      showList('Liked videos',list.filter(v => storage.get('rating:' + v.id,0) === 1))),
+    menuItem('home','Home','/'),menuItem('download','Downloads',() => withLibrary(() => showList('Downloads',list.filter(v => v.local)))),
+    menuItem('bell','Subscriptions',() => withLibrary(() => showList('Subscriptions',subscribed()))),
+    menuItem('clock','Watch later', watchLater),menuItem('like','Liked videos',() => withLibrary(() =>
+      showList('Liked videos',list.filter(v => storage.get('rating:' + v.id,0) === 1)))),
     menuItem('keys','Keyboard shortcuts',shortcuts));
 }
 $('#nav').onclick = $('#account').onclick = e => accountMenu(e.currentTarget);
-$('#notifications').onclick = () => showList('Latest from your subscriptions',
-  subscribed().sort((a,b) => b.timestamp - a.timestamp),'Subscribe to a channel to see new videos here.');
+$('#notifications').onclick = () => withLibrary(() => showList('Latest from your subscriptions',
+  subscribed().sort((a,b) => b.timestamp - a.timestamp),'Subscribe to a channel to see new videos here.'));
 
-setupHeader(list, matches => {
-  showList('Search results', matches, 'No matching videos. Try a different title, channel or topic.');
-});
+setupHeader(list, query => withLibrary(() => {
+  const results = matches(list, query).map(item => ({...item, url:searchLink(item.url)}));
+  showList('Search results', results, 'No matching videos. Try a different title, channel or topic.');
+}));
+$('#query').addEventListener('focus', () => withLibrary(() => {
+  if (document.activeElement === $('#query')) $('#query').oninput();
+}), {once:true});

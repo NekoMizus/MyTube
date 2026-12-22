@@ -12,7 +12,7 @@ from src.channels import channels, refresh
 from src.download import comments, download, thumbnail, track, valid_language
 from src.events import log_request, record
 from src.jobs import DownloadQueue, submit
-from src.library import first_video, home_data, index_download, init_library, sync_library, watch_data
+from src.library import first_video, home_data, index_download, init_library, library_choices, sync_library, watch_data
 from src.playlists import playback, playlists, refresh_playlist
 from src.prepare import VIDEOS
 from src.recommendations import init_recommendations
@@ -83,6 +83,12 @@ def create_app(config=None):
         data = home_data(allow_download="download" in g.permissions, channel=request.args.get("channel"),
                          query=request.args.get("q"))
         return render_template("home.html", data=data)
+
+    @app.get("/library/choices")
+    def choices():
+        if "watch" not in g.permissions:
+            abort(403)
+        return {"videos": list(library_choices("download" in g.permissions))}
 
     @app.get("/watch")
     def watch():

@@ -127,3 +127,16 @@ class RecommendationTest(SignedInTest):
         with self.app.app_context(), database() as db:
             db.execute("UPDATE users SET comments = 0 WHERE id = 2")
         self.assertNotIn("commenters", page_data(self.viewer.get("/"))["videos"][0])
+
+    def test_watch_library_menus_stay_independent_of_suggestion_exclusions(self):
+        key = "4" * 11
+        post(self.viewer, self.mine, kind="video", target=key)
+        self.assertNotIn(key, self.related(self.viewer))
+        self.assertNotIn(key, self.ids(self.viewer))
+        choices = self.viewer.get("/library/choices").json["videos"]
+        self.assertIn(key, [item["id"] for item in choices])
+        self.assertTrue(all(item["local"] for item in choices))
+        self.assertTrue(all("description" not in item and "commenters" not in item for item in choices))
+        post(self.client, "/settings/users/2", category=1, watch="deny", download="inherit", comments="deny")
+        self.assertEqual(self.viewer.get("/library/choices").status_code, 403)
+        self.assertEqual(self.app.test_client().get("/library/choices").status_code, 302)

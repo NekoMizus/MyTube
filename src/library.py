@@ -108,15 +108,18 @@ def add_suggestions(items, video_id=None):
             items[key] = card(listings[key]) if key in listings else card(row, suggestion=True)
 
 
-def home_data(*, allow_download, channel, query=None):
-    sync_library()
-    rows = database().execute("""
+def library_cards(allow_download):
+    return database().execute("""
         SELECT * FROM video_cards
         WHERE original IS NOT NULL OR (? AND (has_info OR list_position IS NOT NULL OR EXISTS (
             SELECT 1 FROM playlist_items WHERE video_id = video_cards.id)))
         ORDER BY original IS NULL, list_position IS NOT NULL, list_position, id
     """, (allow_download,))
-    items = {row["id"]: card(row) for row in rows}
+
+
+def home_data(*, allow_download, channel, query=None):
+    sync_library()
+    items = {row["id"]: card(row) for row in library_cards(allow_download)}
     if allow_download:
         for item in seed_cards(channel, query):
             items.setdefault(item["id"], item)
@@ -146,6 +149,16 @@ def home_data(*, allow_download, channel, query=None):
         videos = filter_suggestions(videos)
         attach_features(videos)
     return {"videos": videos, "channels": channels}
+
+
+def library_choices(allow_download):
+    """Fetch small text-only entries for explicit Watch menus, separately from recommendations."""
+    sync_library()
+    fields = ("id", "channel", "uploader_id", "channel_id", "topic", "timestamp")
+    for row in library_cards(allow_download):
+        yield {**{field: row[field] for field in fields if row[field] is not None},
+               "title": row["title"] or row["id"], "local": bool(row["original"]),
+               "url": url_for("watch", v=row["id"])}
 
 
 def first_video():
