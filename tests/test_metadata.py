@@ -33,7 +33,7 @@ class MetadataTest(SignedInTest):
                "tags": ["Two"], "formats": [{"url": "private-url"}], "comments": [{"id": "x"}]}
 
         def fetch(command, cwd, **kwargs):
-            options = parse_options(command[3:]).ydl_opts
+            options = parse_options(command[command.index("--ignore-config"):]).ydl_opts
             self.assertTrue(options["skip_download"])
             self.assertFalse(options["getcomments"])
             self.assertFalse(options["writesubtitles"])

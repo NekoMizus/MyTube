@@ -58,3 +58,31 @@ class ProviderTest(SignedInTest):
         member = self.app.test_client()
         signup(member, "viewer", "open")
         self.assertEqual(post(member, self.admin, provider="youtube-js").status_code, 403)
+
+    def test_yt_dlp_watch_suggestions_from_compact_cards(self):
+        from src.youtube import YoutubeDL, YoutubeTabIE, suggestions
+
+        owner = {"browseId": "UC" + "a" * 22, "canonicalBaseUrl": "/@artist"}
+        avatar = {"commandContext": {"onTap": {"innertubeCommand": {"browseEndpoint": owner}}}}
+        rows = [
+            {"metadataParts": [{"text": {"content": "Artist"}}]},
+            {"metadataParts": [{"text": {"content": "97K"}, "accessibilityLabel": "97 thousand views"},
+                               {"text": {"content": "1mo ago"}, "accessibilityLabel": "1 month ago"}]}
+        ]
+        metadata = {"title": {"content": "Some song"},
+                    "image": {"decoratedAvatarViewModel": {"rendererContext": avatar}},
+                    "metadata": {"contentMetadataViewModel": {"metadataRows": rows}}}
+        video = {"contentType": "LOCKUP_CONTENT_TYPE_VIDEO", "contentId": "22222222222",
+                 "metadata": {"lockupMetadataViewModel": metadata}}
+        cards = [{"lockupViewModel": video}, {"lockupViewModel": {"contentType": "LOCKUP_CONTENT_TYPE_PLAYLIST"}}]
+        group = {"results": [{"itemSectionRenderer": {"contents": cards}}]}
+        data = {"contents": {"twoColumnWatchNextResults": {"secondaryResults": {"secondaryResults": group}}}}
+        with YoutubeDL({"quiet": True}, auto_init=False) as ydl:
+            item, = suggestions(data, YoutubeTabIE(ydl))
+        self.assertEqual(item["title"], "Some song")
+        self.assertEqual(item["channel_id"], owner["browseId"])
+        self.assertEqual(item["channel"], "Artist")
+        self.assertEqual(item["uploader_id"], "@artist")
+        self.assertEqual(item["view_count"], 97000)
+        self.assertGreater(item["timestamp"], 0)
+        self.assertNotIn("url", item)

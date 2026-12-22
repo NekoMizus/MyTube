@@ -22,7 +22,12 @@ LANGUAGE = re.compile(r"[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{1,8}){0,3}")
 
 def extract(temp, folder, kind, *args, stdout=subprocess.DEVNULL, suffix=""):
     key = folder_key(folder)
-    program = (["-m", "yt_dlp"] if source(key) == "yt" else [str(Path(__file__).with_name("nico.py"))])
+    if source(key) == "nv":
+        program = [str(Path(__file__).with_name("nico.py"))]
+    elif kind in ("metadata", "watch"):
+        program = [str(Path(__file__).with_name("youtube.py"))]
+    else:
+        program = ["-m", "yt_dlp"]
     flags = [] if kind == "comments" else ["--no-write-comments"]
     subprocess.run(
         [sys.executable, *program, "--ignore-config", "--no-plugin-dirs",

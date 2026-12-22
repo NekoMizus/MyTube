@@ -112,7 +112,7 @@ class WatchTest(SignedInTest):
 
     def download_options(self, command):
         # Resolve the real config files without contacting YouTube.
-        parsed = parse_options(command[3:])
+        parsed = parse_options(command[command.index("--ignore-config"):])
         self.assertEqual(parsed.urls, ["https://www.youtube.com/watch?v=" + self.id])
         self.assertTrue(parsed.ydl_opts["noplaylist"])
         self.assertFalse(parsed.ydl_opts["getcomments"])

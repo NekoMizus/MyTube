@@ -20,15 +20,19 @@ function listing(item) {
   const id = item.video_id || item.content_id || item.on_tap_endpoint?.payload?.videoId || item.id;
   if (!/^[\w-]{11}$/.test(id)) return;
   const fields = parts(item.metadata?.metadata);
-  const owner = fields.find(part => part?.runs?.[0]?.endpoint?.payload?.browseId);
+  const avatar = item.metadata?.image?.renderer_context?.command_context?.on_tap?.payload;
+  const owner = fields.find(part => part?.endpoint?.payload?.browseId) || (avatar?.browseId && fields[0]);
+  const creator = owner?.endpoint?.payload || avatar;
   const title = item.title || item.metadata?.title || item.overlay_metadata?.primary_text;
-  const views = item.view_count || fields.find(part => /views/i.test(part));
+  const views = item.view_count || fields.find(part => /views/i.test(part)) ||
+    fields.find(part => part !== owner && /^[\d,.]+[KMB]?$/i.test(part));
   const age = String(item.published || fields.find(part => /ago/i.test(part)));
-  const ago = age.match(/(\d+) (second|minute|hour|day|week|month|year)s? ago/);
-  const units = {second:1, minute:60, hour:3600, day:86400, week:604800, month:2592000, year:31536000};
+  const ago = age.match(/(\d+)\s*(second|minute|hour|day|week|month|year|s|m|h|d|w|mo|y)s? ago/);
+  const units = {second:1, minute:60, hour:3600, day:86400, week:604800, month:2592000, year:31536000,
+    s:1, m:60, h:3600, d:86400, w:604800, mo:2592000, y:31536000};
   return {
     id, title: title?.toString(), channel: item.author?.name || owner?.toString(),
-    channel_id: item.author?.id || owner?.runs?.[0]?.endpoint?.payload?.browseId,
+    channel_id: item.author?.id || creator?.browseId, uploader_id: creator?.canonicalBaseUrl?.replace(/^\//, ''),
     thumbnails: item.thumbnails || item.thumbnail || item.content_image?.image,
     duration: item.duration?.seconds, view_count: count(views),
     timestamp: ago ? Math.floor(Date.now() / 1000) - Number(ago[1]) * units[ago[2]] : undefined

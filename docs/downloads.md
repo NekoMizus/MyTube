@@ -27,8 +27,10 @@ and import again.
 Under **Admin panel → Data sources**, choose yt-dlp (the default) or
 YouTube.js for YouTube video, channel and playlist metadata. The other
 provider takes over if the first fails. An event records the fallback.
-Only yt-dlp fetches playback files. YouTube.js also imports the watch
-page’s related video list when available. Nico uses its own yt-dlp adapter.
+Only yt-dlp fetches playback files. Both metadata providers keep the
+watch page’s related videos when available. To supply a list manually,
+put an array of video objects with an `id` and optional display fields
+in `src/extras/<id>/related.json`. Nico uses its own yt-dlp adapter.
 
 ## Watch downloads
 
