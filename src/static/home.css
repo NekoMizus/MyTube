@@ -63,7 +63,6 @@
 .empty-feed p,.empty-feed label {color:var(--muted)}
 .empty-feed a {display:inline-flex;align-items:center;margin-top:18px;font-weight:500}
 .empty-feed .copy-row {margin-top:24px}
-#no-results .watch-form {margin-top:24px}
 @media(max-width:1015px) {
   #grid {grid-template-columns:repeat(2,minmax(0,1fr))}
 }
@@ -80,9 +79,9 @@
   #home #topics {margin-bottom:4px}
   .video-card .byline {margin-top:10px}
   .caption h2 {margin-bottom:2px}
-  .caption .author,.caption>div {display:inline}
-  .caption .author {white-space:normal;overflow-wrap:anywhere}
-  .caption>div:not(:empty)::before {content:" • "}
+  #home .caption .author,#home .caption>div {display:inline}
+  #home .caption .author {white-space:normal;overflow-wrap:anywhere}
+  #home .caption>div:not(:empty)::before {content:" • "}
   .feed-heading {margin:8px 0 18px}
   #heading {font-size:20px}
   #history-actions .pill {padding:0 12px;gap:6px}

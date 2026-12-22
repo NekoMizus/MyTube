@@ -1,0 +1,26 @@
+{% extends "settings.html" %}
+{% set active = "search.preferences" %}
+{% set heading = "Search" %}
+{% block content %}
+<form method="post">
+  {{ csrf() }}
+  <fieldset class="modes">
+    <legend>
+      {% if "download" in g.permissions %}
+      Side-by-side and Sequential search YouTube alongside your library by default.
+      Choose All tabbed to search locally first.
+      {% else %}
+      Only local videos are available. Your layout applies when you have permission to add videos.
+      {% endif %}
+    </legend>
+    {% for key, (name, description) in layouts.items() %}
+    <label>
+      {{ icon(key) }}
+      <span class="grow"><strong>{{ name }}</strong><small>{{ description }}</small></span>
+      <input type="radio" name="layout" value="{{ key }}" {% if selected == key %}checked{% endif %}>
+    </label>
+    {% endfor %}
+  </fieldset>
+  {{ actions("Save changes") }}
+</form>
+{% endblock %}

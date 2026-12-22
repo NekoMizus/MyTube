@@ -1,6 +1,7 @@
 // Read-only adapter from YouTube.js nodes to the public subset used by MyTube.
 import { Innertube, Log } from 'youtubei.js';
 import { writeFile } from 'node:fs/promises';
+import { text } from 'node:stream/consumers';
 
 Log.setLevel(Log.Level.ERROR);
 const [kind, key, mode] = process.argv.slice(2);
@@ -81,6 +82,11 @@ async function playlist() {
     entries: await entries(page, 'items')};
 }
 
+async function search() {
+  const page = await yt.search(await text(process.stdin), {type: 'video'});
+  return {entries: page.videos.map(listing).filter(Boolean)};
+}
+
 async function video() {
   const page = await yt.getInfo(key);
   const meta = page.basic_info;
@@ -97,5 +103,5 @@ async function video() {
   };
 }
 
-const output = await ({ channel, playlist, video })[kind]();
+const output = await ({ channel, playlist, video, search })[kind]();
 await writeFile('metadata.json', JSON.stringify(output), {flag: 'wx'});

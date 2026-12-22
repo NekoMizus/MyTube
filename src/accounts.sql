@@ -41,6 +41,11 @@ CREATE TABLE IF NOT EXISTS user_styles (
     css TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS search_preferences (
+    user_id INTEGER PRIMARY KEY REFERENCES users ON DELETE CASCADE,
+    layout TEXT NOT NULL CHECK (layout IN ('side-by-side', 'sequential', 'tabbed'))
+);
+
 CREATE TABLE IF NOT EXISTS requests (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     username TEXT NOT NULL UNIQUE COLLATE NOCASE,

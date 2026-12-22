@@ -15,6 +15,7 @@
     <h2>Settings</h2>
     {{ tab("auth.account", "Account", "person") }}
     {% if "custom_css" in g.permissions %}{{ tab("auth.appearance", "Appearance", "palette") }}{% endif %}
+    {% if "watch" in g.permissions %}{{ tab("search.preferences", "Search", "search") }}{% endif %}
     {{ tab("recommendations.preferences", "Recommendations", "ambient") }}
     {% if "download" in g.permissions %}{{ tab("jobs.queue", "Download queue", "download") }}{% endif %}
     {% if g.admin %}

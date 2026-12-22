@@ -57,9 +57,6 @@
     {{ icon("search") }}
     <h2></h2>
     <p></p>
-    {% if 'download' in g.permissions %}
-    {% with form_id="search-video-id" %}{% include "video-form.html" %}{% endwith %}
-    {% endif %}
     <a class="pill" href="/">Back to home</a>
   </div>
   <button class="pill" id="restore" hidden>Restore hidden suggestions</button>

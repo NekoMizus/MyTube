@@ -26,12 +26,12 @@ To clear imported comments, put `[]` in that file and import again.
 ## Data sources
 
 Under **Admin panel → Data sources**, choose yt-dlp (the default) or
-YouTube.js for YouTube video, channel and playlist metadata. The other
+YouTube.js for YouTube searches and video, channel and playlist metadata. The other
 provider takes over if the first fails. An event records the fallback.
 Only yt-dlp fetches playback files. Both metadata providers keep the
 watch page’s related videos when available. You can also
 [supply suggestions manually](browsing.md#where-the-feed-comes-from).
-Nico uses yt-dlp for videos and Nico’s own pages and APIs for creator data.
+Nico uses yt-dlp for videos and Nico’s own pages and APIs for searches and creator data.
 
 ## Downloader settings
 

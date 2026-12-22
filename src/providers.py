@@ -23,10 +23,12 @@ def youtube_js(kind, key, mode):
     node = current_app.config["NODE"]
     if not node:
         raise OSError("YouTube.js unavailable")
+    search = kind == "search"
     with staging() as temp:
-        subprocess.run([node, str(Path(__file__).with_name("youtube.mjs")), kind, key, mode],
-                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                       timeout=600 if kind != "video" else 60, cwd=temp, check=True)
+        # Keep search text out of the process list.
+        subprocess.run([node, str(Path(__file__).with_name("youtube.mjs")), kind, "" if search else key, mode],
+                       input=key.encode() if search else b"", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       timeout={"search": 20, "video": 60}.get(kind, 600), cwd=temp, check=True)
         output = Path(temp) / "metadata.json"
         if output.is_symlink() or output.stat().st_size > 128 * 1024 * 1024:
             raise ValueError("Unexpected provider output")

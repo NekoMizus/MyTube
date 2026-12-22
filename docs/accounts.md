@@ -38,7 +38,7 @@ another default.
 | Permission | What it allows |
 | --- | --- |
 | Watch videos | Browse and play the shared library and create local playlists. Required for other video features. |
-| Add videos | Download videos and tracks, import channels and playlists, and refresh metadata and listings. |
+| Add videos | Search YouTube and Nico, download videos and tracks, import channels and playlists, and refresh metadata and listings. |
 | View comments | Read downloaded comments and write comments and replies in this browser. |
 | Custom CSS | Save and apply a personal stylesheet to the library. |
 

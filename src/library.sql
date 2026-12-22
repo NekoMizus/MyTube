@@ -36,6 +36,8 @@ CREATE TABLE IF NOT EXISTS videos (
     avatar TEXT
 );
 CREATE INDEX IF NOT EXISTS channel_uploads ON videos(channel_id, list_position);
+-- A local search can stop at the end of the requested page without sorting the catalog.
+CREATE INDEX IF NOT EXISTS library_order ON videos(original IS NULL, list_position IS NOT NULL, list_position, id);
 
 -- Only channels with a bell need a history. Keep IDs through delistings so
 -- a returning upload never counts twice. Upload dates can be approximate.

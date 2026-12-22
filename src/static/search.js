@@ -1,0 +1,94 @@
+import { $, data, el, button, storage, storagePrefix } from './ui.js';
+import { videoCard } from './cards.js';
+import { setupSearchTabs } from './search-tabs.js';
+
+const query = $('#query').defaultValue;
+const results = new Map([['local', data.videos]]);
+const saved = storage.get('saved', []);
+
+function cards(items) {
+  return items.map(item => videoCard(item, saved, 'search', render));
+}
+
+function render() {
+  for (const [source, videos] of results) {
+    $('#results-' + source + ' .result-list').replaceChildren(...cards(videos));
+  }
+}
+render();
+
+const offer = $('#search-video-id');
+if (offer && /^(?:[a-zA-Z0-9_-]{11}|(?:nv:)?(?:[a-z]{2})?\d{1,18})$/.test(query)) offer.value = query;
+
+const more = $('#more-local');
+if (more) more.onclick = async () => {
+  more.disabled = true;
+  more.textContent = 'Loading…';
+  try {
+    const params = new URLSearchParams({q:query, offset:data.videos.length});
+    const response = await fetch('/search/local?' + params, {mode:'same-origin', redirect:'error'});
+    if (!response.ok) throw new Error();
+    const page = await response.json();
+    const rows = cards(page.videos);
+    data.videos.push(...page.videos);
+    $('#results-local .result-list').append(...rows);
+    more.hidden = !page.more;
+    more.textContent = 'Show more local results';
+    rows[0]?.querySelector('.title').focus({preventScroll:true});
+  } catch {
+    more.textContent = 'Couldn’t load more. Try again';
+  } finally {
+    more.disabled = false;
+  }
+};
+
+async function showSource(source, label) {
+  const panel = $('#results-' + source);
+  const status = panel.querySelector('[role=status]');
+  status.textContent = 'Searching ' + label + '…';
+  panel.ariaBusy = 'true';
+  try {
+    const response = await fetch('/search/' + source, {
+      method:'POST', mode:'same-origin', redirect:'error',
+      headers:{'X-CSRF-Token':document.body.dataset.csrf}, body:new URLSearchParams({q:query})
+    });
+    if (!response.ok) throw new Error();
+    const {videos} = await response.json();
+    panel.querySelector('.result-list').replaceChildren(...cards(videos));
+    results.set(source, videos);
+    status.textContent = videos.length ? '' : 'No results on ' + label + '.';
+  } catch {
+    status.replaceChildren(el('p', '', 'Couldn’t search ' + label + '.'),
+      button('Try again', () => showSource(source, label), 'pill'));
+  } finally {
+    panel.ariaBusy = 'false';
+  }
+}
+
+const tabs = [...document.querySelectorAll('#search-results [role=tab]')];
+if (tabs.length) {
+  setupSearchTabs(tabs, showSource, new URLSearchParams(location.search).get('source'));
+  $('#search').addEventListener('formdata', event => {
+    const active = tabs.find(tab => tab.ariaSelected === 'true');
+    if (active !== tabs[0]) event.formData.set('source', active.dataset.source);
+  });
+}
+for (const control of document.querySelectorAll('#search-results .collapse')) {
+  const section = document.getElementById(control.getAttribute('aria-controls'));
+  const list = control.parentElement.querySelector('[role=tablist]');
+  control.onclick = () => {
+    section.hidden = !section.hidden;
+    if (list) list.hidden = section.hidden;
+    control.ariaExpanded = String(!section.hidden);
+    control.ariaLabel = (section.hidden ? 'Expand ' : 'Collapse ') + control.dataset.section + ' results';
+  };
+}
+
+function refreshSaved() {
+  saved.splice(0, saved.length, ...storage.get('saved', []));
+  render();
+}
+window.addEventListener('pageshow', event => { if (event.persisted) refreshSaved(); });
+window.addEventListener('storage', event => {
+  if (event.key === storagePrefix + 'saved') refreshSaved();
+});

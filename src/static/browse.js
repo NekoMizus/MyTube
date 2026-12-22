@@ -66,7 +66,7 @@ export function setupTopicScroll(filters) {
   new ResizeObserver(arrows).observe(filters);
 }
 
-export function matches(list, text) {
+function matches(list, text) {
   const words = text.trim().toLowerCase().split(/\s+/);
   return list.filter(v => {
     const index = [v.title,v.channel,v.topic,v.id,v.uploader_id].join(' ').toLowerCase();
@@ -76,7 +76,7 @@ export function matches(list, text) {
 
 export const searchLink = url => feedSettings.tracking?.conversion ? url + '&from_search=1' : url;
 
-export function setupHeader(list, onSearch) {
+export function setupHeader(list) {
   setupNotifications(refreshSubscription);
   const query = $('#query');
   const suggestions = $('#suggestions');
@@ -115,10 +115,11 @@ export function setupHeader(list, onSearch) {
     event.preventDefault();
   };
   $('#search').onsubmit = e => {
-    if (!query.value.trim() || onSearch) e.preventDefault();
-    if (!query.value.trim()) return query.focus();
+    if (!query.value.trim()) {
+      e.preventDefault();
+      return query.focus();
+    }
     closeSearch();
-    if (onSearch) onSearch(query.value);
   };
   $('#mobile-search').onclick = search;
   $('#back').onclick = closeSearch;
@@ -137,10 +138,34 @@ export function setupHeader(list, onSearch) {
     speech.onerror = () => toast('Voice search unavailable. Check microphone access.');
     speech.start();
   };
+
+  // Load the full library only when a viewer opens one of these controls.
+  let choices;
+  async function withLibrary(action) {
+    choices ??= fetch('/library/choices', {mode:'same-origin', redirect:'error'}).then(async response => {
+      if (!response.ok) throw new Error();
+      const known = new Set(list.map(item => item.id));
+      for (const item of (await response.json()).videos) {
+        if (!known.has(item.id)) list.push(item);
+      }
+    });
+    try {
+      await choices;
+    } catch {
+      choices = null;
+      toast('Couldn’t open the full library. Reload to check your access.');
+      return;
+    }
+    action();
+  }
+  if (info || $('#search-results')) query.addEventListener('focus', () => withLibrary(() => {
+    if (document.activeElement === query) query.oninput();
+  }), {once:true});
+  return withLibrary;
 }
 
 if (!info) {
-  setupHeader(data.videos ?? []);
+  setupHeader(data.videos?.slice() ?? []);
   $('#account').onclick = () => menu($('#account'), $('#account-options').content.cloneNode(true));
 }
 

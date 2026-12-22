@@ -33,7 +33,8 @@
   <div class="header-group search-group">
     <button class="circle" id="back" aria-label="Back">{{ icon("back") }}</button>
     <form id="search" role="search" action="{{ url_for('home') }}">
-      <input id="query" name="q" type="search" aria-label="Search" placeholder="Search" autocomplete="off">
+      <input id="query" name="q" type="search" aria-label="Search" placeholder="Search" autocomplete="off"
+             maxlength="200" value="{{ query|default('') }}">
       <button type="submit" aria-label="Search" title="Search">{{ icon("search") }}</button>
       <div class="popup" id="suggestions" hidden></div>
     </form>

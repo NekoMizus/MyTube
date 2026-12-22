@@ -18,8 +18,8 @@ Use **Create** (the **+** button on phones) to enter a YouTube or Nico
 video ID. With an empty library, the same form appears on Home. Selecting a
 file from your device in **Create** opens a temporary preview.
 
-- Press **/** to search the library by title, channel, topic or ID. Choose a
-  suggestion or press Enter for all matches.
+- Press **/** to [search](#search). Choose a local suggestion or press Enter
+  to open the results page.
 - Pick a topic above the grid, sort by upload date or views, or select
   **Unwatched**. Select a channel to see its videos.
 - Open a video’s menu to share it, save it to **Watch later** or hide it
@@ -37,6 +37,29 @@ browser keeps a short preview for each saved remote video so **Watch later**
 still works when Home shows a different sample. Removing it clears the preview.
 The admin keeps the browser’s existing library preferences and history. Shared
 links point to your local server and require sign-in.
+
+## Search
+
+**Local** matches words in titles, channels, handles, topics and video IDs.
+Downloads appear first. With **Add videos**, local results also include
+metadata already in the library, such as channel listings, related videos
+and YouNiverse imports. Choose **Show more local results** to continue.
+
+With **Add videos**, the selected source tab sends your query to YouTube or
+Nico and shows up to 20 videos. You can switch tabs while a search is running.
+Each tab keeps its results until you leave or reload the page. Submitting a
+new query keeps the selected tab. Opening a video starts the usual watch
+download if needed.
+
+Use **Layout** on the results page or **Settings → Search** to choose a layout
+for your account.
+
+- **Side-by-side** puts Local on the left and the source tabs on the right.
+  This is the default. Narrow screens stack the sections.
+- **Sequential** puts Local above the source tabs. Use the arrow beside
+  either heading to collapse or expand that section.
+- **All tabbed** starts on Local. No query goes to a source until you select
+  its tab.
 
 ## Channels
 

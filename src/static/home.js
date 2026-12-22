@@ -1,27 +1,23 @@
-import { hasHidden, hideOptions, homeSuggestions, restore } from './discovery.js';
-import { addScore } from './score.js';
-import { $, data, el, icon, button, clock, compact, ago, menuItem, menu, modal, storage, storagePrefix,
+import { hasHidden, homeSuggestions, restore } from './discovery.js';
+import { videoCard } from './cards.js';
+import { $, data, el, icon, button, menuItem, menu, modal, storage, storagePrefix,
   shortcuts, watchHistory } from './ui.js';
-import { matches, searchLink, setupTopicScroll, share, toggleSaved, savedItems, addToPlaylist } from './browse.js';
+import { setupTopicScroll, savedItems } from './browse.js';
 import { addChannel, discoverChannel, isSubscribed, showProfile } from './channel.js';
-import { channelUrl } from './directory.js';
 import { directory } from './sidebar.js';
 
 const { videos } = data;
 const params = new URLSearchParams(location.search);
-const query = params.get('q')?.trim();
 const sections = [...document.querySelectorAll('#sidebar [data-feed]')];
 const section = sections.find(link => link.dataset.feed === params.get('feed')) || sections[0];
 const byId = new Map(videos.map(item => [item.id, item]));
 const { channel, channels, owner, avatar } = directory;
-const feed = query ? 'search' : channel ? 'channel' : section.dataset.feed;
+const feed = channel ? 'channel' : section.dataset.feed;
 const profile = channels.get(channel);
 if (feed === 'channel') discoverChannel(channel, profile);
 if ($('#first-channel')) $('#first-channel').onclick = addChannel;
 
-$('#query').value = query || '';
-
-if (!query && !channel) section.setAttribute('aria-current', 'page');
+if (!channel) section.setAttribute('aria-current', 'page');
 $('#account').onclick = event => {
   menu(event.currentTarget, $('#account-options').content.cloneNode(true), ...sections.map(link => {
     const copy = link.cloneNode(true);
@@ -62,74 +58,6 @@ if (feed === 'history') {
       el('div', 'history-confirm', cancel, clear));
     cancel.focus();
   };
-}
-
-function card(item, saved) {
-  const thumbnail = el('span','thumb',icon('play'));
-  if (item.thumbnail) {
-    const image = el('img');
-    image.alt = '';
-    image.loading = 'lazy';
-    image.onerror = () => image.remove();
-    image.src = item.thumbnail;
-    thumbnail.append(image);
-  }
-  if (item.duration) {
-    thumbnail.append(el('span','duration',clock(item.duration)));
-    const position = storage.get('position:' + item.id, 0);
-    if (position > 0) {
-      const progress = el('span','progress');
-      progress.style.width = Math.min(100, position / item.duration * 100) + '%';
-      thumbnail.append(progress);
-    }
-  }
-  const imageLink = el('a','cover',thumbnail);
-  imageLink.href = (feed === 'search' ? searchLink(item.url) : item.url) + '&play=1';
-  if (!item.local) imageLink.title = 'Download and watch ' + item.title;
-  imageLink.tabIndex = -1;
-  imageLink.ariaHidden = 'true';
-  const title = el('a','title',item.title);
-  title.href = imageLink.href;
-  title.title = imageLink.title || item.title;
-  addScore(item, thumbnail, title, imageLink);
-  const author = el('a','author',item.channel);
-  if (item.channel_is_verified) author.append(icon('verified'));
-  const photo = el('a','',avatar(item));
-  photo.tabIndex = -1;
-  photo.ariaLabel = item.channel;
-  if (!item.unknown_channel) author.href = photo.href = channelUrl(channels.get(owner(item)) || item);
-
-  const stats = [];
-  if (item.view_count != null) stats.push(compact(item.view_count) + (item.view_count === 1 ? ' view' : ' views'));
-  if (item.timestamp) stats.push(ago(item.timestamp));
-  const caption = el('div','caption',el('h2','',title),author,el('div','',stats.join(' • ')));
-
-  const saveLabel = () => saved.includes(item.id) ? 'Remove from Watch later' : 'Save to Watch later';
-  function save() {
-    toggleSaved(saved, item);
-    if (feed === 'saved') render();
-    else updateSave();
-  }
-  const quickSave = button(saveLabel(),save,'quick-save');
-  function updateSave() {
-    quickSave.title = quickSave.ariaLabel = saveLabel();
-    quickSave.replaceChildren(icon(saved.includes(item.id) ? 'check' : 'clock'));
-  }
-  updateSave();
-  const actions = button('More options for ' + item.title, () => {
-    const options = [menuItem('clock',saveLabel(),save),
-      menuItem('save','Save to playlist',() => addToPlaylist(item)), menuItem('share','Share',() => share(item))];
-    if (feed === 'home') {
-      options.push(...hideOptions(item, render));
-    } else if (feed === 'history') {
-      options.push(menuItem('close','Remove from history',() => {
-        watchHistory.remove(item.id);
-        render();
-      }));
-    }
-    menu(actions, ...options);
-  }, 'circle',icon('more','vertical'));
-  return el('article','video-card',imageLink,quickSave,el('div','byline',photo,caption,actions));
 }
 
 function newest(a,b) {
@@ -223,11 +151,6 @@ function render() {
   let hint = 'Try another filter or return to your home feed.';
   let items = videos;
   switch (feed) {
-    case 'search':
-      items = matches(videos, query);
-      heading = 'Search results for “' + query + '”';
-      hint = 'Try a different title, channel or topic.';
-      break;
     case 'channel':
       items = uploads.slice().sort((a,b) => newest(a,b) || (a.list_position || 0) - (b.list_position || 0));
       if (sort === 'Popular') items.sort((a,b) => (b.view_count || 0) - (a.view_count || 0));
@@ -267,17 +190,12 @@ function render() {
   const title = feed === 'channel' && profile ? profile.channel : heading;
   document.title = title ? title + ' - MyTube' : 'MyTube';
   const grid = $('#grid');
-  if (feed === 'home') grid.replaceChildren(...items.map(v => card(v, saved)));
+  if (feed === 'home') grid.replaceChildren(...items.map(v => videoCard(v, saved, feed, render)));
   else renderLibrary(grid, items, saved);
   $('#no-results').hidden = !!items.length;
-  $('#no-results h2').textContent = query ? 'No results found' : feed === 'home' ? 'No matching suggestions' : 'No videos here yet';
+  $('#no-results h2').textContent = feed === 'home' ? 'No matching suggestions' : 'No videos here yet';
   if (feed === 'history') renderHistoryPause();
   else $('#no-results p').textContent = hint;
-  const offer = $('#no-results .watch-form');
-  if (offer) {
-    offer.hidden = !query || items.length > 0;
-    if (!offer.hidden && /^(?:[a-zA-Z0-9_-]{11}|(?:nv:)?[a-z]{2}\d{1,18})$/.test(query)) offer.querySelector('input').value = query;
-  }
 }
 
 function renderLibrary(grid, items, saved) {
@@ -285,7 +203,7 @@ function renderLibrary(grid, items, saved) {
   let offset = 0;
   function appendVideos() {
     const batch = items.slice(offset, offset + 48);
-    grid.append(...batch.map(v => card(v, saved)));
+    grid.append(...batch.map(v => videoCard(v, saved, feed, render)));
     offset += batch.length;
     more.hidden = offset >= items.length;
   }

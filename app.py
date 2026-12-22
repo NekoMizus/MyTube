@@ -19,6 +19,7 @@ from src.notifications import init_notifications
 from src.playlists import playback, playlists, refresh_playlist
 from src.prepare import VIDEOS
 from src.recommendations import init_recommendations, scoring_settings
+from src.search import results, search
 from src.sources import NICO_ID, YOUTUBE_ID
 from src.storage import video_folder
 from src.youniverse import init_youniverse, remote_import
@@ -45,6 +46,7 @@ def create_app(config=None):
     app.register_blueprint(admin)
     app.register_blueprint(channels)
     app.register_blueprint(playlists)
+    app.register_blueprint(search)
 
     def watch_job(video_id, update=False):
         folder = video_folder(video_id)
@@ -82,14 +84,17 @@ def create_app(config=None):
             "default-src 'self'; media-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; "
             "base-uri 'none'; form-action 'self'; "
             "style-src 'self' 'unsafe-inline'; img-src 'self' https://i.ytimg.com "
-            "https://yt3.ggpht.com https://yt3.googleusercontent.com"
+            "https://yt3.ggpht.com https://yt3.googleusercontent.com "
+            "https://img.cdn.nimg.jp https://nicovideo.cdn.nimg.jp"
         )
         return response
 
     @app.get("/")
     def home():
+        if query := request.args.get("q", "").strip():
+            return results(query)
         data = home_data(allow_download="download" in g.permissions, channel=request.args.get("channel", "").strip(),
-                         query=request.args.get("q", "").strip(), feed=request.args.get("feed"))
+                         feed=request.args.get("feed"))
         filtered = data.pop("filtered")
         return render_template("home.html", data=data, filtered=filtered)
 

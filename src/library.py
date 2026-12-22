@@ -121,11 +121,56 @@ VISIBLE_CARDS = """
 """
 
 
-def library_cards(allow_download):
-    return database().execute(f"""
-        SELECT * FROM video_cards WHERE {VISIBLE_CARDS}
+def library_cards(allow_download, *, matches=None):
+    db = database()
+    match = ""
+    if matches:
+        db.create_function("matches_query", 5, matches, deterministic=True)
+        match = "AND matches_query(title, channel, topic, id, uploader_id)"
+    return db.execute(f"""
+        SELECT * FROM video_cards WHERE ({VISIBLE_CARDS}) {match}
         ORDER BY original IS NULL, list_position IS NOT NULL, list_position, id
     """, (allow_download,))
+
+
+def search_library(query, allow_download, offset=0):
+    """Filter before building cards. Keep downloads first, followed by locally stored listings."""
+    sync_library()
+    db = database()
+    words = query.casefold().split()
+
+    def matches(*fields):
+        value = " ".join(filter(None, fields)).casefold()
+        return all(word in value for word in words)
+
+    limit = offset + 24
+
+    def candidates():
+        for row in library_cards(allow_download, matches=matches):
+            yield row, False
+        if not allow_download:
+            return
+        for item in seed_cards("", query):
+            if matches(item["title"], item["channel"], item.get("topic"), item["id"]):
+                yield item, False
+        for row in db.execute("""
+            SELECT * FROM related_cards WHERE matches_query(title, channel, topic, id, uploader_id)
+            ORDER BY video_id, position
+        """):
+            yield row, True
+
+    seen = set()
+    videos = []
+    for row, suggestion in candidates():
+        key = row["id"]
+        if key in seen:
+            continue
+        seen.add(key)
+        if len(seen) > limit:
+            break
+        if len(seen) > offset:
+            videos.append(row if isinstance(row, dict) else card(row, suggestion=suggestion))
+    return {"videos": videos, "more": len(seen) > limit}
 
 
 def resolve_creators(items, profiles):
@@ -197,11 +242,11 @@ def sidebar_data(allow_download):
     return {"channels": profiles, "creators": creators}
 
 
-def home_data(*, allow_download, channel="", query=None, feed=None):
+def home_data(*, allow_download, channel="", feed=None):
     sync_library()
     items = {row["id"]: card(row) for row in library_cards(allow_download)}
     if allow_download:
-        for item in seed_cards(channel, query):
+        for item in seed_cards(channel, None):
             items.setdefault(item["id"], item)
         for row in database().execute("SELECT * FROM related_cards ORDER BY video_id, position"):
             if row["id"] not in items:
@@ -210,7 +255,7 @@ def home_data(*, allow_download, channel="", query=None, feed=None):
     channels = channel_profiles(allow_download, channel)
     videos = list(items.values())
     resolve_creators(videos, channels)
-    if not query and not channel and feed not in ("history", "downloads", "subscriptions", "saved", "liked"):
+    if not channel and feed not in ("history", "downloads", "subscriptions", "saved", "liked"):
         videos = filter_suggestions(videos)
         attach_features(videos)
     return {"videos": videos, "channels": channels, "filtered": bool(items) and not videos}

@@ -1,10 +1,10 @@
 import { hasHidden, hideOptions, suggestions } from './discovery.js';
 import { addScore } from './score.js';
 import { setupScoreDetails } from './score-details.js';
-import { $, data, feedSettings, info, el, icon, button, clock, compact, ago, menuItem, menu, modal, toast, storage, shortcuts } from './ui.js';
+import { $, data, feedSettings, info, el, icon, button, clock, compact, ago, menuItem, menu, modal, storage, shortcuts } from './ui.js';
 import { seek, openPanel, goTo, setNext, setPlaybackMode, updateChapters } from './player.js';
 import { updatePoster } from './settings.js';
-import { matches, searchLink, setupHeader, setupTopicScroll, share, toggleSaved, savedItems, addToPlaylist } from './browse.js';
+import { setupHeader, setupTopicScroll, share, toggleSaved, savedItems, addToPlaylist } from './browse.js';
 import { isSubscribed, setupSubscription } from './channel.js';
 import { channelDirectory, channelUrl } from './directory.js';
 import { renderChannels } from './sidebar.js';
@@ -266,7 +266,7 @@ export function repairThumbnail() {
 }
 if (data.needs_thumbnail) repairThumbnail();
 
-function showList(name,items,empty='No videos here yet.') {
+function showList(name,items) {
   const content = items.map(item => {
     const link = menuItem('play',item.title,item.url);
     link.onclick = e => {
@@ -278,28 +278,9 @@ function showList(name,items,empty='No videos here yet.') {
     };
     return link;
   });
-  modal(name,...(content.length ? content : [el('p','secondary',empty)]));
+  modal(name,...(content.length ? content : [el('p','secondary','No videos here yet.')]));
 }
-// Load the full library only when a viewer opens one of these controls.
-let choices;
-async function withLibrary(action) {
-  choices ??= fetch('/library/choices', {mode:'same-origin', redirect:'error'}).then(async response => {
-    if (!response.ok) throw new Error();
-    const known = new Set(list.map(item => item.id));
-    for (const item of (await response.json()).videos) {
-      if (!known.has(item.id)) list.push(item);
-    }
-  });
-  try {
-    await choices;
-  } catch {
-    choices = null;
-    toast('Couldn’t open the full library. Reload to check your access.');
-    return;
-  }
-  action();
-}
-
+const withLibrary = setupHeader(list);
 const watchLater = () => withLibrary(() => showList('Watch later', savedItems(list, saved)));
 const subscribed = () => {
   const subscriptions = storage.get('subscriptions', []);
@@ -315,11 +296,3 @@ function accountMenu(anchor) {
     menuItem('keys','Keyboard shortcuts',shortcuts));
 }
 $('#account').onclick = e => accountMenu(e.currentTarget);
-
-setupHeader(list, query => withLibrary(() => {
-  const results = matches(list, query).map(item => ({...item, url:searchLink(item.url)}));
-  showList('Search results', results, 'No matching videos. Try a different title, channel or topic.');
-}));
-$('#query').addEventListener('focus', () => withLibrary(() => {
-  if (document.activeElement === $('#query')) $('#query').oninput();
-}), {once:true});

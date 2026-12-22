@@ -12,7 +12,7 @@ from werkzeug.security import generate_password_hash
 
 PERMISSIONS = {
     "watch": ("Watch videos", "Browse the library and play local videos."),
-    "download": ("Add videos", "Download videos and tracks. Import or refresh channels and playlists from YouTube or Nico."),
+    "download": ("Add videos", "Search YouTube and Nico, download videos and tracks, and import or refresh channels and playlists."),
     "comments": ("View comments", "Read downloaded comments and write local replies."),
     "custom_css": ("Custom CSS", "Change the look of the library with a personal stylesheet."),
 }
