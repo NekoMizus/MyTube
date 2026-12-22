@@ -134,6 +134,20 @@ class ChannelTest(SignedInTest):
         self.assertEqual(data["videos"], [])
         self.assertEqual(data["channels"][0]["channel"], "Example")
 
+    def test_watch_sidebar_only_lists_accessible_channels(self):
+        self.add()
+        folder = self.root / "yt22222222222"
+        folder.mkdir()
+        (folder / (folder.name + ".mp4")).touch()
+        watch = page_data(self.client.get("/watch"), "watch")
+        self.assertEqual(watch["channels"], [{"channel_id": CHANNEL, "channel": "Example",
+                                              "uploader_id": "@example", "avatar": "/thumbnails/" + CHANNEL}])
+        self.assertEqual(watch["related"], [])
+        post(self.client, "/settings/signups", signup="open", category=1)
+        guest = self.app.test_client()
+        signup(guest, "viewer", "open")
+        self.assertEqual(page_data(guest.get("/watch"), "watch")["channels"], [])
+
     def test_watch_suggestions_reuse_channel_metadata_and_cached_thumbnails(self):
         self.add()
         folder = self.root / "yt22222222222"

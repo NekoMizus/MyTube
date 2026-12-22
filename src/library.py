@@ -141,12 +141,8 @@ def library_cards(allow_download):
     """, (allow_download,))
 
 
-def resolve_creators(items, profiles=None):
+def resolve_creators(items, profiles):
     """Join handle-only suggestions to known channels without guessing from display names."""
-    if profiles is None:
-        profiles = database().execute("""
-            SELECT id AS channel_id, handle AS uploader_id FROM channels WHERE handle LIKE '@%'
-        """)
     ids = {}
     handles = {}
     for row in profiles:
@@ -168,14 +164,8 @@ def resolve_creators(items, profiles=None):
             item["uploader_id"] = handle
 
 
-def home_data(*, allow_download, channel="", query=None, feed=None):
-    sync_library()
-    items = {row["id"]: card(row) for row in library_cards(allow_download)}
-    if allow_download:
-        for item in seed_cards(channel, query):
-            items.setdefault(item["id"], item)
-        add_suggestions(items)
-
+def channel_profiles(allow_download, channel=None):
+    """Return sidebar links, including profile details only for Home and channel pages."""
     channels = []
     for row in database().execute("""
         SELECT id, name, handle, subscribers, verified, metadata_updated, videos_updated,
@@ -186,15 +176,28 @@ def home_data(*, allow_download, channel="", query=None, feed=None):
         WHERE ? OR EXISTS (SELECT 1 FROM videos WHERE channel_id = c.id AND original IS NOT NULL)
         ORDER BY name COLLATE NOCASE
     """, (channel, channel, allow_download)):
-        profile = {"channel_id": row["id"], "channel": row["name"], "uploader_id": row["handle"],
-                   "channel_follower_count": row["subscribers"], "channel_is_verified": bool(row["verified"]),
-                   "description": row["description"], "listed": row["videos_updated"] is not None}
-        if row["cached_banner"]:
-            profile["banner"] = url_for("channels.thumbnail", key="banner:" + row["id"])
-        profile["profile_loaded"] = bool(row["metadata_updated"])
+        profile = {"channel_id": row["id"], "channel": row["name"], "uploader_id": row["handle"]}
+        if channel is not None:
+            profile.update(channel_follower_count=row["subscribers"], channel_is_verified=bool(row["verified"]),
+                           description=row["description"], listed=row["videos_updated"] is not None,
+                           profile_loaded=bool(row["metadata_updated"]))
+            if row["cached_banner"]:
+                profile["banner"] = url_for("channels.thumbnail", key="banner:" + row["id"])
         if row["cached_avatar"]:
             profile["avatar"] = url_for("channels.thumbnail", key=row["id"])
         channels.append(profile)
+    return channels
+
+
+def home_data(*, allow_download, channel="", query=None, feed=None):
+    sync_library()
+    items = {row["id"]: card(row) for row in library_cards(allow_download)}
+    if allow_download:
+        for item in seed_cards(channel, query):
+            items.setdefault(item["id"], item)
+        add_suggestions(items)
+
+    channels = channel_profiles(allow_download, channel)
     videos = list(items.values())
     resolve_creators(videos, channels)
     if not query and not channel and feed not in ("history", "downloads", "subscriptions", "saved", "liked"):
@@ -289,7 +292,8 @@ def watch_data(video_id, *, allow_download, allow_comments, player_only=False):
     """, (video_id, video_id))}
     if allow_download:
         add_suggestions(related, video_id)
-    resolve_creators([current, *related.values()])
+    channels = channel_profiles(allow_download)
+    resolve_creators([current, *related.values()], channels)
     suggestions = filter_suggestions(related.values())
     attach_features([current, *suggestions])
-    return {**data, "comments": comments, "related": suggestions}
+    return {**data, "comments": comments, "related": suggestions, "channels": channels}

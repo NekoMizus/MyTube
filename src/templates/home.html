@@ -1,39 +1,12 @@
 {% extends "base.html" %}
 {% block head %}
+  <link rel="stylesheet" href="/static/sidebar.css">
   <link rel="stylesheet" href="/static/home.css">
   <script id="home-data" type="application/json">{{ data|tojson }}</script>
   <script type="module" src="/static/home.js"></script>
 {% endblock %}
 {% block main %}
-<dialog id="drawer" aria-label="Navigation">
-  <div class="header-group">
-    <button class="circle" aria-label="Close menu">{{ icon("menu") }}</button>
-    {{ brand() }}
-  </div>
-</dialog>
-<nav id="sidebar" aria-label="Main navigation">
-  <div>
-    <a href="/" data-feed="home">{{ icon("home") }}Home</a>
-    <a href="?feed=subscriptions" data-feed="subscriptions">{{ icon("subscriptions") }}Subscriptions</a>
-  </div>
-  <div>
-    <h2>You</h2>
-    <a href="?feed=history" data-feed="history">{{ icon("history") }}History</a>
-    <a href="/playlist">{{ icon("save") }}Playlists</a>
-    <a href="?feed=saved" data-feed="saved">{{ icon("clock") }}Watch later</a>
-    <a href="?feed=liked" data-feed="liked">{{ icon("like") }}Liked videos</a>
-    <a href="?feed=downloads" data-feed="downloads">{{ icon("download") }}Downloads</a>
-  </div>
-  <div id="channels" hidden>
-    <h2>Channels</h2>
-  </div>
-  <div class="library-tools">
-    <a href="{{ url_for('watch') }}">{{ icon("play") }}Watch a local video</a>
-    <a href="{{ url_for('auth.account') }}">{{ icon("settings") }}Settings</a>
-    {% if g.admin %}<a href="{{ url_for('admin.signups') }}">{{ icon("users") }}Admin panel</a>{% endif %}
-    <button id="help">{{ icon("keys") }}Keyboard shortcuts</button>
-  </div>
-</nav>
+{% include "sidebar.html" %}
 <main id="home">
   {{ topics("Filter videos") }}
   {{ telemetry_notice() }}

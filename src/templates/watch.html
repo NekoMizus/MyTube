@@ -5,11 +5,14 @@
 {% set video = data.video %}
 {% block title %}{{ video.title }} - MyTube{% endblock %}
 {% block head %}
+  <link rel="stylesheet" href="/static/sidebar.css">
   <link rel="stylesheet" href="/static/player.css">
   <script id="watch-data" type="application/json">{{ data|tojson }}</script>
   <script type="module" src="/static/watch.js"></script>
 {% endblock %}
 {% block main %}
+{% include "sidebar.html" %}
+<div class="watch-layout">
 <main id="watch">
   <div id="stage">
     <canvas width="40" height="24" id="glow" aria-hidden="true"></canvas>
@@ -176,4 +179,5 @@
     <div id="recommendations"></div>
   </aside>
 </main>
+</div>
 {% endblock %}

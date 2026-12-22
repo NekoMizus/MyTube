@@ -2,65 +2,26 @@ import { hasHidden, hideOptions, homeSuggestions, restore } from './discovery.js
 import { addScore } from './score.js';
 import { $, data, el, icon, button, clock, compact, ago, menuItem, menu, modal, storage, storagePrefix, search } from './ui.js';
 import { matches, searchLink, setupHeader, setupTopicScroll, share, toggleSaved, savedItems, addToPlaylist } from './browse.js';
-import { addChannel, discoverChannel, channelKey, channelUrl, isSubscribed, showProfile } from './channel.js';
+import { addChannel, discoverChannel, channelDirectory, channelUrl, isSubscribed, showProfile } from './channel.js';
+import { setupSidebar, renderChannels } from './sidebar.js';
 
 const { videos } = data;
 const params = new URLSearchParams(location.search);
 const query = params.get('q')?.trim();
-const sidebar = $('#sidebar');
-const sections = [...sidebar.querySelectorAll('[data-feed]')];
+const sections = [...document.querySelectorAll('#sidebar [data-feed]')];
 const section = sections.find(link => link.dataset.feed === params.get('feed')) || sections[0];
-const drawer = $('#drawer');
-const desktop = matchMedia('(min-width: 1200px)');
 const byId = new Map(videos.map(item => [item.id, item]));
-const channels = new Map(data.channels.map(item => [item.channel_id, item]));
-const handles = new Map(data.channels.filter(c => c.uploader_id).map(c => [c.uploader_id, c.channel_id]));
-// Keep older handle links and suggestions that have only a display name working.
-const names = new Map(videos.filter(v => v.uploader_id).map(v => [v.channel, handles.get(v.uploader_id) || channelKey(v)]));
-const owner = item => item.channel_id || handles.get(item.uploader_id) || item.uploader_id ||
-  names.get(item.channel) || item.channel;
-for (const item of videos) {
-  if (item.unknown_channel) continue;
-  const key = owner(item);
-  if (!channels.has(key)) channels.set(key, item);
-  else if (item.avatar && !channels.get(key).avatar) channels.get(key).avatar = item.avatar;
-}
-const requestedChannel = params.get('channel')?.trim();
-const channel = handles.get(requestedChannel) || requestedChannel;
+const directory = channelDirectory(data.channels, videos, params.get('channel')?.trim());
+const { channel, channels, owner, avatar } = directory;
 const feed = query ? 'search' : channel ? 'channel' : section.dataset.feed;
 const profile = channels.get(channel);
 if (feed === 'channel') discoverChannel(channel, profile);
 if ($('#first-channel')) $('#first-channel').onclick = addChannel;
 
+setupSidebar(shortcuts);
+renderChannels(directory);
 setupHeader(videos);
 $('#query').value = query || '';
-
-function syncMenu() {
-  document.body.classList.toggle('compact', desktop.matches && storage.get('compact', false));
-  $('#nav').ariaExpanded = String(desktop.matches ? !document.body.classList.contains('compact') : drawer.open);
-}
-$('#nav').onclick = () => {
-  if (desktop.matches) {
-    storage.set('compact', !document.body.classList.contains('compact'));
-  } else {
-    drawer.append(sidebar);
-    drawer.showModal();
-  }
-  syncMenu();
-};
-$('#drawer button').onclick = () => drawer.close();
-drawer.onclick = event => {
-  if (event.target === drawer) drawer.close();
-};
-drawer.onclose = () => {
-  $('#home').before(sidebar);
-  syncMenu();
-};
-desktop.onchange = () => {
-  drawer.close();
-  syncMenu();
-};
-syncMenu();
 
 function shortcuts() {
   modal('Keyboard shortcuts',
@@ -68,10 +29,6 @@ function shortcuts() {
     el('div','key-row','Close menu or search',el('kbd','','Esc')),
     el('div','key-row','Keyboard shortcuts',el('kbd','','?')));
 }
-$('#help').onclick = () => {
-  drawer.close();
-  shortcuts();
-};
 document.addEventListener('keydown', event => {
   if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey ||
       event.target.matches('input') || $('dialog[open]')) return;
@@ -97,41 +54,6 @@ $('#notifications').onclick = () => {
   modal('Latest from your subscriptions',
     ...(links.length ? links : [el('p','','Subscribe to a channel to see new videos here.')]));
 };
-
-function avatar(item) {
-  const name = item.channel;
-  const node = el('span','avatar',Array.from(name)[0].toUpperCase());
-  node.ariaHidden = 'true';
-  const photo = !item.unknown_channel && channels.get(owner(item))?.avatar;
-  if (photo) {
-    const image = el('img');
-    image.alt = '';
-    image.src = photo;
-    image.onerror = () => image.remove();
-    node.append(image);
-  }
-  const hue = Array.from(name).reduce((n, ch) => (n * 31 + ch.codePointAt(0)) % 360, 0);
-  node.style.backgroundColor = 'hsl(' + hue + ' 52% 38%)';
-  return node;
-}
-
-const channelList = $('#channels');
-channelList.hidden = !channels.size;
-for (const item of channels.values()) {
-  const link = el('a','',avatar(item),el('span','name',item.channel));
-  link.href = channelUrl(item);
-  if (owner(item) === channel) link.setAttribute('aria-current','page');
-  channelList.append(link);
-}
-if (channels.size > 6) {
-  const more = button('Show more', () => {
-    const open = channelList.classList.toggle('expanded');
-    more.ariaExpanded = String(open);
-    more.ariaLabel = more.lastChild.textContent = open ? 'Show less' : 'Show more';
-  }, '',icon('chevron'), 'Show more');
-  more.ariaExpanded = 'false';
-  channelList.append(more);
-}
 
 function card(item, saved) {
   const thumbnail = el('span','thumb',icon('play'));

@@ -8,6 +8,10 @@ only metadata and related suggestions. Each video appears once. Opening a
 suggestion starts the normal download on the watch page. **Downloads** lists
 only videos with a local media file.
 
+Home and Watch share a sidebar. On desktop, **Menu** switches between the
+full and compact views and remembers your choice. On smaller screens and
+in theater mode, **Menu** opens the full sidebar over the page.
+
 Use **Create** (the **+** button on phones) to enter a YouTube or Nico
 video ID. With an empty library, the same form appears on Home. Selecting a
 file from your device in **Create** opens a temporary preview.

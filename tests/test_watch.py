@@ -41,6 +41,15 @@ class WatchTest(SignedInTest):
         self.assertIn(b'<video id="video"', self.client.get("/watch").data)
         self.assertEqual(self.page()["video"]["url"], "/watch?v=" + self.id)
 
+    def test_watch_sidebar_links_open_home_feeds(self):
+        html = self.client.get("/watch?v=" + self.id).text
+        self.assertIn('id="drawer"', html)
+        self.assertIn('<nav id="sidebar"', html)
+        sidebar = html.split('<nav id="sidebar"', 1)[1].split("</nav>", 1)[0]
+        for feed in ("subscriptions", "history", "saved", "liked", "downloads"):
+            self.assertIn(f'href="/?feed={feed}"', sidebar)
+        self.assertIn('href="/playlist"', sidebar)
+
     def test_watch_escapes_text_and_excludes_private_fields(self):
         self.write_json(".info.json", {
             "title": "</script><script>throw 1</script>",

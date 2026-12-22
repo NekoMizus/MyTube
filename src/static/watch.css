@@ -66,9 +66,12 @@ header>.header-group:first-child {min-width:186px}
 #popup form {border-bottom:1px solid #ffffff26}
 #back,#mobile-search {display:none}
 /* Watch page */
+.watch-layout {margin-left:var(--rail);container:watch-layout / inline-size}
+body.theater .watch-layout {margin-left:0}
+body.theater>#sidebar {display:none}
 #watch {
-  --gutter:clamp(24px,3.4vw,76px);
-  --sidebar:clamp(366px,29.25vw,426px);
+  --gutter:clamp(24px,3.4cqw,76px);
+  --sidebar:clamp(366px,29.25cqw,426px);
   --gap:24px;
   display:grid;
   grid-template-columns:minmax(0,1fr) var(--sidebar);
@@ -221,7 +224,7 @@ kbd {font:500 14px Roboto,sans-serif;color:#ccc;white-space:nowrap}
   .comments-heading {gap:18px}
   .comment,.new-comment {gap:10px}
 }
-@media(max-width:1199px) {
+@container watch-layout (max-width:1199px) {
   #watch {--gutter:24px;--gap:20px;--sidebar:350px}
   .rec-text strong {line-height:18px}
   .recommendation>a {gap:8px;padding-right:19px}
@@ -229,9 +232,11 @@ kbd {font:500 14px Roboto,sans-serif;color:#ccc;white-space:nowrap}
 }
 #all-comments {display:none}
 @media(max-width:999px) {
+  header>.header-group:first-child {min-width:0}
+}
+@container watch-layout (max-width:959px) {
   #comments:not(.all) #threads>.comment:nth-child(n+3) {display:none}
   #comments:not(.all) #all-comments {display:flex;width:100%}
-  header>.header-group:first-child {min-width:0}
   #watch,body.theater #watch {display:block;padding:16px 24px;max-width:900px;min-width:0}
   #stage {margin-bottom:14px}
   #related {margin:20px 0}

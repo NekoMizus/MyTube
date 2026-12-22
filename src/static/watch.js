@@ -5,7 +5,8 @@ import { $, data, feedSettings, info, el, icon, button, clock, compact, ago, men
 import { seek, openPanel, goTo, setNext, setPlaybackMode, updateChapters } from './player.js';
 import { updatePoster } from './settings.js';
 import { matches, searchLink, setupHeader, setupTopicScroll, share, toggleSaved, savedItems, addToPlaylist } from './browse.js';
-import { channelUrl, isSubscribed, setupSubscription } from './channel.js';
+import { channelDirectory, channelUrl, isSubscribed, setupSubscription } from './channel.js';
+import { setupSidebar, renderChannels } from './sidebar.js';
 import { creatorKey } from './ranking.js';
 import { prose, renderComments } from './comments.js';
 import { track } from './telemetry.js';
@@ -14,6 +15,8 @@ import { downloadJob } from './jobs.js';
 const video = $('#video');
 track(video, data, feedSettings, storage);
 const list = [info,...data.related];
+setupSidebar(shortcuts);
+renderChannels(channelDirectory(data.channels, list));
 const saved = storage.get('saved', []);
 const stats = $('#stats');
 
@@ -216,6 +219,7 @@ export function showMetadata(updated) {
   Object.assign(info, updated.video, {unknown_channel: updated.video.unknown_channel});
   data.has_info = true;
   data.related = updated.related;
+  renderChannels(channelDirectory(updated.channels, [info, ...data.related]));
   const known = new Set(list.map(item => item.id));
   list.push(...data.related.filter(item => !known.has(item.id)));
   document.title = info.title + ' - MyTube';
@@ -298,7 +302,7 @@ function accountMenu(anchor) {
       showList('Liked videos',list.filter(v => storage.get('rating:' + v.id,0) === 1)))),
     menuItem('keys','Keyboard shortcuts',shortcuts));
 }
-$('#nav').onclick = $('#account').onclick = e => accountMenu(e.currentTarget);
+$('#account').onclick = e => accountMenu(e.currentTarget);
 $('#notifications').onclick = () => withLibrary(() => showList('Latest from your subscriptions',
   subscribed().sort((a,b) => b.timestamp - a.timestamp),'Subscribe to a channel to see new videos here.'));
 

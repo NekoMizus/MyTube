@@ -2,6 +2,7 @@ import { $, data, info, el, icon, button, clock, clamp, storage, storagePrefix, 
 import { closeSettings, setSpeed, setupBookmarks } from './settings.js';
 import { setVolume, toggleMute, captionStyle, toggleCaptions, transcript } from './tracks.js';
 import { scoredLink } from './score-navigation.js';
+import { syncSidebar } from './sidebar.js';
 
 const video = $('#video');
 const player = $('#player');
@@ -283,6 +284,7 @@ $('#transcript').onclick = () => openPanel('Transcript');
 
 function setTheater(on) {
   document.body.classList.toggle('theater',on);
+  syncSidebar();
   control('#theater',on ? 'normal' : 'theater',on ? 'Default view (t)' : 'Theater mode (t)');
 }
 function toggleTheater() {
@@ -437,7 +439,7 @@ const useBookmark = setupBookmarks(seek, feedback);
 document.addEventListener('keydown', event => {
   const key = event.key.toLowerCase();
   const target = event.target;
-  if (event.defaultPrevented || event.isComposing || $('dialog').open ||
+  if (event.defaultPrevented || event.isComposing || $('dialog[open]') ||
       target.isContentEditable || target.matches('textarea,input:not([type=range])')) return;
   if (!info.local && !['/', '?', 'n', 'p', 'medianexttrack', 'mediaprevioustrack'].includes(key)) return;
   // Shift changes the character (e.g. 1 to !), but the physical digit stays the same.
