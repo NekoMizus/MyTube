@@ -1,11 +1,13 @@
 """Sign-in, signup and access checks shared by the app and the admin panel."""
 
+import json
 import re
 import secrets
 
 from flask import Blueprint, Response, abort, flash, g, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from .account_export import account_data
 from .accounts import (PERMISSIONS, FormError, accept_attempt, create_account, database, digest, load_account,
                        password_hash, sign_in, sign_out, signup_mode, transaction)
 
@@ -161,6 +163,20 @@ def account():
             flash("Password changed. Other sessions have been signed out.")
             return redirect(url_for("auth.account"))
     return render_template("account.html", permissions=PERMISSIONS, error=error)
+
+
+@auth.post("/settings/export")
+def export_account():
+    # Read a single snapshot, including the session and current permissions.
+    with database() as db:
+        db.execute("BEGIN")
+        load_account()
+        if not g.user:
+            abort(401)
+        data = account_data(db)
+    response = Response(json.dumps(data, ensure_ascii=False, indent=2), mimetype="application/json")
+    response.headers.set("Content-Disposition", "attachment", filename="mytube-account.json")
+    return response
 
 
 def recovery_days(form):

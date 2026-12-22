@@ -8,6 +8,19 @@ Choose your avatar → **Settings** to see your access. Members can change
 their password here, which signs them out of other sessions. Usernames
 are case-insensitive and passwords must be 12–128 characters long.
 
+## Download your data
+
+Open **Settings → Account → Download JSON** to save `mytube-account.json`.
+It includes your profile, permissions, preferences, playlists, notification
+settings, recommendation data, download requests and activity log. Keep the
+file private. It excludes credentials, sessions and media files.
+
+Your browser adds its own saved data, including watch and search history,
+likes, subscriptions, Watch later, comments and playback positions. These
+stay on your device during export. Download a copy in each browser you use.
+With JavaScript or browser storage disabled, the file contains only the
+records saved on the server.
+
 ## Delete your account
 
 Members can open **Settings → Account → Delete account**. Choose a recovery

@@ -28,6 +28,18 @@
   {% endfor %}
   {% if "watch" not in g.permissions %}<p>Library access is required to use any video features.</p>{% endif %}
 </section>
+<section>
+  <h2>Download your data</h2>
+  <p>Save your account details, preferences, playlists and activity in a JSON file. Media files are excluded.</p>
+  <form id="account-export" method="post" action="{{ url_for('auth.export_account') }}">
+    {{ csrf() }}
+    <p hidden data-browser>Includes history, likes and comments saved in this browser.</p>
+    <div class="buttons">
+      <button class="pill">{{ icon("download") }}Download JSON</button>
+    </div>
+    <p role="status"></p>
+  </form>
+</section>
 {% if not g.admin %}
 <section>
   <h2>Change password</h2>

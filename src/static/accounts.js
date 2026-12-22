@@ -1,3 +1,42 @@
+import { browserData } from './storage.js';
+
+const accountExport = document.querySelector('#account-export');
+if (accountExport) {
+  const button = accountExport.querySelector('button');
+  const status = accountExport.querySelector('[role=status]');
+  accountExport.querySelector('[data-browser]').hidden = false;
+  accountExport.onsubmit = async event => {
+    event.preventDefault();
+    if (button.disabled) return;
+    button.disabled = true;
+    status.textContent = 'Preparing your file…';
+    try {
+      const response = await fetch(accountExport.action, {
+        method:'POST', body:new FormData(accountExport), mode:'same-origin', redirect:'error'
+      });
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      const userId = document.body.dataset.user;
+      if (String(data.account.id) !== userId) throw new Error();
+      try {
+        data.browser = browserData(localStorage, userId);
+      } catch {
+        data.browser = null;
+      }
+      const link = document.createElement('a');
+      link.download = 'mytube-account.json';
+      link.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], {type:'application/json'}));
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+      status.textContent = data.browser ? '' : 'Browser storage was unavailable. Only server data is included.';
+    } catch {
+      status.textContent = 'Couldn’t download your data. Refresh the page and try again.';
+    } finally {
+      button.disabled = false;
+    }
+  };
+}
+
 for (const toggle of document.querySelectorAll('.password button')) {
   const input = toggle.previousElementSibling;
   toggle.hidden = false;

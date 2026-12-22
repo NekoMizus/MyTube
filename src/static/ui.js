@@ -1,4 +1,5 @@
 import { createSearchHistory, createWatchHistory } from './history.js';
+import { accountPrefix } from './storage.js';
 
 export const $ = selector => document.querySelector(selector);
 export const data = JSON.parse($('#watch-data, #home-data, #playlist-data')?.textContent || '{}');
@@ -7,9 +8,7 @@ export const feedSettings = JSON.parse($('#recommendation-data')?.textContent ||
 export const clamp = (n, min, max) => Math.max(min, Math.min(n, max));
 const counts = new Intl.NumberFormat('en-US', {notation:'compact', maximumSignificantDigits:3, roundingMode:'trunc'});
 export const compact = n => counts.format(n);
-// Keep the original local library preferences for the first account.
-const userId = document.body.dataset.user;
-export const storagePrefix = userId === '1' ? 'mytube:' : 'mytube:user:' + userId + ':';
+export const storagePrefix = accountPrefix(document.body.dataset.user);
 export const storage = {
   get(key, fallback) {
     try {
