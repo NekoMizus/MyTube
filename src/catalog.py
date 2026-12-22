@@ -105,6 +105,8 @@ def normalize_info(raw, video_id):
         info["chapters"] = [dict(title=text(row.get("title")), start_time=number(row.get("start_time")),
                                  end_time=number(row.get("end_time")))
                             for row in raw["chapters"] if isinstance(row, dict)]
+    if isinstance(raw.get("related"), list):
+        info["related"] = raw["related"]
     if isinstance(raw.get("comments"), list):
         info["comments"] = raw["comments"]
     return info
@@ -269,6 +271,8 @@ def import_video(folder, extras, *, info=None, location=0):
             if info.get("comments"):
                 save_comments(db, video_id, info["comments"], append=True)
             snapshot(db, video_id)
+        if related is None and info and info.get("related") and stamps["related"] is None:
+            related = info["related"]
         if related is not None:
             save_related(db, video_id, related)
         db.execute("""

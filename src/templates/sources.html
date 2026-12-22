@@ -1,0 +1,17 @@
+{% extends "settings.html" %}
+{% set active = "admin.sources" %}
+{% set heading = "Data sources" %}
+{% block content %}
+<form method="post">
+  {{ csrf() }}
+  <label class="field">Preferred YouTube metadata provider
+    <select name="provider">
+      {% for id, label in providers.items() %}
+      <option value="{{ id }}" {% if preferred == id %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <p>MyTube tries the other provider if this one fails. Video files always use yt-dlp. YouTube.js requires Node.js and the project’s npm dependencies.</p>
+  {{ actions("Save preference") }}
+</form>
+{% endblock %}

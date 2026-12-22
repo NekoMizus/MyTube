@@ -8,10 +8,11 @@ import subprocess
 import sys
 
 from .accounts import database
-from .catalog import IMAGE_TYPES, number, read_json, text, video_info
-from .channels import fetch_image, save_images
+from .catalog import IMAGE_TYPES, normalize_info, number, read_json, text, video_info
+from .channels import fetch_image, image_url, save_images
 from .library import index_download
 from .prepare import original, previews
+from .providers import metadata, youtube_js
 from .sources import folder_key, source, video_url
 from .storage import ensure_folder, publish, staging, video_folder
 
@@ -46,24 +47,55 @@ def publish_images(stage, folder):
     return False
 
 
+def fetch_metadata(temp, folder, *, with_video):
+    key = folder_key(folder)
+    stage = Path(temp) / folder.name
+
+    def from_dlp():
+        extract(temp, folder, "watch" if with_video else "metadata")
+        details = video_info(stage)
+        if not details:
+            raise OSError("Missing metadata")
+        return details
+
+    def from_js():
+        if stage.exists():
+            # Keep partial outputs from a failed combined extraction out of the fallback.
+            stage.rename(Path(temp) / "failed")
+        raw = youtube_js("video", key, "metadata")
+        if raw.get("id") != key or not text(raw.get("title")):
+            raise ValueError("Unexpected video")
+        details = normalize_info(raw, key)
+        stage.mkdir(exist_ok=True)
+        (stage / (folder.name + ".info.json")).write_text(json.dumps(raw), encoding="utf-8")
+        image = fetch_image(image_url(raw))
+        if image:
+            mime, data = image
+            (stage / (folder.name + "." + mime.split("/")[1])).write_bytes(data)
+        return details
+
+    if source(key) == "nv":
+        return from_dlp()
+    return metadata(from_dlp, from_js)
+
+
 def download(folder, *, update=False):
     """Only a watch visit may fetch missing media. Combine first-time assets into one extraction."""
     key = folder_key(folder)
-    video = original(folder)
     info = None if update else known_info(key)
-    needs_video = not video and not update
+    needs_video = not original(folder) and not update
     if not needs_video and info:
         return
-    kind = ("video" if info else "watch") if needs_video else "metadata"
     ensure_folder(folder)
     with staging() as temp:
-        stage = extract(temp, folder, kind)
-        media = original(stage)
-        if needs_video and (not media or not media.stat().st_size):
-            raise OSError("Missing video")
-        details = None if info else video_info(stage)
-        if not info and not details:
-            raise OSError("Missing metadata")
+        stage = Path(temp) / folder.name
+        details = None if info else fetch_metadata(temp, folder, with_video=needs_video)
+        if needs_video:
+            if not original(stage):
+                extract(temp, folder, "video")
+            media = original(stage)
+            if not media or not media.stat().st_size:
+                raise OSError("Missing video")
         if not info:
             publish_images(stage, folder)
             publish(stage / (folder.name + ".info.json"), folder)

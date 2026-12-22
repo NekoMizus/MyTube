@@ -141,3 +141,9 @@ CREATE TABLE IF NOT EXISTS metadata_history (
     snapshot TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS history_for_video ON metadata_history(video_id, id);
+
+CREATE TABLE IF NOT EXISTS download_preferences (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    provider TEXT NOT NULL CHECK (provider IN ('yt-dlp', 'youtube-js'))
+);
+INSERT OR IGNORE INTO download_preferences VALUES (1, 'yt-dlp');

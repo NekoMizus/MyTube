@@ -1,0 +1,46 @@
+"""Metadata provider selection. Only yt-dlp is used for downloading video streams."""
+
+import json
+from pathlib import Path
+import subprocess
+
+from flask import current_app
+from yt_dlp.utils import YoutubeDLError
+
+from .accounts import database
+from .events import record
+from .storage import staging
+
+PROVIDERS = {"yt-dlp": "yt-dlp", "youtube-js": "YouTube.js"}
+
+
+def preferred():
+    return database().execute("SELECT provider FROM download_preferences WHERE id = 1").fetchone()[0]
+
+
+def youtube_js(kind, key, mode):
+    node = current_app.config["NODE"]
+    if not node:
+        raise OSError("YouTube.js unavailable")
+    with staging() as temp:
+        subprocess.run([node, str(Path(__file__).with_name("youtube.mjs")), kind, key, mode],
+                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       timeout=600 if kind != "video" else 60, cwd=temp, check=True)
+        output = Path(temp) / "metadata.json"
+        if output.is_symlink() or output.stat().st_size > 128 * 1024 * 1024:
+            raise ValueError("Unexpected provider output")
+        data = json.loads(output.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("Missing metadata")
+    return data
+
+
+def metadata(yt_dlp, youtube):
+    """Run the preferred reader once, then use the other reader for a failed or invalid response."""
+    first = preferred()
+    primary, backup = (youtube, yt_dlp) if first == "youtube-js" else (yt_dlp, youtube)
+    try:
+        return primary()
+    except (OSError, ValueError, subprocess.SubprocessError, YoutubeDLError) as exc:
+        record("download", f"{PROVIDERS[first]} metadata fallback", detail=type(exc).__name__)
+        return backup()

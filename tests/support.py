@@ -40,7 +40,7 @@ class AppTest(unittest.TestCase):
         self.root = Path(temp.name) / "videos"
         self.root.mkdir()
         self.db_path = self.root.parent / "accounts.sqlite3"
-        self.app = create_app({"TESTING": True, "VIDEOS": self.root, "STAGING": self.root.parent, "DATABASE": self.db_path})
+        self.app = create_app({"TESTING": True, "NODE": None, "VIDEOS": self.root, "STAGING": self.root.parent, "DATABASE": self.db_path})
         self.client = self.app.test_client()
 
 

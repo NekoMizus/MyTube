@@ -11,6 +11,7 @@ from yt_dlp import YoutubeDL
 from .accounts import database, transaction
 from .catalog import CHANNEL_ID, flag, number, summary, text
 from .jobs import submit
+from .providers import metadata, youtube_js
 from .sources import YOUTUBE_ID
 
 channels = Blueprint("channels", __name__)
@@ -182,14 +183,23 @@ def save_uploads(db, key, entries):
     db.execute("UPDATE channels SET videos_updated = CURRENT_TIMESTAMP WHERE id = ?", (key,))
 
 
-def refresh(url, action, expected_id):
-    info = extract_channel(url, videos=action != "metadata")
+def channel_data(info, action, expected_id):
     if not isinstance(info, dict):
         raise ValueError("Missing channel")
     key = text(info.get("channel_id")) or text(info.get("id")) or ""
     if not CHANNEL_ID.fullmatch(key) or (expected_id and expected_id != key):
         raise ValueError("Unexpected channel")
+    if action != "videos" and not any(text(info.get(k)) for k in ("channel", "uploader", "title")):
+        raise ValueError("Missing channel name")
     entries = {} if action == "metadata" else {v["id"]: v for v in uploads(info)}
+    return key, info, entries
+
+
+def refresh(url, action, expected_id):
+    key, info, entries = metadata(
+        lambda: channel_data(extract_channel(url, videos=action != "metadata"), action, expected_id),
+        lambda: channel_data(youtube_js("channel", url, action), action, expected_id),
+    )
     avatar = fetch_image(image_url(info, avatar=True)) if action != "videos" else None
     with transaction() as db:
         if action != "videos":

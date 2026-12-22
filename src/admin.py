@@ -317,3 +317,17 @@ def limits():
         LEFT JOIN download_limits l ON l.user_id = u.id WHERE u.id != 1 ORDER BY u.username
     """).fetchall()
     return render_template("limits.html", error=error, groups=groups, users=users, windows=WINDOWS)
+
+
+@admin.route("/sources", methods=["GET", "POST"])
+def sources():
+    from .providers import PROVIDERS, preferred
+
+    if request.method == "POST":
+        provider = request.form.get("provider")
+        if provider not in PROVIDERS:
+            abort(400)
+        with database() as db:
+            db.execute("UPDATE download_preferences SET provider = ? WHERE id = 1", (provider,))
+        return saved("sources", "Preferred metadata provider saved.")
+    return render_template("sources.html", providers=PROVIDERS, preferred=preferred())

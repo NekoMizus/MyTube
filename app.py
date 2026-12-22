@@ -21,7 +21,8 @@ from src.storage import video_folder
 def create_app(config=None):
     app = Flask(__name__, static_folder="src/static", template_folder="src/templates")
     app.config.from_mapping(
-        VIDEOS=VIDEOS, STAGING=Path(app.root_path), DATABASE=Path(app.instance_path) / "accounts.sqlite3",
+        VIDEOS=VIDEOS, STAGING=Path(app.root_path), NODE="node",
+        DATABASE=Path(app.instance_path) / "accounts.sqlite3",
         SESSION_COOKIE_NAME="mytube", SESSION_COOKIE_SAMESITE="Lax",
         MAX_CONTENT_LENGTH=16 * 1024,
     )

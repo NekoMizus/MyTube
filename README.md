@@ -10,13 +10,14 @@ downloads a video when you open it.
 
 ## Setup
 
-Install Python 3.10 or newer, FFmpeg and Deno. Run these commands from the
+Install Python 3.10 or newer, FFmpeg, Deno and Node.js 22 or newer. Run these commands from the
 project root.
 
 ```sh
 python3 -m venv venv
 source venv/bin/activate
 python -m pip install -r requirements.txt
+npm ci --ignore-scripts
 python app.py
 ```
 

@@ -1,0 +1,97 @@
+// Read-only adapter from YouTube.js nodes to the public subset used by MyTube.
+import { Innertube, Log } from 'youtubei.js';
+import { writeFile } from 'node:fs/promises';
+
+Log.setLevel(Log.Level.ERROR);
+const [kind, key, mode] = process.argv.slice(2);
+const yt = await Innertube.create({ retrieve_player: false, lang: 'en', location: 'US' });
+
+function count(value) {
+  const match = String(value).replaceAll(',', '').match(/([\d.]+)\s*([KMB])?/i);
+  if (!match) return;
+  return Math.round(Number(match[1]) * ({K: 1e3, M: 1e6, B: 1e9}[match[2]?.toUpperCase()] || 1));
+}
+
+function parts(metadata) {
+  return (metadata?.metadata_rows || []).flatMap(row => row.metadata_parts?.map(part => part.text) || []);
+}
+
+function listing(item) {
+  const id = item.video_id || item.content_id || item.on_tap_endpoint?.payload?.videoId || item.id;
+  if (!/^[\w-]{11}$/.test(id)) return;
+  const fields = parts(item.metadata?.metadata);
+  const owner = fields.find(part => part?.runs?.[0]?.endpoint?.payload?.browseId);
+  const title = item.title || item.metadata?.title || item.overlay_metadata?.primary_text;
+  const views = item.view_count || fields.find(part => /views/i.test(part));
+  const age = String(item.published || fields.find(part => /ago/i.test(part)));
+  const ago = age.match(/(\d+) (second|minute|hour|day|week|month|year)s? ago/);
+  const units = {second:1, minute:60, hour:3600, day:86400, week:604800, month:2592000, year:31536000};
+  return {
+    id, title: title?.toString(), channel: item.author?.name || owner?.toString(),
+    channel_id: item.author?.id || owner?.runs?.[0]?.endpoint?.payload?.browseId,
+    thumbnails: item.thumbnails || item.thumbnail || item.content_image?.image,
+    duration: item.duration?.seconds, view_count: count(views),
+    timestamp: ago ? Math.floor(Date.now() / 1000) - Number(ago[1]) * units[ago[2]] : undefined
+  };
+}
+
+async function entries(page, field) {
+  const results = [];
+  if (mode === 'metadata') return results;
+  while (page) {
+    const items = page[field];
+    const rows = items.map(listing).filter(Boolean);
+    if (items.length && !rows.length) throw new Error('Unrecognized listing');
+    results.push(...rows);
+    if (!page.has_continuation) break;
+    page = await page.getContinuation();
+  }
+  return results;
+}
+
+async function channel() {
+  const id = key.match(/\/channel\/(UC[\w-]{22})$/)?.[1] || (await yt.resolveURL(key)).payload.browseId;
+  if (!/^UC[\w-]{22}$/.test(id)) throw new Error('Unknown channel');
+  const profile = await yt.getChannel(id);
+  const meta = profile.metadata;
+  const header = profile.header?.content;
+  const videos = [];
+  for (const [present, get] of [['has_videos', 'getVideos'], ['has_shorts', 'getShorts'], ['has_live_streams', 'getLiveStreams']]) {
+    if (mode !== 'metadata' && profile[present]) videos.push(...await entries(await profile[get](), 'videos'));
+  }
+  const avatar = meta.avatar?.[0] || meta.thumbnail?.[0];
+  const banner = header?.banner?.image?.[0] || profile.header?.banner?.[0];
+  return {
+    channel_id: meta.external_id || id, channel: meta.title, description: meta.description,
+    uploader_id: meta.vanity_channel_url?.split('/').pop(),
+    channel_follower_count: count(parts(header?.metadata).find(part => /subscribers/i.test(part))),
+    thumbnails: [avatar && {...avatar, id:'avatar_uncropped'}, banner && {...banner, id:'banner_uncropped'}].filter(Boolean),
+    entries: videos
+  };
+}
+
+async function playlist() {
+  const page = await yt.getPlaylist(key);
+  return {id: key, title: page.info.title, description: page.info.description,
+    channel: page.info.author?.name, channel_id: page.info.author?.id, view_count: count(page.info.views),
+    entries: await entries(page, 'items')};
+}
+
+async function video() {
+  const page = await yt.getInfo(key);
+  const meta = page.basic_info;
+  if (!meta.title || meta.id !== key) throw new Error('Unknown video');
+  const owner = page.secondary_info?.owner;
+  return {
+    id: meta.id, title: meta.title, description: meta.short_description,
+    channel: meta.channel?.name || meta.author, channel_id: meta.channel?.id || meta.channel_id,
+    channel_is_verified: owner?.author?.is_verified, channel_follower_count: count(owner?.subscriber_count),
+    duration: meta.duration, upload_date: meta.upload_date?.slice(0,10).replaceAll('-', ''),
+    view_count: meta.view_count, like_count: meta.like_count, comment_count: count(page.comments_entry_point_header?.comment_count),
+    topic: meta.category, tags: meta.keywords || meta.tags, thumbnails: meta.thumbnail,
+    related: (page.watch_next_feed || []).map(listing).filter(Boolean)
+  };
+}
+
+const output = await ({ channel, playlist, video })[kind]();
+await writeFile('metadata.json', JSON.stringify(output), {flag: 'wx'});

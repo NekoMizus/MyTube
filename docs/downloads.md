@@ -22,6 +22,14 @@ uses. Pages read the database. Removing a JSON file keeps the imported
 details. To clear imported comments, replace the comments file with `[]`
 and import again.
 
+## Data sources
+
+Under **Admin panel → Data sources**, choose yt-dlp (the default) or
+YouTube.js for YouTube video, channel and playlist metadata. The other
+provider takes over if the first fails. An event records the fallback.
+Only yt-dlp fetches playback files. YouTube.js also imports the watch
+page’s related video list when available. Nico uses its own yt-dlp adapter.
+
 ## Watch downloads
 
 Enter a YouTube ID or a Nico video ID such as `sm9`. You can also open
