@@ -21,3 +21,20 @@ and has its own saved playback setting.
 | --- | --- |
 | YouTube | `/playlist?yt=ID`, `/playlist?p=ytID`, `/playlist/youtube/ID`, `/playlist?p=ID` |
 | Nico | `/playlist?nv=ID`, `/playlist?p=nvID`, `/playlist/nico/ID` |
+
+## Create and organize
+
+Choose **New playlist** in Playlists or **Save to playlist** in a video’s
+menu. Local playlists are shared with the library. Their creator and the
+admin can change the title, creator credit, description and entries. Deleting
+a playlist keeps its videos.
+
+Choose **My order** for a personal preference. The admin can change
+**Everyone’s default** on imported lists, and local creators can do the
+same on their own lists. Pick a sort mode or drag handles, then select
+**Save order**. Use the up and down buttons on a keyboard or touch screen.
+New items follow the existing custom order.
+
+**Original order** restores the source sequence. **Shared default** removes
+your personal preference. Each occurrence of a repeated video keeps its
+place independently.

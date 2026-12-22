@@ -171,3 +171,12 @@ CREATE TABLE IF NOT EXISTS playlist_items (
 );
 CREATE INDEX IF NOT EXISTS playlist_sequence ON playlist_items(playlist_id, position);
 CREATE INDEX IF NOT EXISTS video_playlists ON playlist_items(video_id, playlist_id);
+
+CREATE TABLE IF NOT EXISTS playlist_orders (
+    playlist_id TEXT NOT NULL REFERENCES playlists ON DELETE CASCADE,
+    -- Zero is the shared default. Real account IDs start at one.
+    viewer INTEGER NOT NULL CHECK (viewer >= 0),
+    mode TEXT NOT NULL CHECK (mode IN ('source', 'latest', 'oldest', 'popular', 'custom')),
+    sequence TEXT NOT NULL DEFAULT '[]',
+    PRIMARY KEY (playlist_id, viewer)
+);

@@ -24,6 +24,8 @@ def authenticate():
         return
     load_account()
     if request.method == "POST":
+        if request.endpoint == "playlists.order" and g.user:
+            request.max_content_length = 1_048_576
         token = request.headers.get("X-CSRF-Token") or request.form.get("csrf", "")
         if not token or not secrets.compare_digest(token.encode(), session.get("csrf", "").encode()):
             abort(403)

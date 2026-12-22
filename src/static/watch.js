@@ -1,6 +1,6 @@
 import { $, data, info, el, icon, button, clock, compact, ago, menuItem, menu, modal, toast, storage, shortcuts } from './ui.js';
 import { seek, openPanel, goTo, setNext, setPlaybackMode } from './player.js';
-import { setupHeader, setupTopicScroll, share, toggleList } from './browse.js';
+import { setupHeader, setupTopicScroll, share, toggleList, addToPlaylist } from './browse.js';
 import { isSubscribed, setupSubscription } from './channel.js';
 import { prose } from './comments.js';
 import { downloadJob } from './jobs.js';
@@ -53,7 +53,7 @@ $('#more').onclick = () => {
   const download = menuItem('download','Download',data.sources[0].url);
   download.download = '';
   const options = [menuItem('save',saved.includes(info.id) ? 'Remove from Watch later' : 'Save to Watch later',() => save(info)),
-    download,menuItem('loop', video.loop ? 'Turn off loop' : 'Loop', () => setPlaybackMode(video.loop ? 'off' : 'loop'))];
+    menuItem('save','Save to playlist',() => addToPlaylist(info)), download,menuItem('loop', video.loop ? 'Turn off loop' : 'Loop', () => setPlaybackMode(video.loop ? 'off' : 'loop'))];
   if (data.tracks.length) options.push(menuItem('cc','Show transcript',() => openPanel('Transcript')));
   menu($('#more'),...options,menuItem('keys','Keyboard shortcuts',shortcuts));
 };
@@ -163,7 +163,7 @@ function recommendation(item) {
   };
   const actions = button('More options for ' + item.title,() => {
     menu(actions,menuItem('save',saved.includes(item.id) ? 'Remove from Watch later' : 'Save to Watch later',() => save(item)),
-      menuItem('share','Share',() => share(item)), menuItem('close','Not interested',() => {
+      menuItem('save','Save to playlist',() => addToPlaylist(item)), menuItem('share','Share',() => share(item)), menuItem('close','Not interested',() => {
         toggleList(dismissed,'dismissed',item.id);
         recommendations();
       }));

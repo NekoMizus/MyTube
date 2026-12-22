@@ -38,7 +38,7 @@ $('#open-list')?.addEventListener('submit', event => {
 const list = $('#playlist');
 const controls = document.querySelectorAll('[data-update]');
 async function update(control) {
-  const status = list.querySelector('[role=status]');
+  const status = list.querySelector('.list-info [role=status], .list-import [role=status]');
   const action = control.dataset.update;
   for (const item of controls) item.disabled = true;
   status.textContent = action === 'metadata' ? 'Updating playlist details…' : 'Loading videos and thumbnails…';
@@ -59,4 +59,91 @@ async function update(control) {
 for (const control of controls) {
   control.onclick = () => update(control);
   if (control.dataset.update === 'discover') update(control);
+}
+
+$('#new-list')?.addEventListener('click', () => {
+  const form = $('#create-playlist');
+  form.hidden = !form.hidden;
+  if (!form.hidden) form.querySelector('[name=title]').focus();
+});
+$('#delete-list')?.addEventListener('submit', event => {
+  if (!confirm('Delete this playlist? Its videos will stay in the library.')) event.preventDefault();
+});
+
+const order = $('#list-order');
+if (order) {
+  const rows = $('.list-items ol');
+  const mode = $('#order-mode');
+  const message = order.querySelector('[role=status]');
+  const save = $('#save-order');
+  const all = [...rows.querySelectorAll('[data-entry]')];
+  const records = new Map(data.videos.map(item => [String(item.entry_id), item]));
+  let dragged;
+  function moved() {
+    mode.value = 'custom';
+    message.textContent = 'Order changed. Save to keep this order.';
+    for (const row of all) row.classList.remove('dragging');
+  }
+  for (const row of all) {
+    row.querySelector('.move-up').onclick = event => {
+      if (!row.previousElementSibling) return;
+      rows.insertBefore(row, row.previousElementSibling);
+      event.currentTarget.focus();
+      moved();
+    };
+    row.querySelector('.move-down').onclick = event => {
+      if (!row.nextElementSibling) return;
+      row.nextElementSibling.after(row);
+      event.currentTarget.focus();
+      moved();
+    };
+    row.querySelector('.handle').ondragstart = event => {
+      event.dataTransfer.setData('text/plain', row.dataset.entry);
+      event.dataTransfer.effectAllowed = 'move';
+      dragged = row;
+      row.classList.add('dragging');
+    };
+    row.ondragover = event => {
+      if (!dragged || dragged === row) return;
+      event.preventDefault();
+      const box = row.getBoundingClientRect();
+      if (event.clientY < box.top + box.height / 2) row.before(dragged);
+      else row.after(dragged);
+    };
+    row.ondrop = event => event.preventDefault();
+    row.ondragend = () => {
+      if (dragged) moved();
+      dragged = null;
+    };
+  }
+  mode.onchange = () => {
+    if (['latest','oldest','popular'].includes(mode.value)) {
+      const field = mode.value === 'popular' ? 'view_count' : 'timestamp';
+      const direction = mode.value === 'oldest' ? 1 : -1;
+      rows.append(...all.slice().sort((a, b) => {
+        const left = records.get(a.dataset.entry)[field];
+        const right = records.get(b.dataset.entry)[field];
+        return left == null || right == null ? Number(left == null) - Number(right == null) : direction * (left - right);
+      }));
+    }
+    message.textContent = 'Save to apply this order.';
+  };
+  save.onclick = async () => {
+    save.disabled = true;
+    try {
+      const response = await fetch('/playlists/' + list.dataset.id + '/order', {
+        method: 'POST', mode: 'same-origin', redirect: 'error',
+        headers: {'X-CSRF-Token': document.body.dataset.csrf, 'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          mode: mode.value, scope: order.dataset.scope, revision: Number(order.dataset.revision),
+          entries: [...rows.querySelectorAll('[data-entry]')].map(row => Number(row.dataset.entry))
+        })
+      });
+      if (!response.ok) throw new Error();
+      location.reload();
+    } catch {
+      message.textContent = 'Couldn’t save. Reload to check for changes.';
+      save.disabled = false;
+    }
+  };
 }

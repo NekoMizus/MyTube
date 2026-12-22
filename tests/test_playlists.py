@@ -96,3 +96,74 @@ class PlaylistTest(SignedInTest):
         current = page_data(member.get(items[1]["url"]), "watch")["playlist"]
         self.assertEqual(current["index"], 1)
         self.assertEqual(len(current["items"]), 2)
+
+    def order(self, mode, scope="mine", items=None, client=None, revision=1):
+        from support import csrf
+        client = client or self.client
+        return client.post("/playlists/ytPL123/order", headers={"X-CSRF-Token": csrf(client)},
+                           json={"scope": scope, "revision": revision, "mode": mode, "entries": items})
+
+    def test_shared_order_personal_order_revert_and_concurrent_updates(self):
+        self.discover()
+        post(self.client, "/settings/signups", signup="open", category=1)
+        post(self.client, "/settings/categories/1", name="Members", watch="on", download="on")
+        member = self.app.test_client()
+        signup(member, "viewer", "open")
+        original = [v["entry_id"] for v in self.items()]
+        reorder = [original[1], original[2], original[0]]
+        self.assertEqual(self.order("custom", "shared", reorder, member).status_code, 403)
+        for invalid in ([], [original[1]] * 3, [5, 4, 7], [True, 2, 3]):
+            self.assertEqual(self.order("custom", items=invalid).status_code, 400)
+        self.assertEqual(self.order("custom", "shared", reorder).status_code, 204)
+        self.assertEqual([v["entry_id"] for v in self.items(member)], reorder)
+        self.assertEqual(self.order("source", client=member).status_code, 409)
+        self.assertEqual(self.order("source", client=member, revision=2).status_code, 204)
+        self.assertEqual([v["entry_id"] for v in self.items(member)], original)
+        self.assertEqual([v["entry_id"] for v in self.items()], reorder)
+        self.result["entries"].append(entry("33333333333", "New"))
+        self.assertEqual(post(self.client, self.url + "videos").status_code, 200)
+        self.assertEqual([v["entry_id"] for v in self.items()][:3], reorder)
+        self.assertEqual(self.items()[-1]["title"], "New")
+        self.assertEqual(self.order("inherit", client=member, revision=3).status_code, 204)
+        self.assertEqual(self.items(member), self.items())
+        self.assertEqual(self.order("source", "shared", revision=3).status_code, 204)
+        self.assertEqual([v["entry_id"] for v in self.items()][:3], original)
+
+    def test_sorting(self):
+        self.result["entries"][1]["timestamp"] += 100
+        self.result["entries"][1]["view_count"] += 500
+        self.discover()
+        for mode, first in (("latest", "Second"), ("oldest", "First"), ("popular", "Second"), ("source", "First")):
+            self.assertEqual(self.order(mode).status_code, 204)
+            self.assertEqual(self.items()[0]["title"], first)
+
+    def test_local_playlist_creation_editing_and_permissions(self):
+        self.discover()
+        post(self.client, "/settings/signups", signup="open", category=1)
+        alice, bob = self.app.test_client(), self.app.test_client()
+        signup(alice, "alice", "open")
+        signup(bob, "bob", "open")
+        post(alice, "/playlists/new", title="Can't add remote video", video_id="11111111111")
+        self.assertEqual(alice.get("/playlists/mine").json["playlists"], [])
+        folder = self.root / "yt11111111111"
+        folder.mkdir()
+        (folder / (folder.name + ".webm")).touch()
+        self.client.get("/")
+        response = post(alice, "/playlists/new", title="My songs", description="Local", video_id="11111111111")
+        page = response.location
+        self.assertIn("Locally created", alice.get(page).text)
+        self.assertIn("First", alice.get(page).text)
+        key = alice.get("/playlists/mine").json["playlists"][0]["id"]
+        edit = f"/playlists/{key}/edit"
+        self.assertEqual(post(bob, edit, action="delete").status_code, 403)
+        self.assertEqual(post(alice, "/playlists/ytPL123/edit", action="metadata", title="Hack").status_code, 403)
+        self.assertEqual(post(alice, edit, action="metadata", title="New title").status_code, 302)
+        self.assertIn("New title", bob.get(page).text)
+        items = page_data(alice.get(page), "playlist")["videos"]
+        post(alice, edit, action="remove", entry_id=items[0]["entry_id"])
+        self.assertEqual(page_data(alice.get(page), "playlist")["videos"], [])
+        post(alice, edit, action="add", video_id="11111111111")
+        self.assertEqual(len(page_data(alice.get(page), "playlist")["videos"]), 1)
+        post(alice, edit, action="delete")
+        self.assertEqual(alice.get(page).status_code, 404)
+        self.assertTrue((folder / (folder.name + ".webm")).exists())

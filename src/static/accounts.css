@@ -123,7 +123,7 @@ main>.profile strong {font-size:20px}
   .home-link {display:none}
   h1 {font-size:23px}
   .settings {padding-inline:16px}
-  .settings nav {gap:0;justify-content:space-between}
+  .settings nav {gap:2px 4px;justify-content:flex-start}
   .settings nav a {padding:8px 7px;font-size:13px}
   .settings nav .icon {display:none}
   .settings section {margin-top:22px}

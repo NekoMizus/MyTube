@@ -1,5 +1,5 @@
 import { $, data, el, icon, button, clock, compact, ago, menuItem, menu, modal, storage, storagePrefix, toast, search } from './ui.js';
-import { matches, setupHeader, setupTopicScroll, share, toggleList } from './browse.js';
+import { matches, setupHeader, setupTopicScroll, share, toggleList, addToPlaylist } from './browse.js';
 import { addChannel, discoverChannel, channelKey, channelUrl, isSubscribed, showProfile } from './channel.js';
 
 const { videos } = data;
@@ -182,7 +182,8 @@ function card(item, saved) {
   }
   updateSave();
   const actions = button('More options for ' + item.title, () => {
-    const options = [menuItem('clock',saveLabel(),save), menuItem('share','Share',() => share(item))];
+    const options = [menuItem('clock',saveLabel(),save),
+      menuItem('save','Save to playlist',() => addToPlaylist(item)), menuItem('share','Share',() => share(item))];
     if (feed === 'home') {
       options.push(menuItem('close','Not interested',() => {
         toggleList(storage.get('dismissed', []),'dismissed',item.id);

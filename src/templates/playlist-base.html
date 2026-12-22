@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "components.html" import csrf %}
 {% block head %}
   <link rel="stylesheet" href="/static/playlists.css">
   <script id="playlist-data" type="application/json">{{ data|tojson }}</script>
@@ -9,4 +10,21 @@
   {% if src %}<img loading="lazy" src="{{ src }}" alt="">{% else %}{{ icon("save") }}{% endif %}
   {% if count is not none %}<span>{{ icon("save") }}{{ count }} {{ "video" if count == 1 else "videos" }}</span>{% endif %}
 </span>
+{% endmacro %}
+{% macro local_form(current=none, video_id="") %}
+<form class="list-form" method="post" action="{{ url_for('playlists.edit', key=current.id) if current else url_for('playlists.create') }}">
+  {{ csrf() }}
+  <input type="hidden" name="action" value="metadata">
+  <label>Title<input name="title" required maxlength="150" value="{{ current.title if current else '' }}"></label>
+  <label>Creator<input name="creator" maxlength="100" value="{{ current.creator if current else g.user.username }}"></label>
+  <label>Description<textarea name="description" rows="4" maxlength="5000">{{ current.description if current else '' }}</textarea></label>
+  {% if not current %}
+  <label>First video ID (optional)<input name="video_id" maxlength="24" value="{{ video_id }}" placeholder="A video from your library"></label>
+  {% endif %}
+  <p>Everyone with library access can see this playlist.</p>
+  <button class="pill white">{{ "Save changes" if current else "Create playlist" }}</button>
+</form>
+{% endmacro %}
+{% macro messages() %}
+{% for message in get_flashed_messages() %}<p class="list-error" role="alert">{{ message }}</p>{% endfor %}
 {% endmacro %}
