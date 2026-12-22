@@ -12,6 +12,7 @@ from src.auth import auth
 from src.catalog import public_asset
 from src.channels import channels
 from src.download import download
+from src.events import log_request, record
 from src.library import first_video, home_data, index_download, init_library, sync_library, watch_data
 from src.prepare import VIDEO_ID, VIDEOS
 
@@ -27,6 +28,9 @@ def create_app(config=None):
         app.config.update(config)
     init_accounts(app)
     init_library(app)
+    with app.app_context():
+        record("system", "Library initialized")
+    app.after_request(log_request)
     app.register_blueprint(auth)
     app.register_blueprint(admin)
     app.register_blueprint(channels)

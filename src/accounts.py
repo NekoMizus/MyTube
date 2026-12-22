@@ -117,6 +117,7 @@ def sign_in(user_id, verified_hash=None):
         db.execute("INSERT INTO sessions (digest, user_id) VALUES (?, ?)", (digest(token), user_id))
     session.clear()
     session["sid"] = token
+    g.signed_in_id = user_id
     return True
 
 

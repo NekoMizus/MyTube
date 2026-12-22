@@ -56,3 +56,15 @@ CREATE TABLE IF NOT EXISTS auth_attempts (
     source BLOB NOT NULL,
     attempted TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    kind TEXT NOT NULL,
+    user_id INTEGER REFERENCES users ON DELETE SET NULL,
+    action TEXT NOT NULL,
+    status INTEGER,
+    detail TEXT
+);
+CREATE INDEX IF NOT EXISTS event_filter ON events(kind, id);
+CREATE INDEX IF NOT EXISTS event_actor ON events(user_id, id);

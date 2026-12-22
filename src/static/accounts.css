@@ -146,3 +146,8 @@ main>.profile strong {font-size:20px}
   .settings nav a {font-size:12px;padding:8px 4px}
   .settings .title-row .pill .icon {display:none}
 }
+
+.log-checks,.log-checks label {display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.log-checks {margin-top:12px;gap:10px 20px}
+.log-checks label {min-height:34px;cursor:pointer}
+.status.danger {color:#ffaca6}

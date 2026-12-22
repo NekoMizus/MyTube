@@ -208,3 +208,28 @@ def delete_category(category):
         flash("Reassign users and change the default before deleting a category in use.", "error")
         return redirect(url_for("admin.categories"))
     return saved("categories", "Category deleted.")
+
+
+@admin.get("/logs")
+def logs():
+    from .events import KINDS
+
+    selected = set(request.args.getlist("kind")) & KINDS.keys() if "filter" in request.args else set(KINDS)
+    before = request.args.get("before", type=int)
+    actor = request.args.get("actor", type=int)
+    if any(value is not None and not 0 < value < 2**63 for value in (before, actor)):
+        abort(400)
+    db = database()
+    users = db.execute("SELECT id, username FROM users ORDER BY username").fetchall()
+    marks = ",".join("?" for _ in selected)
+    events = db.execute(f"""
+        SELECT e.id, created, kind, username, action, status, detail
+        FROM events e LEFT JOIN users u ON u.id = e.user_id
+        WHERE kind IN ({marks}) AND (? IS NULL OR e.user_id = ?)
+              AND (? IS NULL OR e.id < ?)
+        ORDER BY e.id DESC LIMIT 101
+    """, (*selected, actor, actor, before, before)).fetchall() if selected else []
+    older = url_for("admin.logs", filter=1, kind=sorted(selected), actor=actor,
+                    before=events[99]["id"]) if len(events) > 100 else None
+    return render_template("logs.html", events=events[:100], kinds=KINDS, selected=selected,
+                           users=users, actor=actor, older=older)
