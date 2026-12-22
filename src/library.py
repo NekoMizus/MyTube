@@ -94,7 +94,7 @@ def card(row, *, suggestion=False):
 
 def related_listing(db, video_id):
     return db.execute("""
-        SELECT * FROM related_cards WHERE id = ?
+        SELECT * FROM library_related WHERE id = ?
         ORDER BY thumbnail IS NULL, channel_id IS NULL, details IS NULL LIMIT 1
     """, (video_id,)).fetchone()
 
@@ -117,7 +117,8 @@ def preview_card(db, video_id):
 
 VISIBLE_CARDS = """
     original IS NOT NULL OR (? AND (has_info OR list_position IS NOT NULL OR EXISTS (
-        SELECT 1 FROM playlist_items WHERE video_id = video_cards.id)))
+        SELECT 1 FROM playlist_items WHERE video_id = library_pages.id)
+        OR id IN (SELECT kept_id FROM video_merges)))
 """
 
 
@@ -126,9 +127,14 @@ def library_cards(allow_download, *, matches=None):
     match = ""
     if matches:
         db.create_function("matches_query", 5, matches, deterministic=True)
-        match = "AND matches_query(title, channel, topic, id, uploader_id)"
+        # Match either upload, but paginate and display the kept page only once.
+        match = """
+            AND (matches_query(title, channel, topic, id, uploader_id) OR id IN (
+                SELECT m.kept_id FROM video_merges m JOIN video_cards c ON c.id = m.source_id
+                WHERE matches_query(c.title, c.channel, c.topic, c.id, c.uploader_id)))
+        """
     return db.execute(f"""
-        SELECT * FROM video_cards WHERE ({VISIBLE_CARDS}) {match}
+        SELECT * FROM library_pages WHERE ({VISIBLE_CARDS}) {match}
         ORDER BY original IS NULL, list_position IS NOT NULL, list_position, id
     """, (allow_download,))
 
@@ -154,7 +160,7 @@ def search_library(query, allow_download, offset=0):
             if matches(item["title"], item["channel"], item.get("topic"), item["id"]):
                 yield item, False
         for row in db.execute("""
-            SELECT * FROM related_cards WHERE matches_query(title, channel, topic, id, uploader_id)
+            SELECT * FROM library_related WHERE matches_query(title, channel, topic, id, uploader_id)
             ORDER BY video_id, position
         """):
             yield row, True
@@ -227,7 +233,7 @@ def sidebar_data(allow_download):
     creators = []
     for row in database().execute(f"""
         SELECT channel_id, channel, uploader_id, min(id) FILTER (WHERE avatar IS NOT NULL) AS photo
-        FROM video_cards
+        FROM library_pages
         WHERE ({VISIBLE_CARDS}) AND (channel_id IS NULL OR avatar IS NOT NULL)
           AND (channel IS NOT NULL OR uploader_id IS NOT NULL)
         GROUP BY channel_id, channel, uploader_id
@@ -248,7 +254,7 @@ def home_data(*, allow_download, channel="", feed=None):
     if allow_download:
         for item in seed_cards(channel, None):
             items.setdefault(item["id"], item)
-        for row in database().execute("SELECT * FROM related_cards ORDER BY video_id, position"):
+        for row in database().execute("SELECT * FROM library_related ORDER BY video_id, position"):
             if row["id"] not in items:
                 items[row["id"]] = card(row, suggestion=True)
 
@@ -271,8 +277,13 @@ def library_choices(allow_download):
                "url": url_for("watch", v=row["id"])}
 
 
+def canonical_id(db, video_id):
+    row = db.execute("SELECT kept_id FROM video_merges WHERE source_id = ?", (video_id,)).fetchone()
+    return row[0] if row else video_id
+
+
 def first_video():
-    query = "SELECT min(id) FROM videos WHERE original IS NOT NULL"
+    query = "SELECT min(id) FROM library_pages WHERE original IS NOT NULL"
     video_id = database().execute(query).fetchone()[0]
     if video_id is None:
         # A manual download may have finished inside a previously empty folder.
@@ -289,20 +300,28 @@ def read_comments(video_id):
     return comments
 
 
+WATCH_FIELDS = """
+    SELECT c.*, v.description, v.like_count, v.fps, v.height, v.language, d.tags, d.comment_count
+    FROM video_cards c JOIN videos v USING (id) LEFT JOIN video_details d ON d.video_id = v.id
+"""
+
+
+def watch_card(row):
+    item = card(row)
+    for key in ("description", "like_count", "fps", "height", "language", "comment_count"):
+        if row[key] is not None:
+            item[key] = row[key]
+    if row["tags"]:
+        item["tags"] = json.loads(row["tags"])
+    return item
+
+
 def watch_data(video_id, *, allow_download, allow_comments, player_only=False):
     db = database()
-    row = db.execute("""
-        SELECT c.*, v.description, v.like_count, v.fps, v.height, v.language
-        FROM video_cards c JOIN videos v USING (id)
-        WHERE c.id = ?
-    """, (video_id,)).fetchone()
+    row = db.execute(WATCH_FIELDS + " WHERE c.id = ?", (video_id,)).fetchone()
     if not allow_download and (not row or not row["original"]):
         return None
-    current = card(row) if row else preview_card(db, video_id)
-    if row:
-        for key in ("description", "like_count", "fps", "height", "language", "channel_follower_count"):
-            if row[key] is not None:
-                current[key] = row[key]
+    current = watch_card(row) if row else preview_card(db, video_id)
     files = {name: media_url(video_id, name) for name, in db.execute(
         "SELECT filename FROM video_files WHERE video_id = ? ORDER BY filename", (video_id,))}
     prefix = folder_name(video_id) + "."
@@ -324,6 +343,16 @@ def watch_data(video_id, *, allow_download, allow_comments, player_only=False):
     if player_only:
         # The details are already on screen. Avoid resending comments and recommendations.
         return data
+    data["alternates"] = []
+    for source in db.execute(WATCH_FIELDS + """
+        JOIN video_merges m ON m.source_id = c.id WHERE m.kept_id = ? ORDER BY c.id
+    """, (video_id,)):
+        alternate = watch_card(source)
+        if not allow_download and not alternate["local"]:
+            # A listing's thumbnail may be remote or require download access.
+            alternate.pop("thumbnail", None)
+            alternate.pop("avatar", None)
+        data["alternates"].append(alternate)
     current["chapters"] = [dict(chapter) for chapter in db.execute("""
         SELECT title, start_time, end_time FROM chapters WHERE video_id = ? ORDER BY position
     """, (video_id,))]
@@ -356,7 +385,7 @@ def watch_suggestions(current, channels, allow_download):
 
     # Keep the video's own list first on ties, preferring a library copy of each entry.
     related = {}
-    for row in database().execute("SELECT * FROM related_cards WHERE video_id = ? ORDER BY position", (video_id,)):
+    for row in database().execute("SELECT * FROM library_related WHERE video_id = ? ORDER BY position", (video_id,)):
         key = row["id"]
         if key == video_id or key in related:
             continue

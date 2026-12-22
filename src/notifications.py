@@ -15,7 +15,7 @@ notifications = Blueprint("notifications", __name__)
 VISIBLE_UPLOADS = """
     FROM channel_bells b
     JOIN upload_events e ON e.channel_id = b.channel_id AND e.id > b.since
-    JOIN video_cards v ON v.id = e.video_id AND v.channel_id = e.channel_id
+    JOIN library_pages v ON v.id = e.video_id AND v.channel_id = e.channel_id
     WHERE b.user_id = ? AND v.list_position IS NOT NULL AND (? OR v.original IS NOT NULL)
 """
 

@@ -115,16 +115,21 @@ def source_cards(entries, source):
         return []
     keys = [entry["id"] for entry in entries]
     marks = ",".join("?" for _ in keys)
-    downloads = {row["id"]: card(row) for row in database().execute(f"""
-        SELECT * FROM video_cards WHERE original IS NOT NULL AND id IN ({marks})
+    # A source search can return an old ID even after its page was merged.
+    known = {row["lookup_id"]: card(row) for row in database().execute(f"""
+        SELECT v.id AS lookup_id, c.* FROM videos v
+        LEFT JOIN video_merges m ON m.source_id = v.id
+        JOIN video_cards c ON c.id = coalesce(m.kept_id, v.id)
+        WHERE v.id IN ({marks}) AND (m.kept_id IS NOT NULL OR v.original IS NOT NULL)
     """, keys)}
     items = {}
     for entry in entries:
         key = entry["id"]
-        if key in items:
+        if key in known:
+            item = known[key]
+            items[item["id"]] = item
             continue
-        if key in downloads:
-            items[key] = downloads[key]
+        if key in items:
             continue
         info = normalize_info(entry, key)
         channel = info.get("channel") or info.get("uploader_id")

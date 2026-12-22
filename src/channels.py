@@ -202,19 +202,15 @@ def save_uploads(db, key, entries):
         """, {**summary(raw), "id": video_id, "channel_id": key, "position": position,
               "description": text(raw.get("description"))})
         save_listing_details(db, video_id, raw)
-    # Unlisted or deleted uploads disappear from the list, but never remove a local copy.
-    db.execute("""
-        DELETE FROM thumbnails WHERE id IN (
-            SELECT id FROM videos WHERE channel_id = ? AND list_position IS NULL
-                AND NOT has_info AND original IS NULL
-                AND NOT EXISTS (SELECT 1 FROM playlist_items WHERE video_id = videos.id)
-        )
-    """, (key,))
-    db.execute("""
-        DELETE FROM videos WHERE channel_id = ? AND list_position IS NULL
-            AND NOT EXISTS (SELECT 1 FROM playlist_items WHERE video_id = videos.id)
-            AND NOT has_info AND original IS NULL AND id NOT IN (SELECT video_id FROM imports)
-    """, (key,))
+    # A merged upload still supplies the thumbnail and metadata for its tab.
+    unlisted = """
+        channel_id = ? AND list_position IS NULL AND NOT has_info AND original IS NULL
+        AND NOT EXISTS (SELECT 1 FROM playlist_items WHERE video_id = videos.id)
+        AND id NOT IN (SELECT source_id FROM video_merges)
+        AND id NOT IN (SELECT kept_id FROM video_merges)
+    """
+    db.execute(f"DELETE FROM thumbnails WHERE id IN (SELECT id FROM videos WHERE {unlisted})", (key,))
+    db.execute(f"DELETE FROM videos WHERE {unlisted} AND id NOT IN (SELECT video_id FROM imports)", (key,))
     db.execute("UPDATE channels SET videos_updated = CURRENT_TIMESTAMP WHERE id = ?", (key,))
     if db.execute("SELECT 1 FROM channel_bells WHERE channel_id = ?", (key,)).fetchone():
         record_uploads(db, key)

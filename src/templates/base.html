@@ -24,6 +24,8 @@
 {%- endmacro %}
 {% block styles %}
   <script type="module" src="/static/browse.js"></script>
+  {% set redirects = video_redirects() %}
+  {% if redirects %}<script id="video-redirects" type="application/json">{{ redirects|tojson }}</script>{% endif %}
   <script id="notification-data" type="application/json">{{ notification_summary()|tojson }}</script>
   {% if recommendation_settings is defined %}<script id="recommendation-data" type="application/json">{{ recommendation_settings|tojson }}</script>{% endif %}
   {% block head %}{% endblock %}

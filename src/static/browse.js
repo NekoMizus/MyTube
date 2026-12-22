@@ -167,18 +167,21 @@ export function setupHeader(list) {
     choices ??= fetch('/library/choices', {mode:'same-origin', redirect:'error'}).then(async response => {
       if (!response.ok) throw new Error();
       const known = new Set(list.map(item => item.id));
-      for (const item of (await response.json()).videos) {
+      const { videos } = await response.json();
+      for (const item of videos) {
         if (!known.has(item.id)) list.push(item);
       }
+      return videos;
     });
+    let videos;
     try {
-      await choices;
+      videos = await choices;
     } catch {
       choices = null;
       toast('Couldn’t open the full library. Reload to check your access.');
       return;
     }
-    action();
+    action(videos);
   }
   if (info || $('#search-results')) query.addEventListener('focus', () => withLibrary(() => {
     if (document.activeElement === query) query.oninput();

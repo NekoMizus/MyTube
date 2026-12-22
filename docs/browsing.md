@@ -38,6 +38,24 @@ still works when Home shows a different sample. Removing it clears the preview.
 The admin keeps the browser’s existing library preferences and history. Shared
 links point to your local server and require sign-in.
 
+## Duplicate videos
+
+On a watch page, open **More actions → Report as duplicate**. Find the other
+video by title, channel, link or ID, select it and choose **Send report**.
+Both videos must already be in your library. Reporting leaves both pages
+available while the admin reviews them.
+
+In **Settings → Admin panel → Duplicates**, open either title to check the
+video. **Leave separate** closes the report for that pair. To merge, select
+**Keep this page** on one upload and choose **Merge videos**. If only one
+video is downloaded, download the other first to keep it instead.
+
+After a merge, old watch links, playlists, History and Watch later lead to
+the kept page. You can search for either title. Switch source tabs below
+the player to compare titles, channels, descriptions, tags and counts.
+Playback and comments stay with the kept upload. Merging keeps both sets
+of files on disk.
+
 ## Search
 
 **Local** matches words in titles, channels, handles, topics and video IDs.

@@ -1,8 +1,9 @@
 """Local MyTube library and watch pages."""
 
 from pathlib import Path
+from urllib.parse import urlencode
 
-from flask import Flask, abort, g, render_template, request, send_from_directory
+from flask import Flask, abort, g, redirect, render_template, request, send_from_directory, url_for
 
 from src.accounts import database, init_accounts, purge_expired_accounts, transaction
 from src.admin import admin
@@ -11,9 +12,10 @@ from src.catalog import public_asset
 from src.channels import channels, refresh
 from src.download import (comments, download, thumbnail, thumbnail_cached, track, track_cached, valid_language,
                           watch_cached)
+from src.duplicates import report_duplicate
 from src.events import log_request, record
 from src.jobs import DownloadQueue, init_jobs, submit
-from src.library import (first_video, home_data, index_download, init_library, library_choices,
+from src.library import (canonical_id, first_video, home_data, index_download, init_library, library_choices,
                          sidebar_data, sync_library, watch_data)
 from src.notifications import init_notifications
 from src.playlists import playback, playlists, refresh_playlist
@@ -50,6 +52,7 @@ def create_app(config=None):
     app.register_blueprint(channels)
     app.register_blueprint(playlists)
     app.register_blueprint(search)
+    app.post("/duplicates")(report_duplicate)
 
     def watch_job(video_id, update=False):
         folder = video_folder(video_id)
@@ -76,6 +79,14 @@ def create_app(config=None):
     @app.template_global()
     def sidebar_channels():
         return sidebar_data("download" in g.permissions)
+
+    @app.template_global()
+    def video_redirects():
+        """Resolve saved and historical links in the browser without uploading those lists."""
+        return dict(database().execute("""
+            SELECT m.source_id, m.kept_id FROM video_merges m JOIN videos v ON v.id = m.kept_id
+            WHERE ? OR v.original IS NOT NULL
+        """, ("download" in g.permissions,)))
 
     @app.after_request
     def protect(response):
@@ -129,6 +140,12 @@ def create_app(config=None):
             video_id = first_video()
         if video_id is None:
             return render_template("empty.html", data={"videos": []})
+        kept = canonical_id(database(), video_id)
+        if kept != video_id:
+            args = request.args.copy()
+            args.pop("nv", None)
+            args["v"] = kept
+            return redirect(url_for("watch") + "?" + urlencode(list(args.items(multi=True))))
         folder = checked_folder(video_id)
         if folder.is_dir():
             index_download(folder)

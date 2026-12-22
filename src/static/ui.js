@@ -9,11 +9,15 @@ export const clamp = (n, min, max) => Math.max(min, Math.min(n, max));
 const counts = new Intl.NumberFormat('en-US', {notation:'compact', maximumSignificantDigits:3, roundingMode:'trunc'});
 export const compact = n => counts.format(n);
 export const storagePrefix = accountPrefix(document.body.dataset.user);
+const redirects = new Map(Object.entries(JSON.parse($('#video-redirects')?.textContent || '{}')));
 export const storage = {
   get(key, fallback) {
     try {
       const value = JSON.parse(localStorage.getItem(storagePrefix + key));
       if (Array.isArray(fallback) && !Array.isArray(value)) return fallback;
+      if (redirects.size && (key === 'saved' || key === 'history') && Array.isArray(value)) {
+        return [...new Set(value.map(id => redirects.get(id) || id))];
+      }
       return value ?? fallback;
     } catch { return fallback; }
   },

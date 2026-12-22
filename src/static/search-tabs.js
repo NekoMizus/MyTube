@@ -2,6 +2,15 @@
 // fill that panel without changing which one the viewer has open.
 export function setupSearchTabs(tabs, showSource, initial) {
   const opened = new Set(['local']);
+  setupTabs(tabs, tabs.find(tab => tab.dataset.source === initial), tab => {
+    const source = tab.dataset.source;
+    if (opened.has(source)) return;
+    opened.add(source);
+    showSource(source, tab.textContent);
+  });
+}
+
+export function setupTabs(tabs, initial, onSelect = () => {}) {
   function select(tab) {
     for (const option of tabs) {
       const active = option === tab;
@@ -9,10 +18,7 @@ export function setupSearchTabs(tabs, showSource, initial) {
       option.tabIndex = active ? 0 : -1;
       option.ownerDocument.getElementById(option.getAttribute('aria-controls')).hidden = !active;
     }
-    const source = tab.dataset.source;
-    if (opened.has(source)) return;
-    opened.add(source);
-    showSource(source, tab.textContent);
+    onSelect(tab);
   }
 
   tabs.forEach((tab, index) => {
@@ -26,5 +32,5 @@ export function setupSearchTabs(tabs, showSource, initial) {
       select(target);
     };
   });
-  select(tabs.find(tab => tab.dataset.source === initial) || tabs[0]);
+  select(initial || tabs[0]);
 }

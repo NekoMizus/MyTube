@@ -80,6 +80,18 @@
         <button class="pill circle" id="more" aria-label="More actions">{{ icon("more") }}</button>
       </div>
     </div>
+    {% if data.alternates %}
+    <div id="source-tabs" role="tablist" aria-label="Video metadata by source">
+      {% for item in [video] + data.alternates %}
+      <button role="tab" id="source-tab-{{ loop.index0 }}" aria-controls="source-{{ loop.index0 }}"
+              aria-selected="{{ 'true' if loop.first else 'false' }}" tabindex="{{ 0 if loop.first else -1 }}">
+        {{ "Nico" if item.id.startswith("nv:") else "YouTube" }}<span>{{ item.id.removeprefix("nv:") }}</span>
+      </button>
+      {% endfor %}
+    </div>
+    <div role="tabpanel" id="source-0" aria-labelledby="source-tab-0" tabindex="0">
+      <div class="source-facts"></div>
+    {% endif %}
     <div class="description" id="description">
       <div id="stats"></div>
       <span id="summary"></span>
@@ -137,6 +149,18 @@
         <button id="collapse">Show less</button>
       </div>
     </div>
+    {% if data.alternates %}
+    </div>
+    {% for item in data.alternates %}
+    <div role="tabpanel" id="source-{{ loop.index }}" aria-labelledby="source-tab-{{ loop.index }}" tabindex="0" hidden>
+      <div class="source-facts"></div>
+      <div class="description open">
+        <div class="source-stats"></div>
+        <div class="prose"></div>
+      </div>
+    </div>
+    {% endfor %}
+    {% endif %}
     {% if 'comments' in g.permissions %}
     <section id="comments">
       <div class="comments-heading">

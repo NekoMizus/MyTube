@@ -193,9 +193,10 @@ def seed_rows(channel, query):
     sql = """
         SELECT s.id, s.title, s.topic, s.timestamp, s.duration, s.view_count, s.like_count, s.tags,
                s.channel_id, coalesce(c.name, sc.name, s.channel_id) AS channel,
-               coalesce(c.subscribers, sc.subscribers) AS channel_follower_count
+               coalesce(c.subscribers, sc.subscribers) AS channel_follower_count, m.source_id AS merged
         FROM seed_videos s LEFT JOIN seed_channels sc ON sc.id = s.channel_id
         LEFT JOIN channels c ON c.id = s.channel_id
+        LEFT JOIN video_merges m ON m.source_id = s.id
     """
     if query:
         query = query.strip()[:200]
@@ -226,6 +227,8 @@ def seed_rows(channel, query):
 
 def seed_cards(channel, query):
     for row in seed_rows(channel, query):
+        if row["merged"]:
+            continue
         item = {key: value for key, value in dict(row).items() if value is not None}
         key = item["id"]
         item.update(url=url_for("watch", v=key), local=False, tags=json.loads(item["tags"]),

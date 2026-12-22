@@ -249,3 +249,33 @@ CREATE TABLE IF NOT EXISTS seed_videos (
     description TEXT
 );
 CREATE INDEX IF NOT EXISTS seed_by_channel ON seed_videos(channel_id);
+
+-- One report per unordered pair. Dismissals stay closed even when reported in reverse.
+CREATE TABLE IF NOT EXISTS duplicate_reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    first_id TEXT NOT NULL REFERENCES videos ON DELETE CASCADE,
+    second_id TEXT NOT NULL REFERENCES videos ON DELETE CASCADE,
+    reporter INTEGER REFERENCES users ON DELETE SET NULL,
+    created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    dismissed INTEGER NOT NULL DEFAULT 0 CHECK (dismissed IN (0, 1)),
+    CHECK (first_id < second_id),
+    UNIQUE (first_id, second_id)
+);
+CREATE INDEX IF NOT EXISTS duplicate_by_second ON duplicate_reports(second_id);
+
+-- A merge removes a page, keeping the underlying source and its metadata intact.
+-- All old URLs point directly to the current page, including after another merge.
+CREATE TABLE IF NOT EXISTS video_merges (
+    source_id TEXT PRIMARY KEY NOT NULL REFERENCES videos,
+    kept_id TEXT NOT NULL REFERENCES videos,
+    CHECK (source_id != kept_id)
+);
+CREATE INDEX IF NOT EXISTS merged_sources ON video_merges(kept_id);
+
+CREATE VIEW IF NOT EXISTS library_pages AS
+SELECT * FROM video_cards WHERE id NOT IN (SELECT source_id FROM video_merges);
+
+CREATE VIEW IF NOT EXISTS library_related AS
+SELECT * FROM related_cards
+WHERE id NOT IN (SELECT source_id FROM video_merges)
+  AND video_id NOT IN (SELECT source_id FROM video_merges);

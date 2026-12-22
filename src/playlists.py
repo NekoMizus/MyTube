@@ -13,7 +13,7 @@ from .catalog import CHANNEL_ID, number, public_asset, save_listing_details, sum
 from .channels import MAX_IMAGE, cache_images, save_images
 from .features import sort_entries
 from .jobs import submit
-from .library import card, related_listing, sync_library, video_thumbnail
+from .library import canonical_id, card, related_listing, sync_library, video_thumbnail
 from .providers import listing_options, metadata, youtube_js
 from .sources import NICO_ID, VIDEO_ID, YOUTUBE_ID
 from .storage import video_folder
@@ -115,6 +115,7 @@ def replace_items(db, key, items):
         previous[row["video_id"]].append(row["id"])
     for position, (video_id, raw) in enumerate(items):
         save_listing(db, video_id, raw)
+        video_id = canonical_id(db, video_id)
         if previous[video_id]:
             db.execute("UPDATE playlist_items SET position = ? WHERE id = ?", (position, previous[video_id].popleft()))
         else:
@@ -149,12 +150,13 @@ def refresh_playlist(key, action):
                   text(info.get("channel_id")) or text(info.get("uploader_id")), number(info.get("view_count"))))
         if action != "metadata":
             replace_items(db, key, items)
+    entries = dict(items)
     pending = [row[0] for row in database().execute("""
         SELECT DISTINCT p.video_id FROM playlist_items p JOIN videos v ON v.id = p.video_id
         WHERE p.playlist_id = ? AND v.thumbnail IS NULL AND NOT EXISTS
             (SELECT 1 FROM thumbnails WHERE id = p.video_id)
-    """, (key,))] if items else []
-    return {"id": key, "missing": cache_images(pending, dict(items)) if pending else 0}
+    """, (key,)) if row[0] in entries] if items else []
+    return {"id": key, "missing": cache_images(pending, entries) if pending else 0}
 
 
 def get_playlist(key):
@@ -352,6 +354,7 @@ def save_suggestion(db, video_id):
 
 
 def add_entry(db, key, video_id):
+    video_id = canonical_id(db, video_id)
     if not VIDEO_ID.fullmatch(video_id):
         raise FormError("Choose a video from your library.")
     if not db.execute("""

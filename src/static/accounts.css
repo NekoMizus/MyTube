@@ -249,3 +249,18 @@ main>.profile strong {font-size:20px}
   .save-rules button {width:100%}
   #ranking input,#ranking select {scroll-margin-bottom:116px}
 }
+
+/* Duplicate review */
+.comparison {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:16px 0}
+.comparison legend {padding:0;margin-bottom:8px}
+.comparison>div {display:flex;flex-direction:column;border:1px solid var(--line);border-radius:14px;padding:12px;gap:4px}
+.comparison>div:has(:checked) {border-color:var(--accent);background:#211e12}
+.comparison a {font-size:16px}
+.comparison .thumb {display:grid;place-items:center;width:100%;max-width:none;margin-bottom:10px;color:var(--fg)}
+.comparison .thumb img {position:absolute;inset:0}
+.comparison label {display:flex;align-items:center;gap:10px;margin-top:auto;padding:12px 0 2px;cursor:pointer}
+.comparison label:has(:disabled) {color:var(--subtle);cursor:default}
+@media(max-width:540px) {
+  .comparison {grid-template-columns:minmax(0,1fr)}
+  .duplicate-report .buttons {gap:8px}
+}

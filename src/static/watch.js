@@ -12,6 +12,7 @@ import { creatorKey } from './ranking.js';
 import { prose, renderComments } from './comments.js';
 import { track } from './telemetry.js';
 import { downloadJob } from './jobs.js';
+import { reportDuplicate, renderMetadata } from './duplicates.js';
 
 const video = $('#video');
 track(video, data, feedSettings, storage);
@@ -56,6 +57,7 @@ $('#more').onclick = () => {
     options.push(download, menuItem('loop', video.loop ? 'Turn off loop' : 'Loop', () => setPlaybackMode(video.loop ? 'off' : 'loop')));
   }
   if (data.tracks.length) options.push(menuItem('cc','Show transcript',() => openPanel('Transcript')));
+  options.push(menuItem('duplicates', 'Report as duplicate', () => withLibrary(reportDuplicate)));
   menu($('#more'),...options,menuItem('keys','Keyboard shortcuts',shortcuts));
 };
 
@@ -99,9 +101,7 @@ function renderDetails() {
   setupSubscription(info);
   $('#subscribers').textContent = info.channel_follower_count != null
     ? compact(info.channel_follower_count) + ' subscribers' : info.uploader_id || '';
-  const date = info.timestamp ? new Date(info.timestamp * 1000) : null;
-  const exactDate = date?.toLocaleDateString('en-US', {month:'short',day:'numeric',year:'numeric'});
-  stats.title = [info.view_count != null && info.view_count.toLocaleString('en-US') + ' views', exactDate].filter(Boolean).join('  ');
+  renderMetadata();
   $('#description').hidden = !info.local && !data.has_info && !info.description && !stats.title;
   $('#description-text').replaceChildren(prose(info.description || ''));
   expand(!$('#expanded').hidden);
@@ -116,7 +116,7 @@ function renderDetails() {
   }
 }
 function expand(open) {
-  stats.textContent = open ? stats.title : [info.view_count != null && compact(info.view_count) + ' views',
+  stats.textContent = open || data.alternates.length ? stats.title : [info.view_count != null && compact(info.view_count) + ' views',
     info.timestamp && ago(info.timestamp)].filter(Boolean).join('  ');
   summary.hidden = $('#expand').hidden = open;
   $('#expanded').hidden = !open;
@@ -124,6 +124,7 @@ function expand(open) {
   $('#expand').ariaExpanded = String(open);
 }
 function fitSummary() {
+  if (!$('#description').clientWidth) return;
   const first = (info.description || '').split('\n')[0];
   const width = $('#description').clientWidth - 24;
   const ctx = document.createElement('canvas').getContext('2d');
