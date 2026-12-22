@@ -1,5 +1,12 @@
-import { $, data, info, el, button, icon, menu, menuItem, copy, storage, ago } from './ui.js';
+import { $, data, feedSettings, info, el, button, icon, menu, menuItem, copy, storage, ago } from './ui.js';
+import { sampleId } from './telemetry.js';
 import { seek } from './player.js';
+
+function commentChanged(id, text) {
+  if (feedSettings.tracking?.sentiment) {
+    document.dispatchEvent(new CustomEvent('local-comment', {detail:{id, text}}));
+  }
+}
 
 const postKey = 'posts:' + info.id;
 const posts = storage.get(postKey, []);
@@ -60,10 +67,11 @@ function editor(container, parent, done, existing) {
     if (!text) return;
     if (existing) existing.text = text;
     else posts.unshift({
-      id:crypto.randomUUID(), author:'@You', parent:parent || 'root', timestamp:Date.now()/1000,
+      id:sampleId(), author:'@You', parent:parent || 'root', timestamp:Date.now()/1000,
       text, local:true, avatar:'/static/avatar.svg'
     });
     storage.set(postKey, posts);
+    commentChanged(existing?.id || posts[0].id, text);
     reset();
     done();
   },'pill blue');
@@ -147,6 +155,11 @@ function comment(row, replies, parentId) {
     if (row.local) {
       items.push(menuItem('','Edit',() => compose(row)),menuItem('close','Delete',() => {
         const keep = posts.filter(post => post.id !== row.id && post.parent !== row.id);
+        for (const post of posts) {
+          if (post.id === row.id || post.parent === row.id) {
+            commentChanged(post.id);
+          }
+        }
         posts.splice(0,posts.length,...keep);
         storage.set(postKey, posts);
         render(parentId);

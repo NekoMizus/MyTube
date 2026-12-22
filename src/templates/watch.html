@@ -57,6 +57,7 @@
   </div>
   <section id="details" aria-label="Video details">
     <h1>{{ video.title }}</h1>
+  {{ telemetry_notice() }}
     {% if download_id %}{% include "download.html" %}{% endif %}
     <div class="meta">
       <div class="owner">

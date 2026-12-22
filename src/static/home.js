@@ -1,6 +1,6 @@
 import { hasHidden, hideOptions, restore, suggestions } from './discovery.js';
 import { $, data, el, icon, button, clock, compact, ago, menuItem, menu, modal, storage, storagePrefix, toast, search } from './ui.js';
-import { matches, setupHeader, setupTopicScroll, share, toggleList, addToPlaylist } from './browse.js';
+import { matches, searchLink, setupHeader, setupTopicScroll, share, toggleList, addToPlaylist } from './browse.js';
 import { addChannel, discoverChannel, channelKey, channelUrl, isSubscribed, showProfile } from './channel.js';
 
 const { videos } = data;
@@ -150,7 +150,7 @@ function card(item, saved) {
     }
   }
   const imageLink = el('a','cover',thumbnail);
-  imageLink.href = item.url + '&play=1';
+  imageLink.href = (feed === 'search' ? searchLink(item.url) : item.url) + '&play=1';
   if (!item.local) imageLink.title = 'Download and watch ' + item.title;
   imageLink.tabIndex = -1;
   imageLink.ariaHidden = 'true';

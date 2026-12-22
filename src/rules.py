@@ -42,7 +42,21 @@ BASIC = {
     "novelty": Rule("New experience", "Different creators, tags and titles.", 1),
     "velocity": Rule("Views per day", "More views relative to time since publication.", 1),
 }
-RULES = OPTIONS | BASIC
+TELEMETRY = {
+    "completion": Rule("Completion percentage", "Favor subjects you watch past your usual completion percentage.", 5),
+    "time": Rule("Time of day", "Learn which creators and topics you watch in each four-hour period.", 3),
+    "weekday": Rule("Day of week", "Match your viewing habits on this day of the week.", 3),
+    "season": Rule("Season", "Match your viewing habits for this quarter of the year.", 2),
+    "resumes": Rule("Resume frequency", "Favor videos you often return to partway through.", 4),
+    "playlist_frequency": Rule("Playlist frequency", "Favor videos from playlists you play often.", 4),
+    "fatigue": Rule("Interest fatigue", "Reduce points for subjects you engage with less over time.", 3),
+    "emerging": Rule("Emerging interests", "Favor subjects you have started watching more.", 4),
+    "sentiment": Rule("Your comment sentiment", "Estimate your opinions from new local comments and replies.", 3),
+    "audience": Rule("Audience sentiment alignment", "Learn which audience reactions match videos you enjoy.", 2),
+    "conversion": Rule("Search to watch", "Favor subjects you watch after searching. Search terms stay out of this data.", 4),
+}
+RULES = OPTIONS | BASIC | TELEMETRY
+COMMENT_RULES = {"sentiment", "audience"}
 
 
 def read_int(value, low, high):
@@ -61,33 +75,102 @@ def policy_rows(scopes):
         f"SELECT * FROM rule_policy WHERE scope IN ({marks})", scopes)}
 
 
-def policy_for(uid, category):
+def policy_for(uid, category, permissions):
     scopes = ["all", f"category:{category}", f"user:{uid}"]
     policies = policy_rows(scopes)
     result = {}
     for key, rule in RULES.items():
         low, high = rule.minimum, rule.maximum
         enabled = True
+        allowed = key not in TELEMETRY
         for scope in scopes:
             row = policies.get((scope, key))
-            if not row or uid == 1:
+            if not row:
+                continue
+            if row["enabled"]:
+                allowed = True
+            if uid == 1:
                 continue
             if row["enabled"] == 0:
                 enabled = False
             low = max(low, row["minimum"])
             high = min(high, row["maximum"])
-        result[key] = {"enabled": enabled and low <= high, "minimum": low, "maximum": high}
+        if key in TELEMETRY:
+            enabled = enabled and "watch" in permissions and (low != 0 or high != 0)
+            if key in COMMENT_RULES and "comments" not in permissions:
+                enabled = False
+        result[key] = {"enabled": enabled and allowed and low <= high, "minimum": low, "maximum": high}
     return result
 
 
 def effective():
+    db = database()
     uid = g.user["id"]
-    policy = policy_for(uid, g.user["category_id"])
-    values = dict(database().execute("SELECT rule, points FROM rule_preferences WHERE user_id = ?", (uid,)))
+    policy = policy_for(uid, g.user["category_id"], g.permissions)
+    values = dict(db.execute("SELECT rule, points FROM rule_preferences WHERE user_id = ?", (uid,)))
+    choices = {row["rule"]: row for row in db.execute("SELECT * FROM signal_consent WHERE user_id = ?", (uid,))}
     for key, bounds in policy.items():
         value = values.get(key, RULES[key].default)
         bounds["value"] = min(bounds["maximum"], max(bounds["minimum"], value)) if bounds["enabled"] else 0
+        bounds["points"] = bounds["value"]
+        if key in TELEMETRY:
+            consent = choices.get(key)
+            mode = consent["mode"] if consent else "off"
+            bounds["mode"] = mode
+            bounds["revision"] = consent["revision"] if consent else ""
+            if mode != "use":
+                bounds["points"] = 0
+            if bounds["enabled"] and (mode == "record" or bounds["points"]):
+                bounds["tracking"] = consent["revision"]
     return policy
+
+
+def pause_unavailable(db):
+    """When a policy or permission is revoked, require a fresh choice before resuming."""
+    users = db.execute("""
+        SELECT DISTINCT u.id, u.category_id, coalesce(u.watch, c.watch) AS watch,
+                        coalesce(u.comments, c.comments) AS comments
+        FROM signal_consent s JOIN users u ON u.id = s.user_id LEFT JOIN categories c ON c.id = u.category_id
+        WHERE s.mode IN ('use', 'record')
+    """).fetchall()
+    for user in users:
+        uid = user["id"]
+        permissions = {name for name in ("watch", "comments") if uid == 1 or user[name]}
+        limits = policy_for(uid, user["category_id"], permissions)
+        active = db.execute("""
+            SELECT s.rule, s.mode, p.points FROM signal_consent s
+            LEFT JOIN rule_preferences p USING (user_id, rule)
+            WHERE user_id = ? AND mode IN ('use', 'record')
+        """, (uid,)).fetchall()
+        for key, mode, points in active:
+            rule = limits[key]
+            value = TELEMETRY[key].default if points is None else points
+            if not rule["enabled"] or mode == "use" and not min(rule["maximum"], max(rule["minimum"], value)):
+                db.execute("""
+                    UPDATE signal_consent SET mode = 'pending', revision = hex(randomblob(16))
+                    WHERE user_id = ? AND rule = ?
+                """, (uid, key))
+
+
+def consent_choice(db, uid, key, rule, form, value):
+    if form.get("previous_" + key, rule["revision"]) != rule["revision"]:
+        raise FormError("Your telemetry choices changed. Review them before saving again.")
+    mode = form.get("mode_" + key, rule["mode"])
+    if mode not in ("use", "keep", "record", "erase", "off"):
+        raise FormError(f"Choose what to do with your data for {TELEMETRY[key].label}.")
+    if (mode == "off" and rule["mode"] != "off") or (mode == "use" and not value):
+        raise FormError(f"For {TELEMETRY[key].label}, choose whether to erase, keep or continue recording data.")
+    if mode in ("use", "record") and not rule["enabled"]:
+        raise FormError("This rule is disabled.")
+    if mode == rule["mode"]:
+        return
+    if mode == "erase":
+        db.execute("DELETE FROM signal_consent WHERE user_id = ? AND rule = ?", (uid, key))
+    else:
+        db.execute("""
+            INSERT INTO signal_consent (user_id, rule, mode) VALUES (?, ?, ?)
+            ON CONFLICT(user_id, rule) DO UPDATE SET mode = excluded.mode, revision = excluded.revision
+        """, (uid, key, mode))
 
 
 def save_policy(db, scope, form):
@@ -103,14 +186,17 @@ def save_policy(db, scope, form):
         low = read_int(form.get("min_" + key, rule.minimum), rule.minimum, rule.maximum)
         high = read_int(form.get("max_" + key, rule.maximum), low, rule.maximum)
         db.execute("INSERT INTO rule_policy VALUES (?, ?, ?, ?, ?)", (scope, key, choice == "allow", low, high))
+    pause_unavailable(db)
 
 
 def save_preferences(db, form):
     uid = g.user["id"]
     limits = effective()
     for key, rule in limits.items():
-        if key not in form or not rule["enabled"]:
-            continue
-        value = read_int(form[key], rule["minimum"], rule["maximum"])
-        db.execute("INSERT OR REPLACE INTO rule_preferences VALUES (?, ?, ?)", (uid, key, value))
+        value = rule["value"]
+        if key in form and rule["enabled"]:
+            value = read_int(form[key], rule["minimum"], rule["maximum"])
+            db.execute("INSERT OR REPLACE INTO rule_preferences VALUES (?, ?, ?)", (uid, key, value))
+        if key in TELEMETRY and (key in form or "mode_" + key in form):
+            consent_choice(db, uid, key, rule, form, value)
     db.execute("INSERT OR REPLACE INTO rule_preferences VALUES (?, 'advanced', ?)", (uid, "advanced" in form))

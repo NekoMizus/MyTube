@@ -1,4 +1,4 @@
-import { $, el, button, menuItem, modal, copy, toast, storage, search, clock } from './ui.js';
+import { $, feedSettings, el, button, menuItem, modal, copy, toast, storage, search, clock } from './ui.js';
 import { addChannel } from './channel.js';
 
 export function toggleList(collection, key, value) {
@@ -52,6 +52,8 @@ export function matches(list, text) {
   });
 }
 
+export const searchLink = url => feedSettings.tracking?.conversion ? url + '&from_search=1' : url;
+
 export function setupHeader(list, onSearch) {
   const query = $('#query');
   const suggestions = $('#suggestions');
@@ -63,9 +65,9 @@ export function setupHeader(list, onSearch) {
   query.oninput = () => {
     const text = query.value.trim();
     const results = text ? matches(list, text).slice(0,7) : [];
-    suggestions.replaceChildren(...results.map(v => menuItem('search',v.title,v.url)));
+    suggestions.replaceChildren(...results.map(v => menuItem('search',v.title,searchLink(v.url))));
     if ($('#create') && !results.length && /^(?:[a-zA-Z0-9_-]{11}|(?:nv:)?[a-z]{2}\d{1,18})$/.test(text)) {
-      suggestions.append(menuItem('download','Download and watch ' + text, '/watch?v=' + text));
+      suggestions.append(menuItem('download','Download and watch ' + text, searchLink('/watch?v=' + text)));
     }
     suggestions.hidden = !suggestions.childElementCount;
   };
@@ -93,7 +95,7 @@ export function setupHeader(list, onSearch) {
     if (!query.value.trim() || onSearch) e.preventDefault();
     if (!query.value.trim()) return query.focus();
     closeSearch();
-    if (onSearch) onSearch(matches(list, query.value));
+    if (onSearch) onSearch(matches(list, query.value).map(item => ({...item, url:searchLink(item.url)})));
   };
   $('#mobile-search').onclick = search;
   $('#back').onclick = closeSearch;

@@ -7,6 +7,7 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 
 from .accounts import (PERMISSIONS, FormError, category_id, create_account, database,
                        digest, settings, transaction)
+from .rules import pause_unavailable
 
 admin = Blueprint("admin", __name__, url_prefix="/settings")
 MODES = {
@@ -144,6 +145,7 @@ def edit_user(user_id):
                     UPDATE users SET category_id = :category, watch = :watch, download = :download, comments = :comments
                     WHERE id = :user_id AND id != 1
                 """, overrides)
+                pause_unavailable(db)
         except KeyError:
             abort(400)
         except FormError as exc:
@@ -186,6 +188,7 @@ def edit_category(category=None):
                         """, values)
                         if not changed.rowcount:
                             abort(404)
+                        pause_unavailable(db)
                     else:
                         db.execute("""
                             INSERT INTO categories (name, watch, download, comments)

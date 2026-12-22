@@ -30,7 +30,7 @@ def record(kind, action, *, user_id=None, status=None, detail=None):
 def log_request(response):
     endpoint = request.endpoint
     status = response.status_code
-    if endpoint == "static":
+    if endpoint in ("static", "recommendations.signals"):
         return response
     if status >= 500:
         kind = "error"

@@ -1,12 +1,14 @@
 import { hasHidden, hideOptions, suggestions } from './discovery.js';
-import { $, data, info, el, icon, button, clock, compact, ago, menuItem, menu, modal, toast, storage, shortcuts } from './ui.js';
+import { $, data, feedSettings, info, el, icon, button, clock, compact, ago, menuItem, menu, modal, toast, storage, shortcuts } from './ui.js';
 import { seek, openPanel, goTo, setNext, setPlaybackMode } from './player.js';
 import { setupHeader, setupTopicScroll, share, toggleList, addToPlaylist } from './browse.js';
 import { isSubscribed, setupSubscription } from './channel.js';
 import { prose } from './comments.js';
+import { track } from './telemetry.js';
 import { downloadJob } from './jobs.js';
 
 const video = $('#video');
+track(video, data, feedSettings, storage);
 const list = [info,...data.related];
 const saved = storage.get('saved', []);
 const date = info.timestamp ? new Date(info.timestamp * 1000) : null;

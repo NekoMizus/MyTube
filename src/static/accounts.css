@@ -183,3 +183,15 @@ main>.profile strong {font-size:20px}
   .rule-value:has(input[type=number]) small {width:auto}
   .save-rules {justify-content:space-between;font-size:13px;gap:6px}
 }
+#telemetry {scroll-margin-top:62px}
+#telemetry>p+p,#telemetry>button {margin-top:12px}
+.consent {display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.consent select {width:200px;max-width:100%}
+.consent button {font-size:13px;height:34px}
+.consent p {width:100%;color:var(--accent)}
+#ranking input,#ranking select {scroll-margin-block:84px}
+@media (max-width:420px) {
+  .save-rules {justify-content:space-between;column-gap:12px}
+  .save-rules button {width:100%}
+  #ranking input,#ranking select {scroll-margin-bottom:116px}
+}

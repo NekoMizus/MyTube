@@ -46,3 +46,24 @@ CREATE TABLE IF NOT EXISTS related_details (
     PRIMARY KEY (video_id, position),
     FOREIGN KEY (video_id, position) REFERENCES related_videos ON DELETE CASCADE
 );
+
+-- With no consent row the rule never collects or uses any samples.
+CREATE TABLE IF NOT EXISTS signal_consent (
+    user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    rule TEXT NOT NULL,
+    mode TEXT NOT NULL CHECK(mode IN ('use', 'keep', 'record', 'pending')),
+    revision TEXT NOT NULL DEFAULT (hex(randomblob(16))),
+    PRIMARY KEY (user_id, rule)
+);
+CREATE TABLE IF NOT EXISTS signal_samples (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    rule TEXT NOT NULL,
+    sample TEXT NOT NULL,
+    video_id TEXT NOT NULL REFERENCES videos ON DELETE CASCADE,
+    value INTEGER NOT NULL,
+    playlist_id TEXT REFERENCES playlists ON DELETE CASCADE,
+    UNIQUE (user_id, rule, sample),
+    FOREIGN KEY (user_id, rule) REFERENCES signal_consent ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS recent_samples ON signal_samples(user_id, rule, id);

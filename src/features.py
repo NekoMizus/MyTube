@@ -7,6 +7,7 @@ from flask import g
 
 from .accounts import database
 from .rules import effective
+from .telemetry import apply_signals
 
 
 def sort_entries(items, preference):
@@ -52,7 +53,7 @@ def attach_features(candidates):
     if not items:
         return
     rules = effective()
-    if any(rules[key]["value"] for key in ("playlists", "next")):
+    if any(rules[key]["points"] for key in ("playlists", "next", "playlist_frequency")):
         playlist_features(items)
     commenters = "comments" in g.permissions and rules["commenters"]["value"]
     db = database()
@@ -79,3 +80,4 @@ def attach_features(candidates):
                 WHERE video_id IN ({marks}) AND position < 200 AND author IS NOT NULL
             """, batch):
                 items[key].setdefault("commenters", []).append(authors.setdefault(author, len(authors)))
+    apply_signals(items, rules)

@@ -1,4 +1,11 @@
 {% from "components.html" import brand, icon, logout %}
+{% macro telemetry_notice() -%}
+  {% if recommendation_settings.pending %}
+  <p class="telemetry-notice" role="status">Some recommendation data is paused.
+    <a href="{{ url_for('recommendations.preferences', _anchor='telemetry') }}">Choose what to keep</a>
+  </p>
+  {% endif %}
+{%- endmacro %}
 {% macro topics(label) -%}
     <nav id="topics" aria-label="{{ label }}">
       <button aria-label="Previous topics" class="circle" hidden>{{ icon("chevron") }}</button>

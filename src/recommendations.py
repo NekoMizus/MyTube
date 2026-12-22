@@ -9,7 +9,8 @@ from .accounts import FormError, database, transaction
 from .admin import admin
 from .catalog import CHANNEL_ID
 from .sources import VIDEO_ID
-from .rules import BASIC, OPTIONS, effective, policy_rows, save_policy, save_preferences
+from .telemetry import SENTIMENT, collect
+from .rules import BASIC, OPTIONS, TELEMETRY, effective, policy_rows, save_policy, save_preferences
 
 recommendations = Blueprint("recommendations", __name__, url_prefix="/settings")
 
@@ -158,8 +159,11 @@ def preferences():
     advanced = database().execute("""
         SELECT 1 FROM rule_preferences WHERE user_id = ? AND rule = 'advanced' AND points = 1
     """, (g.user["id"],)).fetchone()
-    return render_template("recommendations.html", scope=personal(), limits=effective(), advanced=bool(advanced),
-                           options=OPTIONS, basic=BASIC, blocked=[row for row in exclusions() if row["visible"]])
+    counts = dict(database().execute("""
+        SELECT rule, count(*) FROM signal_samples WHERE user_id = ? GROUP BY rule
+    """, (g.user["id"],)))
+    return render_template("recommendations.html", counts=counts, scope=personal(), limits=effective(), advanced=bool(advanced),
+                           options=OPTIONS, basic=BASIC, telemetry=TELEMETRY, blocked=[row for row in exclusions() if row["visible"]])
 
 
 @admin.route("/algorithm", methods=["GET", "POST"])
@@ -177,13 +181,44 @@ def algorithm():
     blocked = database().execute("SELECT * FROM exclusions WHERE scope = ? ORDER BY kind, label", (scope,))
     rules = {key: row for (_, key), row in policy_rows([scope]).items()}
     return render_template("recommendations.html", scope=scope, choices=scope_options(), limits=rules,
-                           options=OPTIONS, basic=BASIC, managed=True, blocked=blocked.fetchall())
+                           options=OPTIONS, basic=BASIC, telemetry=TELEMETRY, managed=True, blocked=blocked.fetchall())
+
+
+@recommendations.post("/telemetry")
+def signals():
+    if "watch" not in g.permissions:
+        abort(403)
+    collect(request.get_json())
+    return "", 204
+
+
+@recommendations.post("/telemetry/clear")
+def clear_telemetry():
+    key = request.form.get("rule", "")
+    if key != "all" and key not in TELEMETRY:
+        abort(400)
+    args = (g.user["id"], key, key)
+    with transaction() as db:
+        db.execute("DELETE FROM signal_samples WHERE user_id = ? AND (? = 'all' OR rule = ?)", args)
+        db.execute("""
+            UPDATE signal_consent SET revision = hex(randomblob(16))
+            WHERE user_id = ? AND (? = 'all' OR rule = ?)
+        """, args)
+    flash("Telemetry cleared. Your recording preferences are unchanged.")
+    return redirect(url_for("recommendations.preferences", _anchor="telemetry"))
 
 
 @recommendations.app_context_processor
 def feed_settings():
     if request.endpoint not in ("home", "watch") or not g.get("user"):
         return {}
-    weights = {key: rule["value"] for key, rule in effective().items()}
-    return {"recommendation_settings": {"personal": any(row["scope"] == personal() for row in exclusions()),
-                                        "weights": weights}}
+    rules = effective()
+    settings = {
+        "personal": any(row["scope"] == personal() for row in exclusions()),
+        "weights": {key: rule["points"] for key, rule in rules.items()},
+        "tracking": {key: rule["tracking"] for key, rule in rules.items() if rule.get("tracking")},
+        "pending": any(rule.get("mode") == "pending" for rule in rules.values())
+    }
+    if "sentiment" in settings["tracking"] and request.endpoint == "watch":
+        settings["lexicon"] = SENTIMENT
+    return {"recommendation_settings": settings}

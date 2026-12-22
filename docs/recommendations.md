@@ -45,3 +45,39 @@ a video to itself. Watch uses the current video as its only reference.
 - Popularity counts use a logarithmic scale. Recency falls to half after
   30 days. Views per day counts the first day as one full day. Missing
   counts earn no points. Ties keep the original order.
+
+## Optional telemetry
+
+All 11 rules start off. An admin can choose **Allow** for a rule in
+**Feed policy** for all members, a category or one account. Any applicable
+**Disable** blocks it. For the admin’s own account, use **All members**.
+Each person then opts in under **Recommendations → Telemetry**.
+
+- **Use and record** saves new samples and uses the selected points.
+- **Record only** keeps collecting samples without affecting scores.
+- **Stop and keep data** pauses the rule. **Stop and erase data** also
+  deletes its samples. Choose one of these options or **Record only**
+  when reducing an active rule to zero.
+- **Clear data** or **Clear all telemetry** deletes samples without
+  changing consent. Reload open players after a change. Old recording
+  permissions expire when you clear data or change a rule’s mode.
+  If an admin removes access, recording stops and MyTube asks what to
+  keep. Restoring access alone does not restart recording.
+
+This instance stores up to 300 recent samples per account per rule.
+Each associates a play or comment ID with a video ID and a number.
+Playlist frequency also records the playlist ID. Clearing samples leaves
+your browser’s history, comments, ratings and playback positions intact.
+
+Completion compares the fraction actually played with your average.
+Fatigue and emerging interests compare recent engagement with earlier
+plays. Time preferences use local four-hour periods, weekdays and calendar
+quarters. Resumes count returns to a saved position. Search conversion
+counts results watched for 30 seconds or half the video, whichever comes
+first. It matches subjects and title words without storing search terms.
+
+Comment sentiment uses a small word and emoji list with simple negation.
+It can miss sarcasm and unfamiliar languages. Only the score of a new or
+edited local comment is sent. Audience alignment compares how much you
+watch with reactions among the first 50 downloaded comments. Both rules
+require permission to view comments.

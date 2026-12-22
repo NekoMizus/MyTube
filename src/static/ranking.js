@@ -1,3 +1,5 @@
+import { periods } from './telemetry.js';
+
 // Each match is a fraction of the points assigned to that rule.
 const normalized = term => term.normalize('NFKC').toLowerCase().trim();
 const strength = (value, ceiling) => Math.min(1, Math.log1p(Math.max(0, value || 0)) / Math.log1p(ceiling));
@@ -87,8 +89,12 @@ export function rank(items, weights, state, current = null, now = Date.now() / 1
   const refs = references(items, weights, state, current);
   const total = refs.reduce((sum, ref) => sum + ref.weight, 0);
   const seen = new Set(state.history);
+  const context = periods(new Date(now * 1000));
   const scored = items.map(item => {
     const values = {...metrics(item, state, seen, now), ...similarity(features(item), refs, total)};
+    for (const [key, signal] of Object.entries(item.signals || {})) {
+      values[key] = Array.isArray(signal) ? signal[context[key]] || 0 : signal;
+    }
     let points = 0;
     for (const [rule, value] of Object.entries(values)) points += (weights[rule] || 0) * value;
     return {item, points};

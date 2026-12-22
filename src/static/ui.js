@@ -1,6 +1,7 @@
 export const $ = selector => document.querySelector(selector);
 export const data = JSON.parse($('#watch-data, #home-data, #playlist-data').textContent);
 export const info = data.video;
+export const feedSettings = JSON.parse($('#recommendation-data')?.textContent || '{}');
 export const clamp = (n, min, max) => Math.max(min, Math.min(n, max));
 const counts = new Intl.NumberFormat('en-US', {notation:'compact', maximumSignificantDigits:3, roundingMode:'trunc'});
 export const compact = n => counts.format(n);

@@ -277,3 +277,5 @@ kbd {font:500 14px Roboto,sans-serif;color:#ccc;white-space:nowrap}
 #playlist-queue>div span {color:var(--muted);min-width:24px;text-align:center}
 #playlist-queue a:hover {background:var(--chip)}
 #playlist-queue a[aria-current] {color:var(--accent);background:#ffdb3512}
+.telemetry-notice {padding:12px 16px;background:var(--chip);border-radius:12px;margin:12px 0;line-height:1.5}
+.telemetry-notice a {color:var(--link);white-space:nowrap}

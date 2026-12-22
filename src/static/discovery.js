@@ -1,8 +1,7 @@
-import { $, menuItem, storage, toast } from './ui.js';
+import { feedSettings as settings, menuItem, storage, toast } from './ui.js';
 import { rank, shuffle } from './ranking.js';
 import { channelKey, isSubscribed } from './channel.js';
 
-export const settings = JSON.parse($('#recommendation-data')?.textContent || '{}');
 const hidden = new Set(storage.get('dismissed', []));
 const muted = new Set();
 export const hasHidden = () => settings.personal || hidden.size > 0 || muted.size > 0;

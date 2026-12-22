@@ -1,11 +1,18 @@
 {% macro rules(group, title, explanation) %}
-<section>
+<section {% if group == telemetry %}id="telemetry"{% endif %}>
   <h2>{{ title }}</h2>
   <p>{{ explanation }}</p>
+  {% if group == telemetry and not managed %}
+  <p>Use and record adds points using up to 300 recent samples per rule. Record only continues collecting data without applying points. To turn a rule off, choose to keep or erase its data. Clearing data keeps your current settings.</p>
+  <button class="pill" form="clear-data" name="rule" value="all">Clear all telemetry</button>
+  {% endif %}
   {% for key, rule in group.items() %}
   {% set setting = limits.get(key) %}
   <div class="row rule">
-    <div><strong>{{ rule.label }}</strong><small>{{ rule.description }}</small></div>
+    <div>
+      <strong>{{ rule.label }}</strong><small>{{ rule.description }}</small>
+      {% if not managed and key in telemetry %}{% include "consent.html" %}{% endif %}
+    </div>
     {% if managed %}
     <div class="policy-bounds">
       <select name="enabled_{{ key }}" aria-label="{{ rule.label }} policy">
@@ -17,7 +24,7 @@
       <label>Max<input type="number" name="max_{{ key }}" min="{{ rule.minimum }}" max="{{ rule.maximum }}" required value="{{ setting.maximum if setting else rule.maximum }}"></label>
     </div>
     {% elif not setting.enabled %}
-    <span class="status">{{ icon("lock") }}Disabled by admin</span>
+    <span class="status">{{ icon("lock") }}{{ "Unavailable" if key in telemetry else "Disabled by admin" }}</span>
     {% elif key == 'random' %}
     <select name="random" aria-label="Randomize Home">
       {% for value, label in [(0, "Use points"), (1, "Shuffle")] if setting.minimum <= value <= setting.maximum %}
@@ -37,6 +44,9 @@
   {% endfor %}
 </section>
 {% endmacro %}
+{% if not managed %}
+<form method="post" id="clear-data" action="{{ url_for('recommendations.clear_telemetry') }}">{{ csrf() }}</form>
+{% endif %}
 <form method="post" id="ranking">
   {{ csrf() }}
   {% if managed %}
@@ -49,7 +59,9 @@
   {% endif %}
   {{ rules(options, "Home", "Use recent plays and liked videos to choose recommendations. Watch uses only the current video as a reference.") }}
   {{ rules(basic, "Scoring rules", "Positive points promote a match. Zero turns a rule off. Negative points reduce its rank.") }}
+  {{ rules(telemetry, "Optional telemetry", "These rules are off by default. Allow a rule here to offer it to members. Each person must also opt in. All members includes the admin for telemetry." if managed else "Each rule needs your permission and admin approval. Data is saved in this MyTube instance. Leave a rule off to collect nothing for it.") }}
   <div class="buttons save-rules">
+    <a href="#telemetry">Telemetry</a>
     <a href="#exclusions">Do not suggest</a>
     <button class="pill primary">{{ "Save policy" if managed else "Save preferences" }}</button>
   </div>

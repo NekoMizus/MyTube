@@ -49,3 +49,15 @@ if (advanced) {
     input.oninput = () => input.nextElementSibling.value = input.value;
   }
 }
+
+for (const select of document.querySelectorAll('.consent select')) {
+  const points = select.closest('.rule').querySelector('[data-weight]');
+  if (!points) continue;
+  function validate() {
+    const zero = points.valueAsNumber === 0 && select.value === 'use';
+    select.setCustomValidity(zero ? 'Choose a nonzero weight, record only, or stop and choose what to keep.' : '');
+  }
+  points.addEventListener('input', validate);
+  select.onchange = validate;
+  validate();
+}
