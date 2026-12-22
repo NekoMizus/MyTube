@@ -1,5 +1,6 @@
 import { hasHidden, hideOptions, suggestions } from './discovery.js';
 import { addScore } from './score.js';
+import { setupScoreDetails } from './score-details.js';
 import { $, data, feedSettings, info, el, icon, button, clock, compact, ago, menuItem, menu, modal, toast, storage, shortcuts } from './ui.js';
 import { seek, openPanel, goTo, setNext, setPlaybackMode } from './player.js';
 import { matches, searchLink, setupHeader, setupTopicScroll, share, toggleSaved, savedItems, addToPlaylist } from './browse.js';
@@ -64,6 +65,7 @@ $('#more').onclick = () => {
 stats.title = [views.toLocaleString('en-US') + ' views',exactDate].join('  ');
 const summary = $('#summary');
 $('#description-text').append(prose(description));
+setupScoreDetails(info.id);
 const versions = document.querySelectorAll('#versions button');
 versions.forEach((control, index) => {
   control.onclick = () => {
@@ -210,7 +212,7 @@ function showList(name,items,empty='No videos here yet.') {
       e.preventDefault();
       $('#dialog').close();
       if (item.id === info.id) window.scrollTo(0,0);
-      else goTo(item);
+      else goTo({url:item.url});
     };
     return link;
   });

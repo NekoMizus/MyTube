@@ -16,7 +16,7 @@ from src.jobs import DownloadQueue, submit
 from src.library import first_video, home_data, index_download, init_library, library_choices, sync_library, watch_data
 from src.playlists import playback, playlists, refresh_playlist
 from src.prepare import VIDEOS
-from src.recommendations import init_recommendations
+from src.recommendations import init_recommendations, scoring_settings
 from src.sources import NICO_ID, YOUTUBE_ID
 from src.storage import video_folder
 from src.youniverse import init_youniverse, remote_import
@@ -82,7 +82,7 @@ def create_app(config=None):
     @app.get("/")
     def home():
         data = home_data(allow_download="download" in g.permissions, channel=request.args.get("channel", "").strip(),
-                         query=request.args.get("q", "").strip())
+                         query=request.args.get("q", "").strip(), feed=request.args.get("feed"))
         filtered = data.pop("filtered")
         return render_template("home.html", data=data, filtered=filtered)
 
@@ -91,6 +91,15 @@ def create_app(config=None):
         if "watch" not in g.permissions:
             abort(403)
         return {"videos": list(library_choices("download" in g.permissions))}
+
+    @app.get("/library/recommendations")
+    def home_recommendations():
+        """Supply Home comparisons on demand without sending browser history to the server."""
+        if "watch" not in g.permissions:
+            abort(403)
+        settings = scoring_settings()
+        videos = [] if settings["weights"]["random"] else home_data(allow_download="download" in g.permissions)["videos"]
+        return {"user": g.user["id"], "videos": videos, **settings}
 
     @app.get("/watch")
     def watch():

@@ -93,6 +93,14 @@
         </div>
         {% endif %}
         <div class="prose" id="description-text"></div>
+        <details id="recommendation-score">
+          <summary>
+            {{ icon("chart") }}<span class="grow">Recommendation score</span>
+            <strong id="score-total"></strong>{{ icon("chevron") }}
+          </summary>
+          <div id="score-content"></div>
+          <a class="score-settings" href="{{ url_for('recommendations.preferences') }}">Manage recommendations</a>
+        </details>
         {% if video.growth|length > 1 %}
         <details class="growth">
           <summary>View and like history</summary>

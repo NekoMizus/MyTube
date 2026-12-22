@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { homePages, rank, scoreBreakdown, shuffle } from '../src/static/ranking.js';
+import { createScorer, homePages, rank, scoreBreakdown, shuffle } from '../src/static/ranking.js';
 
 const now = 1700000000;
 const reference = {id:'first', title:'The art of cooking', tags:['Food'], channel_id:'cook', duration:300,
@@ -53,6 +53,51 @@ test('Scored zero and unscored Shuffle all are distinct', () => {
   assert.deepEqual(scores.get(other), {points:0, contributions:{}});
   rank([next], {random:1, channel:-6, easy:6}, {...state, scores}, reference);
   assert.deepEqual(scores.get(next), {points:0, contributions:{channel:-6, easy:6}});
+});
+
+test('Home traces weighted video comparisons without counting their points twice', () => {
+  const scores = new WeakMap(), explanations = new WeakMap();
+  const weights = {history:2, likes:2, channel:8, tags:-4, playlists:4, next:8, novelty:-2, unwatched:4};
+  const items = [other, reference, next];
+  rank(items, weights, {...state, scores, explanations}, null, now);
+  const result = explanations.get(next)(next);
+  assert.deepEqual(result.contributions, scores.get(next).contributions);
+  assert.equal(result.points, scores.get(next).points);
+  assert.equal(result.total, 4);
+  assert.equal(result.related, false);
+  assert.deepEqual(result.videos.map(v => [v.id, v.weight, v.played, v.liked, v.points]), [
+    ['first', 1, true, false, 4], ['other', 3, true, true, -1.5]
+  ]);
+  assert.deepEqual(result.videos[0].contributions, {channel:2, tags:-1, playlists:1, next:2});
+  assert.deepEqual(result.videos[1].contributions, {novelty:-1.5});
+  assert.equal(result.points, 4 - 1.5 + 4);
+  assert.deepEqual(result, {...createScorer(items, weights, state, null, now).explain(next), position:1, count:3});
+});
+
+test('Self-matches keep their original weight but never appear as contributors', () => {
+  const viewer = {...state, history:['next', 'first'], liked:new Set(['next'])};
+  const weights = {history:2, likes:2, channel:8, tags:-8};
+  const {videos, total, points} = createScorer([reference, next], weights, viewer).explain(next);
+  assert.equal(total, 4);
+  assert.deepEqual(videos.map(v => v.id), ['first']);
+  assert.deepEqual(videos[0].contributions, {channel:2, tags:-2});
+  assert.equal(points, 0);
+  assert.deepEqual(createScorer([next], weights, viewer).explain(next).videos, []);
+});
+
+test('Related scores attribute only comparison rules to the previous video', () => {
+  const scores = new WeakMap(), explanations = new WeakMap();
+  const weights = {likes:5, history:2, random:1, keywords:6, duration:2, commenters:2, fatigue:3, time:4};
+  const item = {...next, signals:{fatigue:-0.5, time:[0.25,0,0,0,0,0]}};
+  const time = new Date(2026, 0, 1, 2).getTime() / 1000;
+  rank([item, other], weights, {...state, scores, explanations}, reference, time);
+  const result = explanations.get(item)(item);
+  assert.equal(result.related, true);
+  assert.equal(result.points, scores.get(item).points);
+  assert.deepEqual(result.videos.map(v => v.id), ['first']);
+  assert.deepEqual(result.videos[0].contributions, {keywords:1, duration:2 * (290 / 300), commenters:1});
+  assert.equal(result.contributions.time, 1);
+  assert.equal(result.contributions.fatigue, -1.5);
 });
 
 test('Detail levels show the biggest effects first and preserve the remaining subtotal', () => {

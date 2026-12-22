@@ -213,6 +213,15 @@ def clear_telemetry():
     return redirect(url_for("recommendations.preferences", _anchor="telemetry"))
 
 
+def scoring_settings(rules=None):
+    if rules is None:
+        rules = effective()
+    return {
+        "rule_labels": {key: rule.label for key, rule in (BASIC | TELEMETRY).items() if rules[key]["points"]},
+        "weights": {key: rule["points"] for key, rule in rules.items()},
+    }
+
+
 @recommendations.app_context_processor
 def feed_settings():
     if request.endpoint not in ("home", "watch") or not g.get("user"):
@@ -220,13 +229,14 @@ def feed_settings():
     values = saved_preferences()
     rules = effective(values)
     settings = {
+        **scoring_settings(rules),
         "personal": any(row["scope"] == personal() for row in exclusions()),
         "score_detail": values["score_detail"],
-        "rule_labels": {key: rule.label for key, rule in (BASIC | TELEMETRY).items() if rules[key]["points"]},
-        "weights": {key: rule["points"] for key, rule in rules.items()},
         "tracking": {key: rule["tracking"] for key, rule in rules.items() if rule.get("tracking")},
         "pending": any(rule.get("mode") == "pending" for rule in rules.values())
     }
-    if "sentiment" in settings["tracking"] and request.endpoint == "watch":
-        settings["lexicon"] = SENTIMENT
+    if request.endpoint == "watch":
+        settings["rule_descriptions"] = {key: rule.description for key, rule in (BASIC | TELEMETRY).items()}
+        if "sentiment" in settings["tracking"]:
+            settings["lexicon"] = SENTIMENT
     return {"recommendation_settings": settings}

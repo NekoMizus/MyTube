@@ -28,12 +28,14 @@ function overlap(a, b) {
 }
 
 function references(items, weights, state, current) {
-  if (current) return [{...features(current), weight:1}];
+  if (current) return [{...features(current), item:current, weight:1}];
   const recent = new Set(state.history.slice(0, weights.history || 0));
   const refs = [];
   for (const item of items) {
-    const weight = Number(recent.has(item.id)) + (state.liked.has(item.id) ? weights.likes || 0 : 0);
-    if (weight) refs.push({...features(item), weight});
+    const played = recent.has(item.id);
+    const liked = state.liked.has(item.id) && !!weights.likes;
+    const weight = Number(played) + (liked ? weights.likes : 0);
+    if (weight) refs.push({...features(item), item, weight, played, liked});
   }
   return refs;
 }
@@ -116,28 +118,64 @@ export function homePages(ranked, weights, random = Math.random) {
   };
 }
 
-export function rank(items, weights, state, current = null, now = Date.now() / 1000) {
-  if (!current && weights.random) return shuffle(items);
+function weighted(values, weights) {
+  let points = 0;
+  const contributions = {};
+  for (const [rule, value] of Object.entries(values)) {
+    const amount = (weights[rule] || 0) * value;
+    if (amount) contributions[rule] = amount;
+    points += amount;
+  }
+  return {points, contributions};
+}
+
+export function createScorer(items, weights, state, current = null, now = Date.now() / 1000) {
   const refs = references(items, weights, state, current);
   const total = refs.reduce((sum, ref) => sum + ref.weight, 0);
   const seen = new Set(state.history);
   const context = periods(new Date(now * 1000));
-  const scored = items.map(item => {
+  function score(item) {
     const values = {...metrics(item, state, seen, now), ...similarity(features(item), refs, total)};
     for (const [key, signal] of Object.entries(item.signals || {})) {
       values[key] = Array.isArray(signal) ? signal[context[key]] || 0 : signal;
     }
-    let points = 0;
-    const contributions = {};
-    for (const [rule, value] of Object.entries(values)) {
-      const amount = (weights[rule] || 0) * value;
-      if (amount) contributions[rule] = amount;
-      points += amount;
+    return weighted(values, weights);
+  }
+
+  // Only trace individual comparisons for the video being opened. Keep the
+  // original denominator, including any weight skipped by the self-match check.
+  function explain(item, itemScore = score(item)) {
+    const candidate = features(item);
+    const videos = [];
+    for (const ref of refs) {
+      if (ref.id === item.id) continue;
+      const result = weighted(similarity(candidate, [ref], total), weights);
+      if (!Object.keys(result.contributions).length) continue;
+      const {id, title, channel, thumbnail} = ref.item;
+      videos.push({id, title, channel, thumbnail, played:ref.played, liked:ref.liked, weight:ref.weight, ...result});
     }
-    state.scores?.set(item, {points, contributions});
-    return {item, points};
+    videos.sort((a, b) => b.points - a.points);
+    return {...itemScore, videos, total, related:!!current, weights};
+  }
+  return {score, explain};
+}
+
+export function rank(items, weights, state, current = null, now = Date.now() / 1000) {
+  if (!current && weights.random) return shuffle(items);
+  const {score, explain} = createScorer(items, weights, state, current, now);
+  const scored = items.map(item => {
+    const result = score(item);
+    state.scores?.set(item, result);
+    return {item, points:result.points};
   });
-  return scored.sort((a, b) => b.points - a.points).map(row => row.item);
+  const ranked = scored.sort((a, b) => b.points - a.points).map(row => row.item);
+  if (state.explanations) {
+    const details = item => ({
+      ...explain(item, state.scores?.get(item)), position:ranked.indexOf(item) + 1, count:ranked.length
+    });
+    for (const item of ranked) state.explanations.set(item, details);
+  }
+  return ranked;
 }
 
 export function scoreBreakdown(contributions, detail) {

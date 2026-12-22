@@ -1,6 +1,7 @@
 import { $, data, info, el, icon, button, clock, clamp, storage, storagePrefix, search, shortcuts } from './ui.js';
 import { closeSettings, setSpeed, setupBookmarks } from './settings.js';
 import { setVolume, toggleMute, captionStyle, toggleCaptions, transcript } from './tracks.js';
+import { scoredLink } from './score-navigation.js';
 
 const video = $('#video');
 const player = $('#player');
@@ -344,8 +345,9 @@ export function setNext(item) {
 export function goTo(item) {
   if (!item) return;
   savePosition();
-  sessionStorage.setItem(storagePrefix + 'previousVideo', info.url);
-  location.assign(item.url + '&play=1');
+  try { sessionStorage.setItem(storagePrefix + 'previousVideo', info.url); }
+  catch { /* Navigation also works without browser storage. */ }
+  location.assign(scoredLink(item, item.url + '&play=1'));
 }
 function previousVideo() {
   const prev = sessionStorage.getItem(storagePrefix + 'previousVideo');
@@ -443,7 +445,7 @@ document.addEventListener('keydown', event => {
   } else if (/^[0-9]$/.test(key)) seek(duration() * Number(key) / 10);
   else switch (key) {
     case ' ':
-      if (target.closest('button,a')) return;
+      if (target.closest('button,a,summary')) return;
       if (video.paused) playPause();
       else startHold();
       break;

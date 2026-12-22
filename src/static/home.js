@@ -160,7 +160,7 @@ function card(item, saved) {
   const title = el('a','title',item.title);
   title.href = imageLink.href;
   title.title = imageLink.title || item.title;
-  addScore(item, thumbnail, title);
+  addScore(item, thumbnail, title, imageLink);
   const author = el('a','author',item.channel);
   if (item.channel_is_verified) author.append(icon('verified'));
   const photo = el('a','',avatar(item));

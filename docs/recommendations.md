@@ -46,6 +46,19 @@ default) shows the top three and combines the rest. **High** shows each
 contributing rule’s weight, match percentage and points. The display
 rounds numbers after ranking.
 
+On a video, open **…more → Recommendation score** in the description.
+For a Home or related suggestion, you’ll see its original score and rank
+before topic filters or shuffling. **Top contributing videos** lists the
+largest net contributions first. Expand a video to see its share of each
+comparison rule. Those points are already included in the rule totals.
+**Show details** explains each active rule, including zero matches.
+Thumbnail detail preferences only affect the tooltips.
+
+The browser carries the score to the player. If you open a direct link
+or the original score is unavailable, expanding the section calculates
+the video’s current Home score. Videos outside your Home suggestions
+and **Shuffle all** have no Home score.
+
 Under **Recommendations**, use sliders or check **Advanced user** to
 enter exact values. Set a rule to zero to skip it or give it negative
 points to move matches down. **Feed policy** lets the admin disable a rule

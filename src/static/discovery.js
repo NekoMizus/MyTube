@@ -1,10 +1,11 @@
 import { feedSettings as settings, menuItem, storage, toast } from './ui.js';
-import { creatorKey, homePages, rank, shuffle } from './ranking.js';
+import { createScorer, creatorKey, homePages, rank, shuffle } from './ranking.js';
 import { channelKey, isSubscribed } from './channel.js';
 
 const hidden = new Set(storage.get('dismissed', []));
 const muted = new Set();
 export const scores = new WeakMap();
+export const explanations = new WeakMap();
 export const hasHidden = () => settings.personal || hidden.size > 0 || muted.size > 0;
 const visible = item => !hidden.has(item.id) && !muted.has(creatorKey(item));
 
@@ -65,15 +66,34 @@ export function homeSuggestions(candidates) {
   };
 }
 
-export function suggestions(candidates, current = null) {
-  const items = candidates.filter(visible);
-  if (!current && settings.weights.random) return shuffle(items);
+function viewerState(items, current) {
   const subscriptions = storage.get('subscriptions', []);
-  const state = {history:storage.get('history', []), liked:new Set(), partial:new Set(), subscribed:new Set(), scores};
+  const state = {history:storage.get('history', []), liked:new Set(), partial:new Set(), subscribed:new Set()};
   for (const item of items) {
     if (!current && storage.get('rating:' + item.id, 0) === 1) state.liked.add(item.id);
     if (storage.get('position:' + item.id, 0) > 0) state.partial.add(item.id);
     if (isSubscribed(subscriptions, item)) state.subscribed.add(item.id);
   }
-  return rank(items, settings.weights, state, current);
+  return state;
+}
+
+export function suggestions(candidates, current = null) {
+  const items = candidates.filter(visible);
+  if (!current && settings.weights.random) return shuffle(items);
+  const state = viewerState(items, current);
+  return rank(items, settings.weights, {...state, scores, explanations}, current);
+}
+
+// A direct visit has no incoming score. Only fetch Home data if the viewer
+// asks, and score just this item against the eligible references.
+export async function homeScore(id) {
+  const response = await fetch('/library/recommendations', {mode:'same-origin', redirect:'error'});
+  if (!response.ok) throw new Error();
+  const {user, videos, weights, rule_labels:labels} = await response.json();
+  if (String(user) !== document.body.dataset.user) throw new Error();
+  if (weights.random) return {message:'Shuffle all is on. Home doesn’t score videos.'};
+  const items = videos.filter(visible);
+  const item = items.find(video => video.id === id);
+  if (!item) return {message:'This video isn’t in your Home recommendations.'};
+  return {...createScorer(items, weights, viewerState(items)).explain(item), labels};
 }

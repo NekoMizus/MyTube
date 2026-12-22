@@ -225,3 +225,27 @@ class RecommendationTest(SignedInTest):
         post(self.client, "/settings/users/2", category=1, watch="deny", download="inherit", comments="deny")
         self.assertEqual(self.viewer.get("/library/choices").status_code, 403)
         self.assertEqual(self.app.test_client().get("/library/choices").status_code, 302)
+
+    def test_watch_score_preview_uses_only_the_viewers_home_candidates(self):
+        url = "/library/recommendations"
+        post(self.viewer, self.mine, kind="video", target="4" * 11)
+        post(self.client, self.admin, scope="category:1", kind="channel", target="@pets")
+        watch = self.viewer.get("/watch?v=44444444444")
+        self.assertIn('id="recommendation-score"', watch.text)
+        self.assertEqual(page_data(watch, "recommendation")["rule_descriptions"]["easy"],
+                         "Videos downloaded to this library.")
+        self.assertNotIn("Video 1", watch.text)
+        for client, user in ((self.client, 1), (self.viewer, 2)):
+            response = client.get(url + "?feed=downloads&q=Pets")
+            self.assertTrue(response.cache_control.no_store)
+            self.assertEqual(response.json["user"], user)
+            self.assertEqual(response.json["videos"], page_data(client.get("/"))["videos"])
+        self.assertEqual([v["id"] for v in self.viewer.get(url).json["videos"]], ["1" * 11])
+        post(self.viewer, self.settings, random=1, tags=0, channel=-2)
+        preview = self.viewer.get(url).json
+        self.assertEqual(preview["videos"], [])
+        self.assertEqual(preview["weights"]["channel"], -2)
+        self.assertNotIn("tags", preview["rule_labels"])
+        self.assertEqual(self.app.test_client().get(url).status_code, 302)
+        post(self.client, "/settings/users/2", category=1, watch="deny", download="inherit", comments="deny")
+        self.assertEqual(self.viewer.get(url).status_code, 403)

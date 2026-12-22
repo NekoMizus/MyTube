@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from threading import Lock
 
-from flask import current_app, request, url_for
+from flask import current_app, url_for
 
 from .accounts import database
 from .catalog import (AUDIO, CAPTIONS, COMMENT_FLAGS, QUALITY, SUMMARY, import_library,
@@ -145,7 +145,7 @@ def resolve_creators(items, profiles=None):
             item["uploader_id"] = handle
 
 
-def home_data(*, allow_download, channel, query=None):
+def home_data(*, allow_download, channel="", query=None, feed=None):
     sync_library()
     items = {row["id"]: card(row) for row in library_cards(allow_download)}
     if allow_download:
@@ -174,7 +174,7 @@ def home_data(*, allow_download, channel, query=None):
         channels.append(profile)
     videos = list(items.values())
     resolve_creators(videos, channels)
-    if not query and not channel and request.args.get("feed") not in ("history", "downloads", "subscriptions", "saved", "liked"):
+    if not query and not channel and feed not in ("history", "downloads", "subscriptions", "saved", "liked"):
         videos = filter_suggestions(videos)
         attach_features(videos)
     return {"videos": videos, "channels": channels, "filtered": bool(items) and not videos}
