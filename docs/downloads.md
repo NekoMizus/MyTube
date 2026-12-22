@@ -22,19 +22,32 @@ uses. Pages read the database. Removing a JSON file keeps the imported
 details. To clear imported comments, replace the comments file with `[]`
 and import again.
 
-## Manual downloads and optional comments
+## Watch downloads
+
+Enter a YouTube ID or a Nico video ID such as `sm9`. You can also open
+`/watch?nv=sm9` or use `nv:sm9` to distinguish an ambiguous 11-character
+ID from YouTube. Nico downloads use the prefix `nv`. Only a watch visit
+fetches missing media. FFmpeg builds seek previews with up to 720 frames.
+Missing thumbnails can be repaired separately.
+
+Expand the description, enter a language code such as `es` or `pt-BR`, and
+choose **Get subtitles** or **Get dub**. Only tracks offered by the source
+can be saved. Choose **Update comments** beside the comment count to fetch
+comments. These actions require **Add videos** and comments also require
+**View comments**. Reload after an update to see the changes.
+
+## Manual YouTube downloads
 
 To download individual parts manually, run the corresponding command from
 the project root. The watch page uses `watch.conf` for a new video and
 `video.conf` or `metadata.conf` for missing files. If only metadata is
-missing, the video can play while MyTube fetches the details. The optional
-comments command uses `mv`.
+missing, the video can play while MyTube fetches the details.
 
 ```sh
 url='https://www.youtube.com/watch?v=DHqoavjUulU'
 yt-dlp --config-locations config/yt-dlp/video.conf "$url"
 yt-dlp --config-locations config/yt-dlp/metadata.conf "$url"
-yt-dlp --config-locations config/yt-dlp/comments.conf "$url"
+yt-dlp --config-locations config/yt-dlp/comments.conf "$url" > comments.json
 ```
 
 To use the local checkout with its virtual environment, replace `yt-dlp` in
@@ -48,7 +61,9 @@ Files go in `src/videos/yt<id>/` with the prefix `yt<id>`.
   add a row to the view and like history. Use the dated buttons to browse
   earlier descriptions. Comments included in a snapshot join the saved
   comments by ID. Raw stream URLs stay out of SQLite.
-- **Comments** replaces `.comments.json` with one JSON array of comments and replies. Each reply's `parent` is the ID of its parent comment.
+- **Comments** prints one JSON array of comments and replies. Move the
+  successful output to `src/videos/yt<id>/yt<id>.comments.json` before
+  importing. Each reply’s `parent` is the ID of its parent comment.
 
 ## Add playback options
 

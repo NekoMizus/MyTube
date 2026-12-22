@@ -268,3 +268,5 @@ kbd {font:500 14px Roboto,sans-serif;color:#ccc;white-space:nowrap}
 .growth table {width:100%;margin-top:12px;border-collapse:collapse;text-align:end;white-space:nowrap}
 .growth :is(th,td) {padding:8px;border-bottom:1px solid #444}
 .growth :is(th,td):first-child {text-align:start}
+.asset-actions input {border:1px solid #777;border-radius:8px;width:86px;height:36px;padding:0 10px;margin-left:6px}
+.comments-heading {flex-wrap:wrap;row-gap:12px}

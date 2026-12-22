@@ -58,7 +58,7 @@ def card(row, *, suggestion=False):
     local = not suggestion and bool(row["original"])
     item.update(id=key, url=url_for("watch", v=key), local=local)
     item["title"] = item.get("title") or key
-    item["channel"] = item.get("channel") or ("Local video" if local else "YouTube")
+    item["channel"] = item.get("channel") or ("Local video" if local else "Nico" if key.startswith("nv:") else "YouTube")
     if suggestion:
         item["thumbnail"] = (media_url(row["video_id"], row["thumbnail"]) if row["thumbnail"]
                              else f"https://i.ytimg.com/vi/{key}/mqdefault.jpg")
@@ -72,7 +72,7 @@ def card(row, *, suggestion=False):
     if row["list_position"] is not None:
         item["list_position"] = row["list_position"]
     item["thumbnail"] = media_url(key, row["thumbnail"]) if row["thumbnail"] else ""
-    if not item["thumbnail"] and row["cached_thumbnail"]:
+    if row["cached_thumbnail"] and (not item["thumbnail"] or item["thumbnail"].endswith(".poster.webp")):
         item["thumbnail"] = url_for("channels.thumbnail", key=key)
     return item
 

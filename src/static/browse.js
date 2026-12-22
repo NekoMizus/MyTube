@@ -64,7 +64,7 @@ export function setupHeader(list, onSearch) {
     const text = query.value.trim();
     const results = text ? matches(list, text).slice(0,7) : [];
     suggestions.replaceChildren(...results.map(v => menuItem('search',v.title,v.url)));
-    if ($('#create') && !results.length && /^[a-zA-Z0-9_-]{11}$/.test(text)) {
+    if ($('#create') && !results.length && /^(?:[a-zA-Z0-9_-]{11}|(?:nv:)?[a-z]{2}\d{1,18})$/.test(text)) {
       suggestions.append(menuItem('download','Download and watch ' + text, '/watch?v=' + text));
     }
     suggestions.hidden = !suggestions.childElementCount;

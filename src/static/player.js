@@ -187,8 +187,9 @@ function tile(node,time) {
     node.hidden = true;
     return;
   }
-  const index = Math.max(0, Math.floor(Math.min(time, duration() - .1) / 5));
-  const rows = Math.floor(info.duration / 50) + 1;
+  const interval = Math.max(5, Math.ceil(info.duration / 720));
+  const index = Math.max(0, Math.floor(Math.min(time, duration() - .1) / interval));
+  const rows = Math.floor(info.duration / (10 * interval)) + 1;
   node.style.backgroundImage = 'url("' + info.previews + '")';
   node.style.backgroundPosition = (index % 10) * 100 / 9 + '% ' + Math.floor(index / 10) * 100 / Math.max(1,rows - 1) + '%';
 }

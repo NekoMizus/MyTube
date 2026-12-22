@@ -1,8 +1,11 @@
 """Generate optional offline playback assets next to a yt-dlp download."""
 
 import argparse
+import logging
+import math
 from pathlib import Path
 import subprocess
+from tempfile import TemporaryDirectory
 
 from .sources import VIDEO_ID
 
@@ -23,12 +26,32 @@ def render(source, suffix, *options):
     if output.exists():
         return
     print("Creating", output.name, flush=True)
-    temporary = output.with_suffix(".part" + output.suffix)
-    subprocess.run(
-        ["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i", str(source),
-         *options, str(temporary)], check=True,
-    )
-    temporary.replace(output)
+    with TemporaryDirectory(dir=source.parent, prefix=".mytube-stage-") as temp:
+        temporary = Path(temp) / output.name
+        subprocess.run(
+            ["ffmpeg", "-nostdin", "-loglevel", "error", "-i", str(source),
+             *options, str(temporary)], check=True, timeout=3600,
+        )
+        temporary.replace(output)
+
+
+def preview_interval(duration):
+    # Bound the contact sheet to 720 frames even for multi-hour videos.
+    return max(5, math.ceil(duration / 720))
+
+
+def previews(folder, duration):
+    source = original(folder)
+    if not source or not duration:
+        return
+    interval = preview_interval(duration)
+    rows = int(duration // (10 * interval)) + 1
+    try:
+        render(source, ".previews.jpg", "-vf",
+               f"fps=1/{interval}:start_time=0:round=up,scale=160:90,tile=10x{rows}",
+               "-frames:v", "1", "-q:v", "3")
+    except (OSError, subprocess.SubprocessError) as exc:
+        logging.getLogger(__name__).warning("Seek preview unavailable (%s)", type(exc).__name__)
 
 
 def prepare(folder, heights, info):
@@ -36,12 +59,7 @@ def prepare(folder, heights, info):
     if not source:
         raise SystemExit(f"No video in {folder}")
     render(source, ".poster.webp", "-ss", "2", "-frames:v", "1", "-quality", "91")
-    # One preview every five seconds, ten tiles across.
-    duration = info.get("duration")
-    if duration and duration <= 3600:
-        rows = int(duration // 50) + 1
-        render(source, ".previews.jpg", "-vf", f"fps=1/5,scale=160:90,tile=10x{rows}",
-               "-frames:v", "1", "-q:v", "3")
+    previews(folder, info.get("duration"))
     for height in heights:
         if height < (info.get("height") or 1080):
             render(source, f".{height}p.webm", "-vf", f"scale=-2:{height}",

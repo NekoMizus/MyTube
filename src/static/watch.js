@@ -88,7 +88,14 @@ async function requestAsset(control, body) {
   }
 }
 for (const control of document.querySelectorAll('[data-asset]')) {
-  control.onclick = () => requestAsset(control);
+  if (!control.form) control.onclick = () => requestAsset(control);
+}
+$('#track-download')?.addEventListener('submit', event => {
+  event.preventDefault();
+  if (event.submitter) requestAsset(event.submitter, new FormData(event.currentTarget));
+});
+if (data.needs_thumbnail) {
+  downloadJob('/watch/' + encodeURIComponent(info.id) + '/thumbnail').catch(() => {});
 }
 if (info.chapters.length) {
   $('#chapter-list').append(el('h2','','Chapters'));

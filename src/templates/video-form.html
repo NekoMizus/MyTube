@@ -1,8 +1,8 @@
 <form class="watch-form" action="{{ url_for('watch') }}">
-  <label for="{{ form_id|default('video-id') }}">Enter a YouTube video ID to download and watch it here.</label>
+  <label for="{{ form_id|default('video-id') }}">Enter a YouTube or Nico video ID to download and watch it here.</label>
   <div class="copy-row">
-    <input id="{{ form_id|default('video-id') }}" name="v" required pattern="[a-zA-Z0-9_\-]{11}"
-           title="11 letters, digits, hyphens or underscores" placeholder="DHqoavjUulU">
+    <input id="{{ form_id|default('video-id') }}" name="v" required pattern="[a-zA-Z0-9_\-]{11}|(nv:)?([a-z]{2})?[0-9]{1,18}"
+           title="YouTube ID or Nico ID such as sm9" placeholder="DHqoavjUulU">
     <button class="pill white">Watch</button>
   </div>
 </form>

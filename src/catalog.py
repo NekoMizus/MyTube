@@ -84,7 +84,7 @@ def video_info(folder):
     return normalize_info(raw, folder_key(folder))
 
 
-def normalize_info(raw, key):
+def normalize_info(raw, video_id):
     """Keep only display and ranking fields, never source URLs, cookies or formats."""
     if not raw:
         return {}
@@ -93,7 +93,7 @@ def normalize_info(raw, key):
         info[key] = text(raw.get(key))
     for key in ("channel_follower_count", "like_count", "fps", "height", "comment_count"):
         info[key] = number(raw.get(key))
-    if key.startswith("nv:") and re.fullmatch(r"(?:ch)?[0-9]{1,18}", info["channel_id"] or ""):
+    if video_id.startswith("nv:") and re.fullmatch(r"(?:ch)?[0-9]{1,18}", info["channel_id"] or ""):
         info["channel_id"] = "nv:" + info["channel_id"]
     elif not CHANNEL_ID.fullmatch(info["channel_id"] or ""):
         info["channel_id"] = None

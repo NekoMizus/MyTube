@@ -114,6 +114,12 @@
           <button class="pill" data-asset="metadata">Update metadata</button>
           <span role="status"></span>
         </div>
+        <form class="asset-actions" id="track-download">
+          <label>Language <input name="language" required value="en" maxlength="32" placeholder="pt-BR" autocapitalize="off"></label>
+          <button class="pill" data-asset="subtitles">Get subtitles</button>
+          <button class="pill" data-asset="dub">Get dub</button>
+          <span role="status"></span>
+        </form>
         {% endif %}
         <div id="chapter-list"></div>
         <button class="pill" id="transcript">Show transcript</button>
@@ -125,6 +131,10 @@
       <div class="comments-heading">
         <h2 id="comment-count"></h2>
         <button id="sort">{{ icon("sort") }}Sort by</button>
+        {% if 'download' in g.permissions %}
+        <button class="pill" data-asset="comments">Update comments</button>
+        <span role="status"></span>
+        {% endif %}
       </div>
       <div class="new-comment">
         <img class="avatar" src="/static/avatar.svg" alt="">

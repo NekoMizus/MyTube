@@ -323,7 +323,7 @@ function render() {
   const offer = $('#no-results .watch-form');
   if (offer) {
     offer.hidden = !query || items.length > 0;
-    if (!offer.hidden && /^[a-zA-Z0-9_-]{11}$/.test(query)) offer.querySelector('input').value = query;
+    if (!offer.hidden && /^(?:[a-zA-Z0-9_-]{11}|(?:nv:)?[a-z]{2}\d{1,18})$/.test(query)) offer.querySelector('input').value = query;
   }
   $('#restore').hidden = feed !== 'home' || !dismissed.length;
 }

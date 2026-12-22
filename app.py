@@ -4,16 +4,17 @@ from pathlib import Path
 
 from flask import Flask, abort, g, render_template, request, send_from_directory
 
-from src.accounts import init_accounts
+from src.accounts import database, init_accounts
 from src.admin import admin
 from src.auth import auth
 from src.catalog import public_asset
 from src.channels import channels, refresh
-from src.download import download
+from src.download import comments, download, thumbnail, track, valid_language
 from src.events import log_request, record
 from src.jobs import DownloadQueue, submit
 from src.library import first_video, home_data, index_download, init_library, sync_library, watch_data
 from src.prepare import VIDEOS
+from src.sources import NICO_ID, YOUTUBE_ID
 from src.storage import video_folder
 
 
@@ -34,6 +35,7 @@ def create_app(config=None):
     app.register_blueprint(auth)
     app.register_blueprint(admin)
     app.register_blueprint(channels)
+
     def watch_job(video_id, update=False):
         folder = video_folder(video_id)
         if folder.exists():
@@ -41,7 +43,9 @@ def create_app(config=None):
         info = download(folder, update=True) if update else download(folder)
         index_download(folder, info)
 
-    DownloadQueue(app, {"watch": watch_job, "metadata": watch_job, "channel": refresh})
+    DownloadQueue(app, {"watch": watch_job, "metadata": watch_job, "channel": refresh,
+                        "thumbnail": thumbnail, "comments": comments,
+                        "subtitles": track, "dub": track})
 
     def checked_folder(video_id):
         try:
@@ -71,10 +75,19 @@ def create_app(config=None):
     @app.get("/watch")
     def watch():
         sync_library()
-        video_id = request.args["v"] if "v" in request.args else first_video()
+        if "nv" in request.args:
+            video_id = "nv:" + request.args["nv"]
+        elif "v" in request.args:
+            video_id = request.args["v"]
+            if not YOUTUBE_ID.fullmatch(video_id) and NICO_ID.fullmatch(video_id):
+                video_id = "nv:" + video_id
+        else:
+            video_id = first_video()
         if video_id is None:
             return render_template("empty.html")
-        checked_folder(video_id)
+        folder = checked_folder(video_id)
+        if folder.is_dir():
+            index_download(folder)
         can_download = "download" in g.permissions
         data = watch_data(video_id, allow_download=can_download, allow_comments="comments" in g.permissions)
         if not data:
@@ -82,6 +95,8 @@ def create_app(config=None):
                 return render_template("denied.html", message="You can only watch videos already in the library."), 403
             return render_template("empty.html", download_id=video_id)
         has_info = data.pop("has_info")
+        image = data["video"]["thumbnail"]
+        data["needs_thumbnail"] = can_download and has_info and (not image or image.endswith(".poster.webp"))
         return render_template("watch.html", data=data,
                                download_id=video_id if can_download and not has_info else None)
 
@@ -92,12 +107,27 @@ def create_app(config=None):
         checked_folder(video_id)
         return submit("watch", video_id=video_id)
 
-    @app.post("/watch/<video_id>/metadata")
-    def update_metadata(video_id):
+    @app.post("/watch/<video_id>/<asset>")
+    def update_asset(video_id, asset):
         if "download" not in g.permissions:
             abort(403)
         checked_folder(video_id)
-        return submit("metadata", video_id=video_id, update=True)
+        if asset == "metadata":
+            return submit("metadata", video_id=video_id, update=True)
+        if not database().execute("SELECT 1 FROM videos WHERE id = ?", (video_id,)).fetchone():
+            abort(404)
+        if asset == "comments":
+            if "comments" not in g.permissions:
+                abort(403)
+            return submit("comments", video_id=video_id)
+        if asset == "thumbnail":
+            return submit("thumbnail", video_id=video_id)
+        if asset in ("subtitles", "dub"):
+            language = request.form.get("language", "").strip()
+            if not valid_language(language):
+                return {"error": "Use a language code such as en or pt-BR."}, 400
+            return submit(asset, video_id=video_id, track_type=asset, language=language)
+        abort(404)
 
     @app.get("/media/<video_id>/<filename>")
     def media(video_id, filename):

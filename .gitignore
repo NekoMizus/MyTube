@@ -1,3 +1,4 @@
+/comments.json
 # Download staging and local JavaScript dependencies
 .mytube-stage-*/
 .mytube-check-*/
