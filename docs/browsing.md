@@ -23,8 +23,11 @@ file from your device in **Create** opens a temporary preview.
 - Open a video’s menu to share it, save it to **Watch later** or hide it
   with **Not interested**. Use **Restore hidden suggestions** below the grid to
   undo all dismissals.
-- **History** lists videos in the order you last played them. Removing one
-  from history keeps its playback position and files.
+- **History** lists recent plays. **Pause history** stops adding or reordering
+  videos across tabs until you choose **Resume history**. **Clear history**
+  removes the entire list for this account in this browser after confirmation.
+  Both controls leave downloads, playback positions and
+  [optional telemetry](recommendations.md#optional-telemetry) alone.
 
 History, progress, ratings, subscriptions without alerts, saved videos
 and new comments stay in this browser, separated by MyTube account. The

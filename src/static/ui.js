@@ -1,3 +1,5 @@
+import { createWatchHistory } from './history.js';
+
 export const $ = selector => document.querySelector(selector);
 export const data = JSON.parse($('#watch-data, #home-data, #playlist-data').textContent);
 export const info = data.video;
@@ -21,6 +23,7 @@ export const storage = {
     catch { toast("Couldn't save this change in your browser"); }
   }
 };
+export const watchHistory = createWatchHistory(storage);
 
 export function clock(value) {
   const seconds = Math.max(0, Math.floor(value || 0));

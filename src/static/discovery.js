@@ -1,4 +1,4 @@
-import { feedSettings as settings, menuItem, storage, toast } from './ui.js';
+import { feedSettings as settings, menuItem, storage, toast, watchHistory } from './ui.js';
 import { createScorer, creatorKey, homePages, rank, shuffle } from './ranking.js';
 import { channelKey, isSubscribed } from './channel.js';
 
@@ -68,7 +68,7 @@ export function homeSuggestions(candidates) {
 
 function viewerState(items) {
   const subscriptions = storage.get('subscriptions', []);
-  const state = {history:storage.get('history', []), liked:new Set(), partial:new Set(), subscribed:new Set()};
+  const state = {history:watchHistory.recent, liked:new Set(), partial:new Set(), subscribed:new Set()};
   for (const item of items) {
     if (storage.get('rating:' + item.id, 0) === 1) state.liked.add(item.id);
     if (storage.get('position:' + item.id, 0) > 0) state.partial.add(item.id);

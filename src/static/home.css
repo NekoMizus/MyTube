@@ -7,7 +7,12 @@
 #home #topics>.circle {top:10px}
 #home #filters {gap:12px}
 #home #filters button {transition:background-color .15s}
-#heading {margin:20px auto 24px;font-size:24px;max-width:2200px}
+.feed-heading {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin:20px auto 24px;max-width:2200px}
+#heading {margin:0;font-size:24px}
+#history-status {color:var(--muted)}
+#history-actions,.history-confirm {display:flex;gap:8px;flex-wrap:wrap}
+#history-actions .icon {width:20px;height:20px}
+.history-confirm {justify-content:flex-end;margin-top:24px}
 #grid {
   max-width:2200px;margin:auto;display:grid;gap:38px 16px;
   grid-template-columns:repeat(auto-fill,minmax(min(100%,clamp(288px,23vw,325px)),1fr));
@@ -78,7 +83,9 @@
   .caption .author,.caption>div {display:inline}
   .caption .author {white-space:normal;overflow-wrap:anywhere}
   .caption>div:not(:empty)::before {content:" • "}
-  #heading {font-size:20px;margin:8px 0 18px}
+  .feed-heading {margin:8px 0 18px}
+  #heading {font-size:20px}
+  #history-actions .pill {padding:0 12px;gap:6px}
 }
 
 /* Channel page */

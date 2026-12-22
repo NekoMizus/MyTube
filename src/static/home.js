@@ -1,6 +1,7 @@
 import { hasHidden, hideOptions, homeSuggestions, restore } from './discovery.js';
 import { addScore } from './score.js';
-import { $, data, el, icon, button, clock, compact, ago, menuItem, menu, modal, storage, storagePrefix, search } from './ui.js';
+import { $, data, el, icon, button, clock, compact, ago, menuItem, menu, modal, storage, storagePrefix,
+  search, watchHistory } from './ui.js';
 import { matches, searchLink, setupHeader, setupTopicScroll, share, toggleSaved, savedItems, addToPlaylist } from './browse.js';
 import { addChannel, discoverChannel, channelDirectory, channelUrl, isSubscribed, showProfile } from './channel.js';
 import { setupSidebar, renderChannels } from './sidebar.js';
@@ -49,6 +50,36 @@ const subscribed = () => {
   const subscriptions = storage.get('subscriptions', []);
   return videos.filter(item => !item.unknown_channel && isSubscribed(subscriptions, channels.get(owner(item)))).sort(newest);
 };
+
+function renderHistoryPause() {
+  const paused = watchHistory.paused;
+  $('#pause-history').replaceChildren(icon(paused ? 'play' : 'pause'), paused ? 'Resume history' : 'Pause history');
+  $('#history-status').textContent = paused ? 'History is paused. New plays won’t be added.' : '';
+  $('#no-results p').textContent = paused ? 'Resume history to save new plays.' : 'Videos you play in this browser will appear here.';
+}
+
+if (feed === 'history') {
+  const pause = $('#pause-history');
+  $('#history-actions').hidden = false;
+  $('#no-results .icon use').setAttribute('href', '/static/icons.svg#history');
+  pause.onclick = () => {
+    watchHistory.paused = !watchHistory.paused;
+    renderHistoryPause();
+  };
+  $('#clear-history').onclick = () => {
+    const cancel = button('Cancel', () => $('#dialog').close(), 'pill');
+    const clear = button('Clear history', () => {
+      $('#dialog').close();
+      watchHistory.clear();
+      render();
+      pause.focus();
+    }, 'pill white');
+    modal('Clear watch history?',
+      el('p', '', 'This removes all videos from this account’s history in this browser. Your downloads and playback positions will stay saved.'),
+      el('div', 'history-confirm', cancel, clear));
+    cancel.focus();
+  };
+}
 
 function card(item, saved) {
   const thumbnail = el('span','thumb',icon('play'));
@@ -109,7 +140,7 @@ function card(item, saved) {
       options.push(...hideOptions(item, render));
     } else if (feed === 'history') {
       options.push(menuItem('close','Remove from history',() => {
-        storage.set('history', storage.get('history', []).filter(id => id !== item.id));
+        watchHistory.remove(item.id);
         render();
       }));
     }
@@ -144,7 +175,7 @@ const presets = ['All', 'Recently uploaded', 'Most viewed', 'Unwatched'];
 const topics = new Set(videos.map(item => item.topic).filter(name => name && !presets.includes(name)));
 const choices = ['All', ...topics, ...presets.slice(1)];
 let selected = choices.includes(params.get('topic')) ? params.get('topic') : 'All';
-const recommendations = feed === 'home' ? homeSuggestions(videos) : null;
+let recommendations, rankedWithHistory;
 let page = 1;
 if (videos.length && feed === 'home') {
   for (const name of choices) {
@@ -174,6 +205,11 @@ function changePage(number) {
 }
 
 function homePage(recent) {
+  // Discard cached comparisons when history is cleared in another tab or before navigating back.
+  if (!recommendations || (rankedWithHistory && !recent.length)) {
+    recommendations = homeSuggestions(videos);
+    rankedWithHistory = recent.length > 0;
+  }
   let filter, compare;
   if (topics.has(selected)) filter = item => item.topic === selected;
   else if (selected === 'Recently uploaded') compare = newest;
@@ -199,7 +235,7 @@ function render() {
   }
   if (!videos.length && feed === 'home') return;
   const saved = storage.get('saved', []);
-  const recent = storage.get('history', []);
+  const recent = watchHistory.recent;
   let heading = section.textContent;
   let hint = 'Try another filter or return to your home feed.';
   let items = videos;
@@ -229,8 +265,8 @@ function render() {
       hint = 'Videos you like on the watch page will appear here.';
       break;
     case 'history':
+      $('#clear-history').disabled = !recent.length;
       items = recent.map(id => byId.get(id)).filter(Boolean);
-      hint = 'Videos you play in this browser will appear here.';
       break;
     case 'downloads':
       items = videos.filter(v => v.local);
@@ -243,7 +279,7 @@ function render() {
   }
   $('#topics').hidden = feed !== 'home';
   for (const option of filters.children) option.ariaPressed = String(option.textContent === selected);
-  $('#heading').hidden = !heading;
+  $('.feed-heading').hidden = !heading;
   $('#heading').textContent = heading;
   const title = feed === 'channel' && profile ? profile.channel : heading;
   document.title = title ? title + ' - MyTube' : 'MyTube';
@@ -252,7 +288,8 @@ function render() {
   else renderLibrary(grid, items, saved);
   $('#no-results').hidden = !!items.length;
   $('#no-results h2').textContent = query ? 'No results found' : feed === 'home' ? 'No matching suggestions' : 'No videos here yet';
-  $('#no-results p').textContent = hint;
+  if (feed === 'history') renderHistoryPause();
+  else $('#no-results p').textContent = hint;
   const offer = $('#no-results .watch-form');
   if (offer) {
     offer.hidden = !query || items.length > 0;
@@ -277,5 +314,7 @@ function renderLibrary(grid, items, saved) {
 render();
 window.addEventListener('pageshow', event => { if (event.persisted) render(); });
 window.addEventListener('storage', event => {
-  if (!event.key?.startsWith(storagePrefix + 'position:')) render();
+  if (event.key === storagePrefix + 'historyPaused') {
+    if (feed === 'history') renderHistoryPause();
+  } else if (!event.key?.startsWith(storagePrefix + 'position:')) render();
 });

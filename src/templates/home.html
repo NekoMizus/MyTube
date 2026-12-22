@@ -10,7 +10,16 @@
 <main id="home">
   {{ topics("Filter videos") }}
   {{ telemetry_notice() }}
-  <h1 id="heading" hidden></h1>
+  <div class="feed-heading" hidden>
+    <div>
+      <h1 id="heading"></h1>
+      <p id="history-status" role="status"></p>
+    </div>
+    <div id="history-actions" role="group" aria-label="Watch history" hidden>
+      <button class="pill" id="pause-history">{{ icon("pause") }}Pause history</button>
+      <button class="pill" id="clear-history" aria-haspopup="dialog">{{ icon("trash") }}Clear history</button>
+    </div>
+  </div>
   <img id="channel-banner" alt="" hidden>
   <section id="profile" aria-label="Channel" hidden>
     <div class="profile-info">
