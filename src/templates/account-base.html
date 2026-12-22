@@ -1,31 +1,21 @@
-{% from "components.html" import brand, icon, csrf, logout, username, password, choose_category %}
+{% extends "layout.html" %}
+{% from "components.html" import csrf, logout, username, password, choose_category %}
 {% macro notices(error) %}
   {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
   {% for kind, message in get_flashed_messages(with_categories=true) %}
   <p class="notice {{ kind }}" role="status">{{ icon("close" if kind == "error" else "check") }}{{ message }}</p>
   {% endfor %}
 {% endmacro %}
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>{% block title %}Settings{% endblock %} - MyTube</title>
-  <link rel="icon" href="/static/logo.svg">
-  <link rel="stylesheet" href="/static/watch.css">
+{% set title_suffix = " - MyTube" %}
+{% set body_class = "signed-in drawer-only" if g.user else "guest" %}
+{% block styles %}
   <link rel="stylesheet" href="/static/accounts.css">
   <script type="module" src="/static/accounts.js"></script>
-</head>
-<body class="{{ 'signed-in' if g.user else 'guest' }}">
-  {% if g.user %}
-  <header>
-    {{ brand() }}
-    <div class="header-group">
-      {% if 'watch' in g.permissions %}<a class="home-link" href="/">{{ icon("home") }}Home</a>{% endif %}
-      {{ logout() }}
-    </div>
-  </header>
-  {% endif %}
-  {% block main %}{% endblock %}
-</body>
-</html>
+{% endblock %}
+{% block header %}
+  <div class="header-group">
+    {% if can_browse %}<a class="home-link" href="/">{{ icon("home") }}Home</a>{% endif %}
+    {{ logout() }}
+  </div>
+{% endblock %}
+{% block page %}{% block main %}{% endblock %}{% endblock %}

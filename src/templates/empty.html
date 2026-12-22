@@ -1,20 +1,8 @@
-{% from "components.html" import custom_styles %}
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>MyTube</title>
-  <link rel="icon" href="/static/logo.svg">
-  <link rel="stylesheet" href="/static/watch.css">
-  {{ custom_styles() }}
-</head>
-<body>
-  <main class="empty">
-    <a class="brand" href="/"><img src="/static/logo.svg" alt="">MyTube</a>
-    <h1>No local videos yet</h1>
-    {% if 'download' in g.permissions %}{% include "video-form.html" %}{% endif %}
-    <a href="{{ url_for('watch') }}">Refresh</a>
-  </main>
-</body>
-</html>
+{% extends "base.html" %}
+{% block main %}
+<main class="empty">
+  <h1>No local videos yet</h1>
+  {% if 'download' in g.permissions %}{% include "video-form.html" %}{% endif %}
+  <a href="{{ url_for('watch') }}">Refresh</a>
+</main>
+{% endblock %}

@@ -115,11 +115,15 @@ def preview_card(db, video_id):
     return dict(item, url=url_for("watch", v=video_id), local=False)
 
 
+VISIBLE_CARDS = """
+    original IS NOT NULL OR (? AND (has_info OR list_position IS NOT NULL OR EXISTS (
+        SELECT 1 FROM playlist_items WHERE video_id = video_cards.id)))
+"""
+
+
 def library_cards(allow_download):
-    return database().execute("""
-        SELECT * FROM video_cards
-        WHERE original IS NOT NULL OR (? AND (has_info OR list_position IS NOT NULL OR EXISTS (
-            SELECT 1 FROM playlist_items WHERE video_id = video_cards.id)))
+    return database().execute(f"""
+        SELECT * FROM video_cards WHERE {VISIBLE_CARDS}
         ORDER BY original IS NULL, list_position IS NOT NULL, list_position, id
     """, (allow_download,))
 
@@ -170,6 +174,27 @@ def channel_profiles(allow_download, channel=None):
             profile["avatar"] = url_for("channels.thumbnail", key=row["id"])
         channels.append(profile)
     return channels
+
+
+def sidebar_data(allow_download):
+    """Supply channel links on pages without a feed, including older downloads without channel IDs."""
+    profiles = channel_profiles(allow_download)
+    creators = []
+    for row in database().execute(f"""
+        SELECT channel_id, channel, uploader_id, min(id) FILTER (WHERE avatar IS NOT NULL) AS photo
+        FROM video_cards
+        WHERE ({VISIBLE_CARDS}) AND (channel_id IS NULL OR avatar IS NOT NULL)
+          AND (channel IS NOT NULL OR uploader_id IS NOT NULL)
+        GROUP BY channel_id, channel, uploader_id
+        ORDER BY min(id)
+    """, (allow_download,)):
+        item = {"channel": row["channel"] or row["uploader_id"], "uploader_id": row["uploader_id"],
+                "channel_id": row["channel_id"]}
+        if row["photo"]:
+            item["avatar"] = media_url(row["photo"], "channel.jpg")
+        creators.append(item)
+    resolve_creators(creators, profiles)
+    return {"channels": profiles, "creators": creators}
 
 
 def home_data(*, allow_download, channel="", query=None, feed=None):

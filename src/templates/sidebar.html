@@ -1,3 +1,6 @@
+{% if data is not defined or data.channels is not defined %}
+<script id="sidebar-data" type="application/json">{{ sidebar_channels()|tojson }}</script>
+{% endif %}
 <dialog id="drawer" aria-label="Navigation">
   <div class="header-group">
     <button class="circle" aria-label="Close menu">{{ icon("menu") }}</button>
@@ -12,7 +15,7 @@
   <div>
     <h2>You</h2>
     <a href="/?feed=history" data-feed="history">{{ icon("history") }}History</a>
-    <a href="/playlist">{{ icon("save") }}Playlists</a>
+    <a href="/playlist"{% if request.blueprint == 'playlists' %} aria-current="page"{% endif %}>{{ icon("save") }}Playlists</a>
     <a href="/?feed=saved" data-feed="saved">{{ icon("clock") }}Watch later</a>
     <a href="/?feed=liked" data-feed="liked">{{ icon("like") }}Liked videos</a>
     <a href="/?feed=downloads" data-feed="downloads">{{ icon("download") }}Downloads</a>
@@ -22,8 +25,10 @@
   </div>
   <div class="library-tools">
     <a href="{{ url_for('watch') }}">{{ icon("play") }}Watch a local video</a>
-    <a href="{{ url_for('auth.account') }}">{{ icon("settings") }}Settings</a>
-    {% if g.admin %}<a href="{{ url_for('admin.signups') }}">{{ icon("users") }}Admin panel</a>{% endif %}
+    <a href="{{ url_for('auth.account') }}"{% if active is defined and request.blueprint != 'admin' %} aria-current="page"{% endif %}>{{ icon("settings") }}Settings</a>
+    {% if g.admin %}
+    <a href="{{ url_for('admin.signups') }}"{% if request.blueprint == 'admin' %} aria-current="page"{% endif %}>{{ icon("users") }}Admin panel</a>
+    {% endif %}
     <button id="help">{{ icon("keys") }}Keyboard shortcuts</button>
   </div>
 </nav>

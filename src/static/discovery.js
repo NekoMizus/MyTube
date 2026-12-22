@@ -1,6 +1,7 @@
 import { feedSettings as settings, menuItem, storage, toast, watchHistory } from './ui.js';
 import { createScorer, creatorKey, homePages, rank, shuffle } from './ranking.js';
-import { channelKey, isSubscribed } from './channel.js';
+import { isSubscribed } from './channel.js';
+import { channelKey } from './directory.js';
 
 const hidden = new Set(storage.get('dismissed', []));
 const muted = new Set();

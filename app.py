@@ -13,7 +13,8 @@ from src.download import (comments, download, thumbnail, thumbnail_cached, track
                           watch_cached)
 from src.events import log_request, record
 from src.jobs import DownloadQueue, submit
-from src.library import first_video, home_data, index_download, init_library, library_choices, sync_library, watch_data
+from src.library import (first_video, home_data, index_download, init_library, library_choices,
+                         sidebar_data, sync_library, watch_data)
 from src.notifications import init_notifications
 from src.playlists import playback, playlists, refresh_playlist
 from src.prepare import VIDEOS
@@ -67,6 +68,10 @@ def create_app(config=None):
         except ValueError:
             abort(404)
 
+    @app.template_global()
+    def sidebar_channels():
+        return sidebar_data("download" in g.permissions)
+
     @app.after_request
     def protect(response):
         if request.endpoint != "static":
@@ -115,7 +120,7 @@ def create_app(config=None):
         else:
             video_id = first_video()
         if video_id is None:
-            return render_template("empty.html")
+            return render_template("empty.html", data={"videos": []})
         folder = checked_folder(video_id)
         if folder.is_dir():
             index_download(folder)

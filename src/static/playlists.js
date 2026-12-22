@@ -1,17 +1,5 @@
-import { $, data, menu, menuItem, search, toast } from './ui.js';
-import { setupHeader } from './browse.js';
+import { $, data, toast } from './ui.js';
 import { downloadJob } from './jobs.js';
-
-setupHeader(data.videos);
-$('#account').onclick = () => menu($('#account'), $('#account-options').content.cloneNode(true));
-$('#nav').onclick = () => menu($('#nav'), menuItem('home','Home','/'), menuItem('save','Playlists','/playlist'),
-  menuItem('clock','Watch later','/?feed=saved'), menuItem('history','History','/?feed=history'));
-document.addEventListener('keydown', event => {
-  if (event.key === '/' && !event.target.matches('input,textarea,select')) {
-    event.preventDefault();
-    search();
-  }
-});
 
 $('#open-list')?.addEventListener('submit', event => {
   event.preventDefault();

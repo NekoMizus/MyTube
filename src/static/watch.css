@@ -74,9 +74,7 @@ header>.header-group:first-child {min-width:186px}
 #popup form {border-bottom:1px solid #ffffff26}
 #back,#mobile-search {display:none}
 /* Watch page */
-.watch-layout {margin-left:var(--rail);container:watch-layout / inline-size}
-body.theater .watch-layout {margin-left:0}
-body.theater>#sidebar {display:none}
+.watch-layout {container:watch-layout / inline-size}
 #watch {
   --gutter:clamp(24px,3.4cqw,76px);
   --sidebar:clamp(366px,29.25cqw,426px);

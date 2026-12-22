@@ -1,4 +1,5 @@
-{% from "components.html" import brand, icon, logout, custom_styles %}
+{% extends "layout.html" %}
+{% from "components.html" import logout, custom_styles %}
 {% macro subscription() -%}
   <div class="subscription">
     <button id="subscribe" class="pill">Subscribe</button>
@@ -21,25 +22,14 @@
       <button aria-label="More topics" class="circle" hidden>{{ icon("chevron") }}</button>
     </nav>
 {%- endmacro %}
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <title>{% block title %}MyTube{% endblock %}</title>
-  <link rel="icon" href="/static/logo.svg">
-  <link rel="stylesheet" href="/static/watch.css">
+{% block styles %}
+  <script type="module" src="/static/browse.js"></script>
   <script id="notification-data" type="application/json">{{ notification_summary()|tojson }}</script>
   {% if recommendation_settings is defined %}<script id="recommendation-data" type="application/json">{{ recommendation_settings|tojson }}</script>{% endif %}
   {% block head %}{% endblock %}
   {{ custom_styles() }}
-</head>
-<body data-user="{{ g.user.id }}" data-csrf="{{ csrf_token() }}">
-<header>
-  <div class="header-group">
-    <button class="circle" id="nav" aria-label="Menu">{{ icon("menu") }}</button>
-    {{ brand() }}
-  </div>
+{% endblock %}
+{% block header %}
   <div class="header-group search-group">
     <button class="circle" id="back" aria-label="Back">{{ icon("back") }}</button>
     <form id="search" role="search" action="{{ url_for('home') }}">
@@ -59,8 +49,11 @@
     </button>
     <button id="account" class="avatar" aria-label="Account" title="{{ g.user.username }}">{{ g.user.username[0]|upper }}</button>
   </div>
-</header>
-{% block main %}{% endblock %}
+{% endblock %}
+{% block page %}
+<div class="library-layout">
+  {% block main %}{% endblock %}
+</div>
 <template id="account-options">
   <div class="account-name">{{ g.user.username }}</div>
   <a class="menu-item" href="/playlist">{{ icon("save") }}Playlists</a>
@@ -87,11 +80,4 @@
   </form>
 </template>
 {% endif %}
-<div class="popup" id="popup" hidden></div>
-<dialog id="dialog" aria-labelledby="dialog-title">
-  <div class="panel-head"><h2 id="dialog-title"></h2><button class="circle" aria-label="Close">{{ icon("close") }}</button></div>
-  <div id="dialog-body"></div>
-</dialog>
-<div id="toast" role="status" hidden></div>
-</body>
-</html>
+{% endblock %}

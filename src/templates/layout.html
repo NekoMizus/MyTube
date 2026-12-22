@@ -1,0 +1,41 @@
+{% from "components.html" import brand, icon %}
+{% set can_browse = 'watch' in g.permissions %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>{% block title %}MyTube{% endblock %}{{ title_suffix }}</title>
+  <link rel="icon" href="/static/logo.svg">
+  <link rel="stylesheet" href="/static/watch.css">
+  {% if can_browse %}
+  <link rel="stylesheet" href="/static/sidebar.css">
+  <script type="module" src="/static/sidebar.js"></script>
+  {% endif %}
+  {% block styles %}{% endblock %}
+</head>
+<body{% if body_class %} class="{{ body_class }}"{% endif %}
+      {% if g.user %}data-user="{{ g.user.id }}" data-csrf="{{ csrf_token() }}"{% endif %}>
+{% if g.user %}
+<header>
+  <div class="header-group">
+    {% if can_browse %}
+    <button class="circle" id="nav" aria-label="Menu" aria-controls="sidebar">{{ icon("menu") }}</button>
+    {% endif %}
+    {{ brand() }}
+  </div>
+  {% block header %}{% endblock %}
+</header>
+{% if can_browse %}{% include "sidebar.html" %}{% endif %}
+{% endif %}
+{% block page %}{% endblock %}
+{% if can_browse %}
+<div class="popup" id="popup" hidden></div>
+<dialog id="dialog" aria-labelledby="dialog-title">
+  <div class="panel-head"><h2 id="dialog-title"></h2><button class="circle" aria-label="Close">{{ icon("close") }}</button></div>
+  <div id="dialog-body"></div>
+</dialog>
+<div id="toast" role="status" hidden></div>
+{% endif %}
+</body>
+</html>

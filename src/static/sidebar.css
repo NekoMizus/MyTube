@@ -1,5 +1,8 @@
 /* Navigation */
 body {--rail:240px}
+.library-layout {margin-left:var(--rail)}
+body.theater .library-layout {margin-left:0}
+body:is(.theater,.drawer-only)>#sidebar {display:none}
 #sidebar {
   position:fixed;top:56px;bottom:0;left:0;width:var(--rail);padding:0 12px 24px;
   background:var(--bg);overflow-y:auto;scrollbar-width:thin;scrollbar-color:transparent transparent;

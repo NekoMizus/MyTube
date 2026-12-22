@@ -1,12 +1,10 @@
 {% extends "base.html" %}
 {% block head %}
-  <link rel="stylesheet" href="/static/sidebar.css">
   <link rel="stylesheet" href="/static/home.css">
   <script id="home-data" type="application/json">{{ data|tojson }}</script>
   <script type="module" src="/static/home.js"></script>
 {% endblock %}
 {% block main %}
-{% include "sidebar.html" %}
 <main id="home">
   {{ topics("Filter videos") }}
   {{ telemetry_notice() }}

@@ -1,10 +1,10 @@
-import { $, button, el, icon, storage } from './ui.js';
-import { channelUrl } from './channel.js';
+import { $, button, data, el, icon, info, search, shortcuts, storage } from './ui.js';
+import { channelDirectory, channelUrl } from './directory.js';
 
 const sidebar = $('#sidebar');
 const drawer = $('#drawer');
 const desktop = matchMedia('(min-width: 1200px)');
-const docked = () => desktop.matches && !document.body.classList.contains('theater');
+const docked = () => desktop.matches && !document.body.matches('.theater, .drawer-only');
 
 export function syncSidebar() {
   const compact = desktop.matches && storage.get('compact', false);
@@ -12,8 +12,7 @@ export function syncSidebar() {
   $('#nav').ariaExpanded = String(docked() ? !compact : drawer.open);
 }
 
-export function setupSidebar(shortcuts) {
-  $('#nav').setAttribute('aria-controls', sidebar.id);
+function setupSidebar() {
   $('#nav').onclick = () => {
     if (docked()) {
       storage.set('compact', !document.body.classList.contains('compact'));
@@ -33,7 +32,7 @@ export function setupSidebar(shortcuts) {
     syncSidebar();
   };
   desktop.onchange = () => {
-    drawer.close();
+    if (docked()) drawer.close();
     syncSidebar();
   };
   syncSidebar();
@@ -42,6 +41,16 @@ export function setupSidebar(shortcuts) {
     shortcuts();
   };
 }
+
+// The player handles these keys itself, including when in full screen.
+if (!info) document.addEventListener('keydown', event => {
+  if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey ||
+      event.target.isContentEditable || event.target.matches('input,textarea,select') || $('dialog[open]')) return;
+  if (event.key === '/' && $('#query')) search();
+  else if (event.key === '?') shortcuts();
+  else return;
+  event.preventDefault();
+});
 
 export function renderChannels({ channel, channels, avatar }) {
   const channelList = $('#channels');
@@ -67,3 +76,17 @@ export function renderChannels({ channel, channels, avatar }) {
     channelList.append(more);
   }
 }
+
+function pageDirectory() {
+  if (info) return channelDirectory(data.channels, [info, ...data.related]);
+  if ($('#home')) {
+    const channel = new URLSearchParams(location.search).get('channel')?.trim();
+    return channelDirectory(data.channels, data.videos, channel);
+  }
+  const { channels, creators } = JSON.parse($('#sidebar-data').textContent);
+  return channelDirectory(channels, creators);
+}
+
+setupSidebar();
+export const directory = pageDirectory();
+renderChannels(directory);

@@ -1,5 +1,5 @@
 /* Feed */
-#home {margin-left:var(--rail);padding:0 24px 60px}
+#home {padding:0 24px 60px}
 #home #topics {
   position:sticky;top:56px;z-index:5;padding:12px 0;margin:0 auto 24px;
   background:var(--bg);max-width:2200px;

@@ -1,10 +1,11 @@
 import { hasHidden, hideOptions, homeSuggestions, restore } from './discovery.js';
 import { addScore } from './score.js';
 import { $, data, el, icon, button, clock, compact, ago, menuItem, menu, modal, storage, storagePrefix,
-  search, watchHistory } from './ui.js';
-import { matches, searchLink, setupHeader, setupTopicScroll, share, toggleSaved, savedItems, addToPlaylist } from './browse.js';
-import { addChannel, discoverChannel, channelDirectory, channelUrl, isSubscribed, showProfile } from './channel.js';
-import { setupSidebar, renderChannels } from './sidebar.js';
+  shortcuts, watchHistory } from './ui.js';
+import { matches, searchLink, setupTopicScroll, share, toggleSaved, savedItems, addToPlaylist } from './browse.js';
+import { addChannel, discoverChannel, isSubscribed, showProfile } from './channel.js';
+import { channelUrl } from './directory.js';
+import { directory } from './sidebar.js';
 
 const { videos } = data;
 const params = new URLSearchParams(location.search);
@@ -12,32 +13,14 @@ const query = params.get('q')?.trim();
 const sections = [...document.querySelectorAll('#sidebar [data-feed]')];
 const section = sections.find(link => link.dataset.feed === params.get('feed')) || sections[0];
 const byId = new Map(videos.map(item => [item.id, item]));
-const directory = channelDirectory(data.channels, videos, params.get('channel')?.trim());
 const { channel, channels, owner, avatar } = directory;
 const feed = query ? 'search' : channel ? 'channel' : section.dataset.feed;
 const profile = channels.get(channel);
 if (feed === 'channel') discoverChannel(channel, profile);
 if ($('#first-channel')) $('#first-channel').onclick = addChannel;
 
-setupSidebar(shortcuts);
-renderChannels(directory);
-setupHeader(videos);
 $('#query').value = query || '';
 
-function shortcuts() {
-  modal('Keyboard shortcuts',
-    el('div','key-row','Search',el('kbd','','/')),
-    el('div','key-row','Close menu or search',el('kbd','','Esc')),
-    el('div','key-row','Keyboard shortcuts',el('kbd','','?')));
-}
-document.addEventListener('keydown', event => {
-  if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey ||
-      event.target.matches('input') || $('dialog[open]')) return;
-  if (event.key === '/') search();
-  else if (event.key === '?') shortcuts();
-  else return;
-  event.preventDefault();
-});
 if (!query && !channel) section.setAttribute('aria-current', 'page');
 $('#account').onclick = event => {
   menu(event.currentTarget, $('#account-options').content.cloneNode(true), ...sections.map(link => {

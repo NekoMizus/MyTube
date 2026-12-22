@@ -5,8 +5,9 @@ import { $, data, feedSettings, info, el, icon, button, clock, compact, ago, men
 import { seek, openPanel, goTo, setNext, setPlaybackMode, updateChapters } from './player.js';
 import { updatePoster } from './settings.js';
 import { matches, searchLink, setupHeader, setupTopicScroll, share, toggleSaved, savedItems, addToPlaylist } from './browse.js';
-import { channelDirectory, channelUrl, isSubscribed, setupSubscription } from './channel.js';
-import { setupSidebar, renderChannels } from './sidebar.js';
+import { isSubscribed, setupSubscription } from './channel.js';
+import { channelDirectory, channelUrl } from './directory.js';
+import { renderChannels } from './sidebar.js';
 import { creatorKey } from './ranking.js';
 import { prose, renderComments } from './comments.js';
 import { track } from './telemetry.js';
@@ -15,8 +16,6 @@ import { downloadJob } from './jobs.js';
 const video = $('#video');
 track(video, data, feedSettings, storage);
 const list = [info,...data.related];
-setupSidebar(shortcuts);
-renderChannels(channelDirectory(data.channels, list));
 const saved = storage.get('saved', []);
 const stats = $('#stats');
 

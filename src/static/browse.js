@@ -1,4 +1,4 @@
-import { $, feedSettings, el, button, menuItem, modal, copy, toast, storage, search, clock } from './ui.js';
+import { $, data, info, feedSettings, el, button, menu, menuItem, modal, copy, toast, storage, search, clock } from './ui.js';
 import { addChannel, refreshSubscription } from './channel.js';
 import { setupNotifications } from './notifications.js';
 
@@ -137,6 +137,11 @@ export function setupHeader(list, onSearch) {
     speech.onerror = () => toast('Voice search unavailable. Check microphone access.');
     speech.start();
   };
+}
+
+if (!info) {
+  setupHeader(data.videos ?? []);
+  $('#account').onclick = () => menu($('#account'), $('#account-options').content.cloneNode(true));
 }
 
 $('#create')?.addEventListener('click', () => {

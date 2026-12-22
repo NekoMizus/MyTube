@@ -1,7 +1,7 @@
 import { createWatchHistory } from './history.js';
 
 export const $ = selector => document.querySelector(selector);
-export const data = JSON.parse($('#watch-data, #home-data, #playlist-data').textContent);
+export const data = JSON.parse($('#watch-data, #home-data, #playlist-data')?.textContent || '{}');
 export const info = data.video;
 export const feedSettings = JSON.parse($('#recommendation-data')?.textContent || '{}');
 export const clamp = (n, min, max) => Math.max(min, Math.min(n, max));
@@ -158,7 +158,7 @@ export function search() {
 }
 
 export function shortcuts() {
-  const rows = [
+  const rows = info ? [
     ['Play or pause','K / Space'],['Seek 5 seconds','← / →'],['Seek 10 seconds','J / L'],
     ['Previous or next chapter','Ctrl / ⌥ + ← / →'],['Jump to a percentage','0 – 9'],
     ['Add or jump to a bookmark','Shift + 0 – 9'],['Delete a bookmark','Ctrl + Shift + 0 – 9'],
@@ -167,7 +167,9 @@ export function shortcuts() {
     ['Mute','M'],['Adjust volume','↑ / ↓'],['Toggle captions','C'],
     ['Caption size','− / +'],['Caption opacity','O'],['Caption background','W'],
     ['Theater mode','T'],['Full screen','F'],['Miniplayer','I'],['Exit player mode','Esc'],
-    ['Previous or next video','Shift + P / N'],['Search','/'],['Keyboard shortcuts','?']
-  ];
+    ['Previous or next video','Shift + P / N']
+  ] : [['Close menu or dialog','Esc']];
+  if ($('#query')) rows.push(['Search','/']);
+  rows.push(['Keyboard shortcuts','?']);
   modal('Keyboard shortcuts', ...rows.map(([name, keys]) => el('div','key-row',name,el('kbd','',keys))));
 }
