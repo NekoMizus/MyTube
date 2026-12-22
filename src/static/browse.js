@@ -1,4 +1,5 @@
-import { $, data, info, feedSettings, el, button, menu, menuItem, modal, copy, toast, storage, search, clock } from './ui.js';
+import { $, data, info, feedSettings, el, icon, button, menu, menuItem, modal, copy, toast,
+  storage, storagePrefix, searchHistory, search, clock } from './ui.js';
 import { addChannel, refreshSubscription } from './channel.js';
 import { setupNotifications } from './notifications.js';
 
@@ -87,14 +88,34 @@ export function setupHeader(list) {
   }
   query.oninput = () => {
     const text = query.value.trim();
+    const term = text.toLowerCase();
+    const recent = searchHistory.recent.filter(q => q.toLowerCase().includes(term)).slice(0, text ? 3 : 7);
     const results = text ? matches(list, text).slice(0,7) : [];
-    suggestions.replaceChildren(...results.map(v => menuItem('search',v.title,searchLink(v.url))));
+    suggestions.replaceChildren(...recent.map(q => {
+      const item = button(q, () => {
+        query.value = q;
+        $('#search').requestSubmit();
+      }, 'menu-item', icon('history'), el('span', '', q));
+      item.title = q;
+      item.type = 'button';
+      return item;
+    }));
+    suggestions.append(...results.map(v => menuItem('search',v.title,searchLink(v.url))));
     if ($('#create') && !results.length && /^(?:[a-zA-Z0-9_-]{11}|(?:nv:)?[a-z]{2}\d{1,18})$/.test(text)) {
       suggestions.append(menuItem('download','Download and watch ' + text, searchLink('/watch?v=' + text)));
     }
+    if (recent.length) suggestions.append(menuItem('settings', 'Manage search history', '/settings/search#search-history'));
     suggestions.hidden = !suggestions.childElementCount;
   };
   query.onfocus = query.oninput;
+  window.addEventListener('storage', event => {
+    if (suggestions.hidden || (event.key && event.key !== storagePrefix + 'searchHistory')) return;
+    if (suggestions.contains(document.activeElement)) query.focus();
+    else query.oninput();
+  });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted && !suggestions.hidden) query.oninput();
+  });
   query.onkeydown = event => {
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -119,6 +140,7 @@ export function setupHeader(list) {
       e.preventDefault();
       return query.focus();
     }
+    searchHistory.record(query.value);
     closeSearch();
   };
   $('#mobile-search').onclick = search;

@@ -96,6 +96,14 @@ main>.profile strong {font-size:20px}
 .modes label:has(:checked) .icon {color:var(--accent)}
 .modes .icon {color:#ccc}
 .modes small {font-size:14px}
+
+#search-history {scroll-margin-top:62px}
+#search-history .buttons {justify-content:flex-start;gap:8px;margin:16px 0}
+#recent-searches {list-style:none;margin:0;padding:0}
+#recent-searches li {display:flex;align-items:center;gap:12px;border-top:1px solid var(--line);padding:4px 0}
+#recent-searches .grow {justify-content:flex-start;gap:12px;white-space:normal;text-align:left;padding:10px 0}
+#recent-searches .grow:hover {color:var(--link)}
+#recent-searches .icon {width:20px;height:20px;color:var(--subtle)}
 .pending-link {display:inline-flex;align-items:center;gap:8px;margin:0 0 16px}
 .pending-link .icon {width:18px;height:18px}
 #invites {scroll-margin-top:56px}

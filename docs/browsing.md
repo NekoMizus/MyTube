@@ -61,6 +61,18 @@ for your account.
 - **All tabbed** starts on Local. No query goes to a source until you select
   its tab.
 
+### Search history
+
+Focus the search box to repeat a recent search. MyTube saves the last 100
+distinct searches you submit for this account in this browser. Repeating a
+search moves it to the top. Typing or opening a results link adds nothing.
+
+Open **Settings → Search → Search history** or choose **Manage search history**
+in the suggestions. Select **×** beside one search to remove it, or choose
+**Clear all** and confirm. **Pause history** keeps existing searches and
+stops saving new ones across tabs until you choose **Resume history**.
+These controls leave watch history and your browser’s own history unchanged.
+
 ## Channels
 
 With **Add videos**, choose **Create → Add a channel** and enter a YouTube or Nico

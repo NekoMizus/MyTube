@@ -1,4 +1,4 @@
-import { createWatchHistory } from './history.js';
+import { createSearchHistory, createWatchHistory } from './history.js';
 
 export const $ = selector => document.querySelector(selector);
 export const data = JSON.parse($('#watch-data, #home-data, #playlist-data')?.textContent || '{}');
@@ -29,6 +29,7 @@ export const storage = {
   }
 };
 export const watchHistory = createWatchHistory(storage);
+export const searchHistory = createSearchHistory(storage);
 
 export function clock(value) {
   const seconds = Math.max(0, Math.floor(value || 0));

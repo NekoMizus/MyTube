@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createWatchHistory } from '../src/static/history.js';
+import { createSearchHistory, createWatchHistory } from '../src/static/history.js';
 
 function account(values = {}) {
   return {
@@ -48,4 +48,52 @@ test('Clearing removes all history and preserves pause, other preferences and ot
   history.paused = false;
   history.record('three');
   assert.deepEqual(history.recent, ['three']);
+});
+
+test('Search history trims queries, keeps exact repeats once and ignores invalid input', () => {
+  const history = createSearchHistory(account());
+  history.record('  café & tea  ');
+  history.record('猫');
+  history.record('café & tea');
+  history.record('   ');
+  history.record('a\0b');
+  history.record('x'.repeat(201));
+  assert.deepEqual(history.recent, ['café & tea', '猫']);
+  history.remove('café & tea');
+  assert.deepEqual(history.recent, ['猫']);
+});
+
+test('Search pause and clear work across tabs independently of watch history and other accounts', () => {
+  const storage = account();
+  const header = createSearchHistory(storage);
+  const settings = createSearchHistory(storage);
+  const other = createSearchHistory(account());
+  const watch = createWatchHistory(storage);
+  header.record('one');
+  header.record('two');
+  settings.paused = true;
+  header.record('one');
+  header.record('three');
+  watch.record('video');
+  other.record('three');
+  assert.deepEqual(settings.recent, ['two', 'one']);
+  settings.remove('two');
+  assert.deepEqual(header.recent, ['one']);
+  settings.clear();
+  assert.equal(createSearchHistory(storage).paused, true);
+  assert.deepEqual(header.recent, []);
+  assert.deepEqual(other.recent, ['three']);
+  assert.deepEqual(watch.recent, ['video']);
+  watch.paused = true;
+  settings.paused = false;
+  header.record('four');
+  assert.deepEqual(settings.recent, ['four']);
+});
+
+test('Only the last 100 distinct searches are kept and malformed saved items are skipped', () => {
+  const history = createSearchHistory(account({searchHistory:[null, {}, 'ok', '']}));
+  assert.deepEqual(history.recent, ['ok']);
+  for (let i = 1; i <= 101; i++) history.record(String(i));
+  assert.equal(history.recent.length, 100);
+  assert.equal(history.recent.at(-1), '2');
 });
