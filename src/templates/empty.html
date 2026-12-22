@@ -1,3 +1,4 @@
+{% from "components.html" import custom_styles %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -6,6 +7,7 @@
   <title>MyTube</title>
   <link rel="icon" href="/static/logo.svg">
   <link rel="stylesheet" href="/static/watch.css">
+  {{ custom_styles() }}
 </head>
 <body>
   <main class="empty">

@@ -14,6 +14,7 @@ PERMISSIONS = {
     "watch": ("Watch videos", "Browse the library and play local videos."),
     "download": ("Add videos", "Download videos and tracks. Import or refresh channels and playlists from YouTube or Nico."),
     "comments": ("View comments", "Read downloaded comments and write local replies."),
+    "custom_css": ("Custom CSS", "Change the look of the library with a personal stylesheet."),
 }
 
 
@@ -50,15 +51,21 @@ def init_accounts(app):
     with app.app_context():
         database().executescript(Path(__file__).with_suffix(".sql").read_text(encoding="utf-8"))
         with transaction() as db:
+            # Upgrade existing installations. A NULL user override inherits the category.
+            for table in ("settings", "categories", "users"):
+                if not any(row["name"] == "custom_css" for row in db.execute(f"PRAGMA table_info({table})")):
+                    default = "" if table == "users" else "NOT NULL DEFAULT 1"
+                    db.execute(f"ALTER TABLE {table} ADD COLUMN custom_css INTEGER {default} CHECK (custom_css IN (0, 1))")
             if not db.execute("SELECT 1 FROM settings").fetchone():
-                db.execute("INSERT INTO categories VALUES (1, 'Members', 1, 0, 1)")
-                db.execute("INSERT INTO settings VALUES (1, 'closed', 1, ?)", (secrets.token_bytes(32),))
+                db.execute("INSERT INTO categories (id, name, watch, download, comments) VALUES (1, 'Members', 1, 0, 1)")
+                db.execute("INSERT INTO settings (id, signup, default_category, secret) VALUES (1, 'closed', 1, ?)",
+                           (secrets.token_bytes(32),))
             if not app.secret_key:
                 app.secret_key = db.execute("SELECT secret FROM settings").fetchone()[0]
 
 
 def settings():
-    return database().execute("SELECT signup, default_category FROM settings").fetchone()
+    return database().execute("SELECT signup, default_category, custom_css FROM settings").fetchone()
 
 
 def signup_mode():
@@ -93,9 +100,13 @@ def load_account():
         SELECT u.id, u.username, u.category_id, c.name AS category,
                coalesce(u.watch, c.watch) AS watch,
                coalesce(u.download, c.download) AS download,
-               coalesce(u.comments, c.comments) AS comments
+               coalesce(u.comments, c.comments) AS comments,
+               coalesce(u.custom_css, c.custom_css) AS custom_css,
+               policy.custom_css AS css_enabled,
+               EXISTS (SELECT 1 FROM user_styles WHERE user_id = u.id) AS has_css
         FROM sessions s JOIN users u ON s.user_id = u.id
         LEFT JOIN categories c ON c.id = u.category_id
+        JOIN settings policy ON policy.id = 1
         WHERE s.digest = ? AND s.expires > CURRENT_TIMESTAMP
     """, (digest(session["sid"]),)).fetchone()
     if user is None:
@@ -104,6 +115,8 @@ def load_account():
     g.user = user
     g.admin = user["id"] == 1
     g.permissions = {key for key in PERMISSIONS if g.admin or user[key]}
+    if not user["css_enabled"]:
+        g.permissions.discard("custom_css")
 
 
 def sign_in(user_id, verified_hash=None):

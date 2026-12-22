@@ -3,14 +3,16 @@ CREATE TABLE IF NOT EXISTS categories (
     name TEXT NOT NULL UNIQUE COLLATE NOCASE,
     watch INTEGER NOT NULL,
     download INTEGER NOT NULL,
-    comments INTEGER NOT NULL
+    comments INTEGER NOT NULL,
+    custom_css INTEGER NOT NULL DEFAULT 1 CHECK (custom_css IN (0, 1))
 );
 
 CREATE TABLE IF NOT EXISTS settings (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     signup TEXT NOT NULL CHECK (signup IN ('open', 'approval', 'invite', 'closed')),
     default_category INTEGER NOT NULL REFERENCES categories,
-    secret BLOB NOT NULL
+    secret BLOB NOT NULL,
+    custom_css INTEGER NOT NULL DEFAULT 1 CHECK (custom_css IN (0, 1))
 );
 
 -- The first row is the only administrator. It never inherits category changes.
@@ -22,6 +24,7 @@ CREATE TABLE IF NOT EXISTS users (
     watch INTEGER,
     download INTEGER,
     comments INTEGER,
+    custom_css INTEGER CHECK (custom_css IN (0, 1)),
     CHECK ((id = 1) = (category_id IS NULL))
 );
 CREATE TRIGGER IF NOT EXISTS lock_admin_update BEFORE UPDATE ON users WHEN OLD.id = 1
@@ -32,6 +35,11 @@ CREATE TRIGGER IF NOT EXISTS lock_admin_delete BEFORE DELETE ON users WHEN OLD.i
 BEGIN
     SELECT RAISE(ABORT, 'The admin account is locked');
 END;
+
+CREATE TABLE IF NOT EXISTS user_styles (
+    user_id INTEGER PRIMARY KEY REFERENCES users ON DELETE CASCADE,
+    css TEXT NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS requests (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -36,6 +36,35 @@ if (category) {
   showInheritance();
 }
 
+const appearance = document.querySelector('#appearance');
+if (appearance) {
+  const editor = appearance.elements.css;
+  const preview = document.querySelector('#style-preview');
+  const frame = preview.querySelector('iframe').contentDocument;
+  const example = appearance.querySelector('[data-example]');
+  const clear = appearance.querySelector('[data-clear]');
+  const status = appearance.querySelector('[role=status]');
+  const style = frame.createElement('style');
+  frame.body.append(preview.querySelector('template').content.cloneNode(true), style);
+  preview.hidden = false;
+
+  function updatePreview() {
+    style.textContent = editor.value;
+    example.hidden = !!editor.value;
+    clear.hidden = !editor.value;
+    status.textContent = editor.value === editor.defaultValue ? '' : 'Unsaved changes';
+  }
+  function fill(value) {
+    editor.value = value;
+    updatePreview();
+    editor.focus();
+  }
+  editor.oninput = updatePreview;
+  example.onclick = () => fill(editor.placeholder);
+  clear.onclick = () => fill('');
+  updatePreview();
+}
+
 const advanced = document.querySelector('#ranking [name=advanced]');
 if (advanced) {
   const weights = document.querySelectorAll('[data-weight]');

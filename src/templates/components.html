@@ -6,6 +6,12 @@
 <a class="brand" href="/" aria-label="MyTube home"><img src="/static/logo.svg" alt="">MyTube</a>
 {%- endmacro %}
 
+{% macro custom_styles() -%}
+{% if 'custom_css' in g.permissions and g.user.has_css %}
+<link rel="stylesheet" href="{{ url_for('auth.custom_css') }}">
+{% endif %}
+{%- endmacro %}
+
 {% macro csrf() -%}
 <input type="hidden" name="csrf" value="{{ csrf_token() }}">
 {%- endmacro %}
@@ -41,6 +47,7 @@
   <select name="category" required>
     {% for c in categories %}
     <option value="{{ c.id }}" data-watch="{{ c.watch }}" data-download="{{ c.download }}" data-comments="{{ c.comments }}"
+            data-custom_css="{{ c.custom_css }}"
             {% if c.id == selected %}selected{% endif %}>{{ c.name }}</option>
     {% endfor %}
   </select>

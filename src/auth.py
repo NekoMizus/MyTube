@@ -2,13 +2,14 @@
 
 import secrets
 
-from flask import Blueprint, abort, flash, g, redirect, render_template, request, session, url_for
+from flask import Blueprint, Response, abort, flash, g, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .accounts import (PERMISSIONS, FormError, accept_attempt, create_account, database, load_account,
                        password_hash, sign_in, sign_out, signup_mode, transaction)
 
 auth = Blueprint("auth", __name__)
+MAX_CSS_LENGTH = 32_768
 
 
 @auth.app_template_global()
@@ -29,6 +30,9 @@ def authenticate():
         elif request.endpoint in ("playlists.create", "playlists.edit") and g.user:
             # Up to 5,000 characters in a URL-encoded Unicode description.
             request.max_content_length = 65_536
+        elif request.endpoint == "auth.appearance" and "custom_css" in g.permissions:
+            # A URL-encoded Unicode character takes up to twelve bytes.
+            request.max_content_length = MAX_CSS_LENGTH * 12 + 1024
         token = request.headers.get("X-CSRF-Token") or request.form.get("csrf", "")
         if not token or not secrets.compare_digest(token.encode(), session.get("csrf", "").encode()):
             abort(403)
@@ -40,7 +44,7 @@ def authenticate():
             return redirect(url_for("home"))
         return
     if not g.user:
-        if request.endpoint in ("media", "channels.thumbnail") or request.method == "POST":
+        if request.endpoint in ("media", "channels.thumbnail", "auth.custom_css") or request.method == "POST":
             abort(401)
         endpoint = "auth.signup" if signup_mode() == "setup" else "auth.login"
         return redirect(url_for(endpoint, next=request.full_path.rstrip("?")))
@@ -54,7 +58,8 @@ def authenticate():
 def destination():
     # Keep shared video links and searches, including timestamps, on this server.
     target = request.args.get("next", "")
-    if target.isprintable() and target.partition("?")[0] in ("/", "/watch", "/settings", "/playlist"):
+    pages = ("/", "/watch", "/settings", "/settings/appearance", "/playlist")
+    if target.isprintable() and target.partition("?")[0] in pages:
         return target
     if target.isprintable() and target.startswith(("/playlist/youtube/", "/playlist/nico/")):
         return target
@@ -135,3 +140,47 @@ def account():
             flash("Password changed. Other sessions have been signed out.")
             return redirect(url_for("auth.account"))
     return render_template("account.html", permissions=PERMISSIONS, error=error)
+
+
+def personal_css():
+    if "custom_css" not in g.permissions:
+        abort(403)
+    row = database().execute("SELECT css FROM user_styles WHERE user_id = ?", (g.user["id"],)).fetchone()
+    return row["css"] if row else ""
+
+
+@auth.get("/settings/custom.css")
+def custom_css():
+    # Keep user content out of the HTML parser, even for closing style tags.
+    response = Response(personal_css(), mimetype="text/css")
+    response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
+    return response
+
+
+@auth.route("/settings/appearance", methods=["GET", "POST"])
+def appearance():
+    css = personal_css()
+    error = None
+    if request.method == "POST":
+        css = request.form["css"].replace("\r\n", "\n").replace("\r", "\n")
+        if len(css) > MAX_CSS_LENGTH:
+            error = f"Use at most {MAX_CSS_LENGTH:,} characters."
+        elif "\0" in css:
+            error = "Remove null characters from your stylesheet."
+        else:
+            with transaction() as db:
+                # Recheck access in case it changed while the form was uploading.
+                load_account()
+                if "custom_css" not in g.permissions:
+                    abort(403)
+                uid = g.user["id"]
+                if css.strip():
+                    db.execute("""
+                        INSERT INTO user_styles (user_id, css) VALUES (?, ?)
+                        ON CONFLICT(user_id) DO UPDATE SET css = excluded.css
+                    """, (uid, css))
+                else:
+                    db.execute("DELETE FROM user_styles WHERE user_id = ?", (uid,))
+            flash("Custom CSS saved." if css.strip() else "Default appearance restored.")
+            return redirect(url_for("auth.appearance"))
+    return render_template("appearance.html", css=css, limit=MAX_CSS_LENGTH, error=error)

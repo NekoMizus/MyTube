@@ -40,8 +40,9 @@ another default.
 | Watch videos | Browse and play the shared library and create local playlists. Required for other video features. |
 | Add videos | Download videos and tracks, import channels and playlists, and refresh metadata and listings. |
 | View comments | Read downloaded comments and write comments and replies in this browser. |
+| Custom CSS | Save and apply a personal stylesheet to the library. |
 
-The initial **Members** category allows watching and comments. Users can
+The initial **Members** category allows watching, comments and custom CSS. Users can
 still save a copy of a playable video to their device without **Add videos**.
 
 Use **Users → Edit** to change a member’s category or override individual
@@ -53,13 +54,29 @@ Use [Download limits](downloads.md#queue-and-limits) to cap new requests and
 [Feed policy](recommendations.md) to set recommendation rules. Both support
 categories and individual members.
 
+## Customize the appearance
+
+Open **Settings → Appearance** and choose **Try example** or enter your
+own CSS. The preview updates as you type. **Save changes** applies your
+stylesheet to Home, Watch and playlists on every device where you sign in.
+Refresh pages that are already open.
+
+Only use CSS you trust. If a rule hides the controls, open
+`/settings/appearance` directly. Settings always use the default theme.
+Choose **Restore defaults** or clear the editor, then save.
+
+Admins can disable **Custom CSS** for a category or override it for an
+individual under **Users**. **Admin panel → Categories → Disable site-wide**
+turns it off for everyone, including the admin and users with **Allow**.
+Disabling access preserves saved styles. They apply again when access returns.
+
 ## Local data
 
 MyTube creates `instance/accounts.sqlite3` automatically. Keep this file
 private and include it in backups. It contains password hashes, signup
 requests, invitations, permissions, sessions, the signing key and the
 [shared library](downloads.md#library-storage). It also stores playlists,
-recommendation settings, exclusions, optional telemetry and activity logs.
+personal stylesheets, recommendation settings, exclusions, optional telemetry and activity logs.
 Deleting it loses these records and reopens first-account setup.
 [History, likes and Watch later](browsing.md#home) stay on each device.
 

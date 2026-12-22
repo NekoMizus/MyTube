@@ -15,6 +15,7 @@
   <section>
     <h2>Individual permissions</h2>
     <p>Inherit follows the category. Allow and Deny override it for this user, even after a category change.</p>
+    {% if not policy.custom_css %}<p>Custom CSS is <a href="{{ url_for('admin.categories', _anchor='css-policy') }}">disabled site-wide</a> regardless of this choice.</p>{% endif %}
     {% for key, (name, detail) in permissions.items() %}
     <div class="row override">
       <div><strong>{{ name }}</strong><p>{{ detail }}</p></div>

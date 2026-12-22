@@ -107,6 +107,18 @@ main>.profile strong {font-size:20px}
 .new-code small {grid-column:1/-1}
 #invite-code {font:14px monospace}
 
+/* Appearance */
+#css-policy {scroll-margin-top:64px}
+#style-preview iframe,#appearance textarea {width:100%;display:block;border:1px solid #494949;border-radius:12px}
+#style-preview iframe {height:176px}
+#appearance .row {min-height:62px;padding:12px 0}
+#appearance textarea {resize:vertical;min-height:140px;padding:14px;background:#141414;font:15px/1.5 monospace;tab-size:2}
+#appearance textarea::placeholder {color:#999}
+#appearance textarea:focus {outline:1px solid var(--accent);outline-offset:-1px;border-color:var(--accent)}
+#css-help {margin-top:8px}
+#appearance .buttons small {margin-right:auto}
+#appearance .buttons small:empty {display:none}
+
 @media(max-width:800px) {
   header {padding:0 18px}
   .settings {display:block;max-width:700px;padding:0 20px 48px}
@@ -136,6 +148,9 @@ main>.profile strong {font-size:20px}
   .defaults,.override,form.row {align-items:stretch;flex-direction:column}
   .defaults .field,.field {max-width:none}
   .field input,select {font-size:16px}
+  #appearance textarea {font-size:16px}
+  #appearance .buttons {gap:8px}
+  #appearance .buttons small {width:100%;text-align:end}
   .defaults button,.override select {width:100%}
   .defaults {gap:20px}
   .new-code {grid-template-columns:1fr}

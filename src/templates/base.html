@@ -1,4 +1,4 @@
-{% from "components.html" import brand, icon, logout %}
+{% from "components.html" import brand, icon, logout, custom_styles %}
 {% macro telemetry_notice() -%}
   {% if recommendation_settings.pending %}
   <p class="telemetry-notice" role="status">Some recommendation data is paused.
@@ -23,6 +23,7 @@
   <link rel="stylesheet" href="/static/watch.css">
   {% if recommendation_settings is defined %}<script id="recommendation-data" type="application/json">{{ recommendation_settings|tojson }}</script>{% endif %}
   {% block head %}{% endblock %}
+  {{ custom_styles() }}
 </head>
 <body data-user="{{ g.user.id }}" data-csrf="{{ csrf_token() }}">
 <header>

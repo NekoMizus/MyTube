@@ -86,7 +86,8 @@ def users():
     db = database()
     members = db.execute("""
         SELECT u.id, u.username, c.name AS category,
-               u.watch IS NOT NULL OR u.download IS NOT NULL OR u.comments IS NOT NULL AS custom
+               u.watch IS NOT NULL OR u.download IS NOT NULL OR u.comments IS NOT NULL
+                   OR u.custom_css IS NOT NULL AS custom
         FROM users u LEFT JOIN categories c ON u.category_id = c.id ORDER BY u.id != 1, u.username
     """).fetchall()
     pending = db.execute("SELECT id, username, created FROM requests ORDER BY id").fetchall()
@@ -130,7 +131,7 @@ def edit_user(user_id):
     if user_id == 1:
         abort(403)
     member = database().execute("""
-        SELECT username, category_id, watch, download, comments FROM users WHERE id = ?
+        SELECT username, category_id, watch, download, comments, custom_css FROM users WHERE id = ?
     """, (user_id,)).fetchone()
     if not member:
         abort(404)
@@ -138,11 +139,16 @@ def edit_user(user_id):
     if request.method == "POST":
         choices = {"inherit": None, "allow": 1, "deny": 0}
         try:
-            overrides = {key: choices[request.form[key]] for key in PERMISSIONS}
+            overrides = {key: choices[request.form[key]] for key in PERMISSIONS if key in request.form}
+            # Forms opened before the CSS permission was added omit its selector.
+            overrides.setdefault("custom_css", member["custom_css"])
+            if overrides.keys() != PERMISSIONS.keys():
+                abort(400)
             with transaction() as db:
                 overrides.update(category=category_id(request.form.get("category")), user_id=user_id)
                 db.execute("""
-                    UPDATE users SET category_id = :category, watch = :watch, download = :download, comments = :comments
+                    UPDATE users SET category_id = :category, watch = :watch, download = :download,
+                        comments = :comments, custom_css = :custom_css
                     WHERE id = :user_id AND id != 1
                 """, overrides)
                 pause_unavailable(db)
@@ -158,6 +164,16 @@ def edit_user(user_id):
 @admin.get("/categories")
 def categories():
     return render_template("categories.html")
+
+
+@admin.post("/categories/custom-css")
+def css_policy():
+    enabled = request.form.get("enabled")
+    if enabled not in ("0", "1"):
+        abort(400)
+    with database() as db:
+        db.execute("UPDATE settings SET custom_css = ? WHERE id = 1", (int(enabled),))
+    return saved("categories", "Custom CSS enabled." if enabled == "1" else "Custom CSS disabled for everyone.")
 
 
 @admin.route("/categories/new", methods=["GET", "POST"])
@@ -184,15 +200,15 @@ def edit_category(category=None):
                     if current:
                         changed = db.execute("""
                             UPDATE categories SET name = :name, watch = :watch, download = :download,
-                                comments = :comments WHERE id = :category
+                                comments = :comments, custom_css = :custom_css WHERE id = :category
                         """, values)
                         if not changed.rowcount:
                             abort(404)
                         pause_unavailable(db)
                     else:
                         db.execute("""
-                            INSERT INTO categories (name, watch, download, comments)
-                            VALUES (:name, :watch, :download, :comments)
+                            INSERT INTO categories (name, watch, download, comments, custom_css)
+                            VALUES (:name, :watch, :download, :comments, :custom_css)
                         """, values)
             except sqlite3.IntegrityError:
                 error = "That category name is already in use."

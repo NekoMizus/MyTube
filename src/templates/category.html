@@ -11,6 +11,7 @@
   <section>
     <h2>Permissions</h2>
     <p>Changes apply to all users in this category unless they have an individual override.</p>
+    {% if not policy.custom_css %}<p>Custom CSS is <a href="{{ url_for('admin.categories', _anchor='css-policy') }}">disabled site-wide</a> regardless of this choice.</p>{% endif %}
     {% for key, (name, detail) in permissions.items() %}
     <label class="row">
       <span><strong>{{ name }}</strong><small>{{ detail }}</small></span>

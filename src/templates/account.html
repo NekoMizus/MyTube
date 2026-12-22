@@ -16,7 +16,12 @@
   <h2>Your permissions</h2>
   {% for key, (name, detail) in permissions.items() %}
   <div class="row">
-    <div><strong>{{ name }}</strong><p>{{ detail }}</p></div>
+    <div>
+      <strong>{{ name }}</strong>
+      {% if key == "custom_css" and not g.user.css_enabled %}
+      <p>Disabled site-wide. {% if g.admin %}<a href="{{ url_for('admin.categories', _anchor='css-policy') }}">Manage CSS access</a>{% endif %}</p>
+      {% else %}<p>{{ detail }}</p>{% endif %}
+    </div>
     {% set allowed = key in g.permissions %}
     <span class="status {{ 'allowed' if allowed }}">{{ icon("check" if allowed else "close") }}{{ "Allowed" if allowed else "Denied" }}</span>
   </div>
