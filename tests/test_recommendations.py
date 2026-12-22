@@ -88,6 +88,7 @@ class RecommendationTest(SignedInTest):
         post(self.client, self.mine, kind="channel", target="@music")
         home = self.client.get("/")
         self.assertEqual(page_data(home)["videos"], [])
+        self.assertNotIn("filtered", page_data(home))
         self.assertIn("No matching suggestions", home.text)
         self.assertNotIn("Watch your first video", home.text)
 

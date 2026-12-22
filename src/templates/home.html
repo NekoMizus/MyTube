@@ -84,7 +84,7 @@
   {% else %}
   <section class="empty-feed" id="welcome">
     {{ icon("subscriptions") }}
-    {% if data.filtered %}
+    {% if filtered %}
     <h1>No matching suggestions</h1>
     <p>Search the library or review your recommendation settings.</p>
     <a class="pill" href="{{ url_for('recommendations.preferences', _anchor='exclusions') }}">Manage suggestions</a>

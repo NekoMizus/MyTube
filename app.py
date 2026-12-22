@@ -83,7 +83,8 @@ def create_app(config=None):
     def home():
         data = home_data(allow_download="download" in g.permissions, channel=request.args.get("channel", "").strip(),
                          query=request.args.get("q", "").strip())
-        return render_template("home.html", data=data)
+        filtered = data.pop("filtered")
+        return render_template("home.html", data=data, filtered=filtered)
 
     @app.get("/library/choices")
     def choices():
