@@ -92,3 +92,39 @@ class ImportTest(SignedInTest):
         with self.app.app_context():
             self.assertEqual(database().execute("SELECT count(*) FROM seed_videos").fetchone()[0], 1)
         self.assertIn("YouNiverse videos import", self.client.get("/settings/logs").text)
+
+    @patch("src.youniverse.requests.get")
+    def test_double_gzip_and_split_responses(self, get):
+        from io import BytesIO
+        from unittest.mock import MagicMock
+        from src.youniverse import remote_import
+
+        content = gzip.compress(gzip.compress("\n".join(video(i) for i in range(6)).encode()))
+        def get_chunk(url, headers, **kwargs):
+            self.assertEqual(headers["Accept-Encoding"], "identity")
+            start = int(headers["Range"].split("=")[1].split("-")[0])
+            end = min(len(content), start + 53)
+            response = MagicMock()
+            opened = response.__enter__.return_value
+            opened.status_code = 206
+            opened.headers = {"Content-Range": f"bytes {start}-{end - 1}/{len(content)}"}
+            opened.raw = BytesIO(content[start:end])
+            return response
+
+        get.side_effect = get_chunk
+        with self.app.app_context():
+            result = remote_import("videos", 20)
+        self.assertGreater(get.call_count, 1)
+        self.assertEqual(result, {"processed": 6, "inserted": 6, "invalid": 0})
+
+    @patch("src.youniverse.requests.get")
+    def test_partial_import_rejects_skipped_bytes(self, get):
+        from io import BytesIO
+        from src.youniverse import remote_import
+
+        response = get.return_value.__enter__.return_value
+        response.status_code = 206
+        response.headers = {"Content-Range": "bytes 10-29/10000"}
+        response.raw = BytesIO(b"x" * 20)
+        with self.app.app_context(), self.assertRaisesRegex(OSError, "Unexpected dataset range"):
+            remote_import("videos", 10)

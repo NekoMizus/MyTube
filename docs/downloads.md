@@ -146,8 +146,9 @@ row limit for a sample. To stream an entire file, enter zero and check
 the confirmation box. Check available disk space first. The video archive
 is about 13.6 GB compressed and the expanded database and indexes are larger.
 
-The importer has a separate queue so normal downloads can continue. It
-commits every 1,000 input rows. Replaying an interrupted import skips
+The importer has a separate queue so normal downloads can continue.
+Limited imports request just the needed part of the archive when the
+server accepts byte ranges. MyTube commits every 1,000 input rows. Replaying an interrupted import skips
 existing IDs. Check **Activity logs** for row counts. Batch listings never
 overwrite current metadata or fetch media.
 
@@ -160,6 +161,6 @@ python -m flask --app app import-youniverse channels df_channels_en.tsv.gz
 python -m flask --app app import-youniverse videos yt_metadata_en.jsonl.gz --limit 10000
 ```
 
-Home mixes in up to 240 batch listings per visit for accounts with download
-access. Search by title, topic, creator or ID to find videos outside that
+Home samples up to 240 listings from across the batch catalog per visit
+for accounts with download access. Search by title, topic, creator or ID to find videos outside that
 sample. SQLite builds a full-text index when FTS5 is available.

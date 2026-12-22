@@ -1,6 +1,6 @@
 """Bounded streaming import of the YouNiverse English-language dataset."""
 
-from contextlib import closing
+from contextlib import ExitStack, closing
 import csv
 from datetime import datetime, timezone
 import gzip
@@ -124,12 +124,65 @@ def import_rows(dataset, stream, limit=0):
     return result
 
 
-def remote_import(dataset, limit):
-    with requests.get(ZENODO + FILES[dataset], stream=True, timeout=(10, 90), allow_redirects=False) as response:
-        if response.status_code != 200:
+class Archive:
+    """Read consecutive byte ranges as one stream. Capped imports can stop after a small prefix."""
+
+    def __init__(self, url, limit):
+        self.url = url
+        self.offset = 0
+        self.response = None
+        self.total = self.end = None
+        self.stack = ExitStack()
+        self.size = min(32 << 20, max(64 << 10, limit * 512)) if limit else 0
+
+    def close(self):
+        self.stack.close()
+
+    def open(self):
+        headers = {"Accept-Encoding": "identity"}
+        if self.size:
+            headers["Range"] = f"bytes={self.offset}-{self.offset + self.size - 1}"
+        self.response = self.stack.enter_context(requests.get(
+            self.url, headers=headers, stream=True, timeout=(10, 90), allow_redirects=False))
+        if self.response.status_code == 200 and not self.offset:
+            return  # The server may send a single stream even when ranges were requested.
+        if self.response.status_code != 206:
             raise OSError("Dataset unavailable")
-        with closing(gzip.GzipFile(fileobj=response.raw)) as stream:
-            return import_rows(dataset, stream, limit)
+        match = re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", self.response.headers.get("Content-Range", ""))
+        if not match:
+            raise OSError("Missing dataset range")
+        start, end, total = map(int, match.groups())
+        if start != self.offset or not start <= end < total or self.total not in (None, total):
+            raise OSError("Unexpected dataset range")
+        self.total, self.end = total, end + 1
+
+    def read(self, size=-1):
+        if size == 0:
+            return b""
+        if self.response is None:
+            self.open()
+        while True:
+            block = self.response.raw.read(size)
+            if block:
+                self.offset += len(block)
+                return block
+            if self.end is None:
+                return b""
+            if self.offset != self.end:
+                raise OSError("Truncated dataset range")
+            if self.offset == self.total:
+                return b""
+            self.close()
+            self.open()
+
+
+def remote_import(dataset, limit):
+    with closing(Archive(ZENODO + FILES[dataset], limit)) as archive, gzip.GzipFile(fileobj=archive) as stream:
+        # Some HTTP intermediaries wrap the .gz file in a second gzip stream.
+        if stream.peek(2).startswith(b"\x1f\x8b"):
+            with gzip.GzipFile(fileobj=stream) as inner:
+                return import_rows(dataset, inner, limit)
+        return import_rows(dataset, stream, limit)
 
 
 def seed_rows(channel, query):
@@ -164,8 +217,11 @@ def seed_rows(channel, query):
     elif channel:
         yield from db.execute(sql + " WHERE s.channel_id = ? LIMIT ?", (channel, PAGE))
     else:
-        start = random.randint(1, max(1, last - PAGE + 1))
-        yield from db.execute(sql + " WHERE s.rowid >= ? ORDER BY s.rowid LIMIT ?", (start, PAGE))
+        # Adjacent rows in the archive often share a channel. Sample indexed IDs
+        # across the corpus without sorting or loading millions of records.
+        positions = random.sample(range(1, last + 1), min(PAGE, last))
+        marks = ",".join("?" for _ in positions)
+        yield from db.execute(sql + f" WHERE s.rowid IN ({marks}) ORDER BY s.rowid", positions)
 
 
 def seed_cards(channel, query):
