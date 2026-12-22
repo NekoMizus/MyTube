@@ -173,14 +173,16 @@ def comments(video_id):
             raw = read_json(stage / output.name, list)
             if raw is None:
                 raise OSError("Missing comments")
-            output.write_text(json.dumps(list(nico_comments(raw))), encoding="utf-8")
+            rows = list(nico_comments(raw))
+            output.write_text(json.dumps(rows), encoding="utf-8")
         else:
             with output.open("wb") as handle:
                 extract(temp, folder, "comments", stdout=handle)
-            if read_json(output, list) is None:
+            rows = read_json(output, list)
+            if rows is None:
                 raise OSError("Invalid comments")
         publish(output, folder)
-    index_download(folder)
+    index_download(folder, comment_update=rows)
 
 
 def valid_language(language):

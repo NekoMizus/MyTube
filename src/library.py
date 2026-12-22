@@ -43,10 +43,10 @@ def sync_library(*, force=False):
             state["library_stamp"] = stamp
 
 
-def index_download(folder, info=None):
+def index_download(folder, info=None, *, comment_update=None):
     with current_app.extensions["library_lock"]:
         locations = {path: key for key, path in storage_paths().items()}
-        import_video(folder, EXTRAS, info=info, location=locations[folder.parent])
+        import_video(folder, EXTRAS, info=info, location=locations[folder.parent], comment_update=comment_update)
 
 
 def media_url(video_id, filename):

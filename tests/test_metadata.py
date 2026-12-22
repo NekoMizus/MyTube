@@ -53,3 +53,47 @@ class MetadataTest(SignedInTest):
         self.assertEqual(len(item["comments"]), 2)
         self.assertEqual(self.base.with_suffix(".mp4").read_bytes(), b"movie")
         self.assertNotIn(b"private-url", self.db_path.read_bytes())
+
+    @patch("src.download.extract")
+    def test_comment_refresh_adds_and_updates_without_losing_omitted_rows(self, extract):
+        self.client.get("/watch")
+        records = [{"id": "y", "text": "Edited"}, {"id": "z", "text": "New"}, {"id": "z", "text": "Duplicate"}]
+
+        def fetch(temp, folder, kind, stdout):
+            self.assertEqual(kind, "comments")
+            stdout.write(json.dumps(records).encode())
+
+        extract.side_effect = fetch
+        url = f"/watch/{self.key}/comments"
+        self.assertEqual(post(self.client, url).status_code, 204)
+        records.clear()
+        self.assertEqual(post(self.client, url).status_code, 204)
+        current = page_data(self.client.get("/watch"), "watch")
+        self.assertEqual([c["text"] for c in current["comments"]], ["Edited", "Integrated", "New"])
+        self.assertEqual(len(current["video"]["versions"]), 1)
+        self.assertEqual(self.base.with_suffix(".mp4").read_bytes(), b"movie")
+
+    @patch("src.download.extract")
+    def test_missing_fields_survive_partial_refresh_and_explicit_empty_description_is_saved(self, extract):
+        self.client.get("/watch")
+        raw = {"title": "New title", "view_count": 4}
+
+        def fetch(temp, folder, kind):
+            stage = Path(temp) / folder.name
+            stage.mkdir()
+            (stage / self.base.with_suffix(".info.json").name).write_text(json.dumps(raw))
+
+        extract.side_effect = fetch
+        self.assertEqual(post(self.client, self.url).status_code, 204)
+        video = page_data(self.client.get("/watch"), "watch")["video"]
+        self.assertEqual(video["tags"], ["One"])
+        self.assertEqual(video["comment_count"], 2)
+        self.assertEqual(video["like_count"], 0)
+        self.assertEqual(video["description"], "First")
+        self.assertEqual(len(video["versions"]), 1)
+        raw.update(description="", tags=[], comment_count=0)
+        self.assertEqual(post(self.client, self.url).status_code, 204)
+        video = page_data(self.client.get("/watch"), "watch")["video"]
+        self.assertEqual(video["tags"], [])
+        self.assertEqual(video["comment_count"], 0)
+        self.assertEqual([v["description"] for v in video["versions"]], ["", "First"])

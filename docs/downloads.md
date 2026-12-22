@@ -19,8 +19,9 @@ python -m flask --app app import-library
 
 The importer reads changed JSON snapshots and keeps only the fields MyTube
 uses. Pages read the database. Removing a JSON file keeps the imported
-details. To clear imported comments, replace the comments file with `[]`
-and import again.
+details. **Update comments** merges by ID, so incomplete results keep
+earlier comments. A manually changed comments file replaces the list.
+To clear imported comments, put `[]` in that file and import again.
 
 ## Data sources
 
@@ -69,7 +70,8 @@ Files go in `src/videos/yt<id>/` with the prefix `yt<id>`.
 - **Metadata** saves the info JSON and thumbnail. Expand the description on
   Watch and choose **Update metadata** to refresh them. Changed snapshots
   add a row to the view and like history. Use the dated buttons to browse
-  earlier descriptions. Comments included in a snapshot join the saved
+  earlier descriptions. Missing fields keep their previous values.
+  Comments included in a snapshot join the saved
   comments by ID. Raw stream URLs stay out of SQLite.
 - **Comments** prints one JSON array of comments and replies. Move the
   successful output to `src/videos/yt<id>/yt<id>.comments.json` before

@@ -67,7 +67,7 @@ def summary(raw):
     item = {key: text(raw.get(key)) for key in TEXT_FIELDS}
     item.update({key: number(raw.get(key)) for key in NUMBER_FIELDS})
     item["channel_is_verified"] = flag(raw.get("channel_is_verified"))
-    categories = raw.get("categories")
+    categories = raw.get("categories") or raw.get("genres")
     if not item["topic"] and isinstance(categories, list) and categories:
         item["topic"] = text(categories[0])
     if item["timestamp"] is None and item["upload_date"]:
@@ -100,7 +100,8 @@ def normalize_info(raw, video_id):
     if not any(value is not None for value in info.values()):
         return {}
     tags = raw.get("tags")
-    info["tags"] = [tag for tag in tags if text(tag)] if isinstance(tags, list) else []
+    if isinstance(tags, list):
+        info["tags"] = [tag for tag in tags if text(tag)]
     if isinstance(raw.get("chapters"), list):
         info["chapters"] = [dict(title=text(row.get("title")), start_time=number(row.get("start_time")),
                                  end_time=number(row.get("end_time")))
@@ -143,18 +144,15 @@ def save_info(db, video_id, info):
             VALUES (:channel_id, coalesce(:channel, :uploader_id, :channel_id), :uploader_id,
                     :channel_follower_count, :channel_is_verified)
         """, info)
+    # A fallback provider or partial refresh may not supply every field.
+    fields = (*SUMMARY, "channel_id", "channel_follower_count", "description", "like_count", "fps", "height", "language")
+    assignments = ", ".join(f"{key} = coalesce(:{key}, {key})" for key in fields)
+    db.execute(f"UPDATE videos SET has_info = 1, {assignments} WHERE id = :id", {**info, "id": video_id})
+    tags = json.dumps(info["tags"], ensure_ascii=False) if "tags" in info else None
     db.execute("""
-        UPDATE videos SET has_info = 1, title = :title, channel = :channel,
-            channel_id = coalesce(:channel_id, channel_id), uploader_id = :uploader_id,
-            channel_is_verified = :channel_is_verified, channel_follower_count = :channel_follower_count,
-            upload_date = :upload_date, topic = :topic, duration = :duration,
-            view_count = :view_count, timestamp = :timestamp, description = :description,
-            like_count = :like_count, fps = :fps, height = :height, language = :language
-        WHERE id = :id
-    """, {**info, "id": video_id})
-    db.execute("""
-        INSERT OR REPLACE INTO video_details (video_id, tags, comment_count) VALUES (?, ?, ?)
-    """, (video_id, json.dumps(info.get("tags", []), ensure_ascii=False), info.get("comment_count")))
+        INSERT INTO video_details (video_id, tags, comment_count) VALUES (:id, coalesce(:tags, '[]'), :count)
+        ON CONFLICT(video_id) DO UPDATE SET tags = coalesce(:tags, tags), comment_count = coalesce(:count, comment_count)
+    """, {"id": video_id, "tags": tags, "count": info.get("comment_count")})
 
 
 def save_chapters(db, video_id, chapters):
@@ -168,26 +166,32 @@ def save_chapters(db, video_id, chapters):
                        (video_id, pos, title, start, number(row.get("end_time"))))
 
 
-def save_comments(db, video_id, comments, *, append=False):
-    seen = set()
-    start = 0
-    if append:
-        for existing in db.execute("SELECT id, position FROM comments WHERE video_id = ?", (video_id,)):
-            seen.add(existing["id"])
-            start = max(start, existing["position"] + 1)
-    else:
+def save_comments(db, video_id, comments, *, mode="replace"):
+    # Manual sidecars replace the list. Explicit updates refresh matching IDs
+    # and append new rows. Incidental metadata can only add missing IDs.
+    existing = {}
+    if mode == "replace":
         db.execute("DELETE FROM comments WHERE video_id = ?", (video_id,))
-    for pos, row in enumerate(comments, start):
-        if not isinstance(row, dict) or not text(row.get("id")):
-            continue
-        if row["id"] in seen:
+    else:
+        existing = dict(db.execute("SELECT id, position FROM comments WHERE video_id = ?", (video_id,)))
+    position = max(existing.values(), default=-1) + 1
+    seen = set()
+    for row in comments:
+        if not isinstance(row, dict) or not text(row.get("id")) or row["id"] in seen:
             continue
         seen.add(row["id"])
+        if row["id"] in existing:
+            if mode == "append" or not text(row.get("text")):
+                continue
+            pos = existing[row["id"]]
+        else:
+            pos = position
+            position += 1
         avatar = text(row.get("author_thumbnail")) or ""
         if not avatar.startswith(("https://yt3.ggpht.com/", "https://yt3.googleusercontent.com/")):
             avatar = None
         db.execute("""
-            INSERT INTO comments (video_id, position, id, parent, author, text, _time_text,
+            INSERT OR REPLACE INTO comments (video_id, position, id, parent, author, text, _time_text,
                 like_count, timestamp, author_is_uploader, is_favorited, is_pinned, author_is_verified, avatar)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (video_id, pos, *(text(row.get(k)) for k in COMMENT_TEXT),
@@ -247,7 +251,7 @@ def modified(path):
         return None
 
 
-def import_video(folder, extras, *, info=None, location=0):
+def import_video(folder, extras, *, info=None, location=0, comment_update=None):
     """Only parse new or changed sidecars. Missing or invalid files cannot erase saved details."""
     video_id = folder_key(folder)
     extra = extras / video_id
@@ -264,10 +268,12 @@ def import_video(folder, extras, *, info=None, location=0):
     if isinstance(info, dict) or (stamps["info"] and not database().execute(
             "SELECT 1 FROM video_details WHERE video_id = ?", (video_id,)).fetchone()):
         changed.add("info")
-    if not changed:
+    if not changed and comment_update is None:
         return
 
-    comments = read_json(paths["comments"], list) if "comments" in changed else None
+    comments = comment_update
+    if comments is None and "comments" in changed:
+        comments = read_json(paths["comments"], list)
     related = read_json(paths["related"], list) if "related" in changed else None
     chapters = None
     if changed & {"info", "chapters"}:
@@ -297,10 +303,10 @@ def import_video(folder, extras, *, info=None, location=0):
         if chapters is not None:
             save_chapters(db, video_id, chapters)
         if comments is not None:
-            save_comments(db, video_id, comments)
+            save_comments(db, video_id, comments, mode="refresh" if comment_update is not None else "replace")
         if info:
             if info.get("comments"):
-                save_comments(db, video_id, info["comments"], append=True)
+                save_comments(db, video_id, info["comments"], mode="append")
             snapshot(db, video_id)
         if related is None and info and info.get("related") and stamps["related"] is None:
             related = info["related"]
