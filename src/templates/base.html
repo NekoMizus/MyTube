@@ -14,6 +14,7 @@
   <title>{% block title %}MyTube{% endblock %}</title>
   <link rel="icon" href="/static/logo.svg">
   <link rel="stylesheet" href="/static/watch.css">
+  {% if recommendation_settings is defined %}<script id="recommendation-data" type="application/json">{{ recommendation_settings|tojson }}</script>{% endif %}
   {% block head %}{% endblock %}
 </head>
 <body data-user="{{ g.user.id }}" data-csrf="{{ csrf_token() }}">

@@ -15,6 +15,7 @@ from src.jobs import DownloadQueue, submit
 from src.library import first_video, home_data, index_download, init_library, sync_library, watch_data
 from src.playlists import playback, playlists, refresh_playlist
 from src.prepare import VIDEOS
+from src.recommendations import init_recommendations
 from src.sources import NICO_ID, YOUTUBE_ID
 from src.storage import video_folder
 from src.youniverse import init_youniverse, remote_import
@@ -31,6 +32,7 @@ def create_app(config=None):
     if config:
         app.config.update(config)
     init_accounts(app)
+    init_recommendations(app)
     init_library(app)
     init_youniverse(app)
     with app.app_context():

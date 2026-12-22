@@ -90,7 +90,7 @@ def load_account():
     if "sid" not in session:
         return
     user = database().execute("""
-        SELECT u.id, u.username, c.name AS category,
+        SELECT u.id, u.username, u.category_id, c.name AS category,
                coalesce(u.watch, c.watch) AS watch,
                coalesce(u.download, c.download) AS download,
                coalesce(u.comments, c.comments) AS comments

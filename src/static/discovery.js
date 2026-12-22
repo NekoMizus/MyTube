@@ -1,0 +1,57 @@
+import { $, menuItem, storage, toast } from './ui.js';
+import { channelKey } from './channel.js';
+
+export const settings = JSON.parse($('#recommendation-data')?.textContent || '{}');
+const hidden = new Set(storage.get('dismissed', []));
+const muted = new Set();
+export const hasHidden = () => settings.personal || hidden.size > 0 || muted.size > 0;
+export const visible = item => !hidden.has(item.id) && !muted.has(channelKey(item));
+
+async function change(body) {
+  try {
+    const response = await fetch('/settings/exclusions', {
+      method:'POST', mode:'same-origin', redirect:'error',
+      headers: {'X-CSRF-Token': document.body.dataset.csrf, 'X-MyTube':'suggestions'}, body
+    });
+    if (response.status === 204) return true;
+  } catch { /* Keep the currently displayed feed intact on failure. */ }
+  toast('Couldn’t save your suggestion settings.');
+  return false;
+}
+
+// Bring forward dismissals made before account-wide exclusions were available.
+async function migrate() {
+  const ids = [...hidden].filter(id => typeof id === 'string' && /^[\w-]{11}$/.test(id));
+  for (let i = 0; i < ids.length; i += 200) {
+    const body = new URLSearchParams({action:'migrate'});
+    for (const id of ids.slice(i, i + 200)) body.append('video', id);
+    if (!await change(body)) return;
+  }
+  storage.set('dismissed', []);
+}
+const migration = hidden.size ? migrate() : Promise.resolve();
+
+export function hideOptions(item, render) {
+  async function hide(kind) {
+    const video = kind === 'video';
+    const target = video ? item.id : channelKey(item);
+    if (await change(new URLSearchParams({kind, target, label:video ? item.title : item.channel}))) {
+      (video ? hidden : muted).add(target);
+      settings.personal = true;
+      render();
+      toast('Suggestion hidden. Manage exclusions in Settings.');
+    }
+  }
+  return [
+    menuItem('close', 'Not interested', () => hide('video')),
+    menuItem('person', 'Don’t recommend channel', () => hide('channel'))
+  ];
+}
+
+export async function restore() {
+  await migration;
+  if (await change(new URLSearchParams({action:'restore'}))) {
+    storage.set('dismissed', []);
+    location.reload();
+  }
+}

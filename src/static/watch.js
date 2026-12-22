@@ -1,3 +1,4 @@
+import { hasHidden, hideOptions, visible } from './discovery.js';
 import { $, data, info, el, icon, button, clock, compact, ago, menuItem, menu, modal, toast, storage, shortcuts } from './ui.js';
 import { seek, openPanel, goTo, setNext, setPlaybackMode } from './player.js';
 import { setupHeader, setupTopicScroll, share, toggleList, addToPlaylist } from './browse.js';
@@ -8,7 +9,6 @@ import { downloadJob } from './jobs.js';
 const video = $('#video');
 const list = [info,...data.related];
 const saved = storage.get('saved', []);
-const dismissed = storage.get('dismissed', []);
 const date = info.timestamp ? new Date(info.timestamp * 1000) : null;
 const exactDate = date?.toLocaleDateString('en-US', {month:'short',day:'numeric',year:'numeric'}) || '';
 const views = info.view_count || 0;
@@ -163,10 +163,7 @@ function recommendation(item) {
   };
   const actions = button('More options for ' + item.title,() => {
     menu(actions,menuItem('save',saved.includes(item.id) ? 'Remove from Watch later' : 'Save to Watch later',() => save(item)),
-      menuItem('save','Save to playlist',() => addToPlaylist(item)), menuItem('share','Share',() => share(item)), menuItem('close','Not interested',() => {
-        toggleList(dismissed,'dismissed',item.id);
-        recommendations();
-      }));
+      menuItem('save','Save to playlist',() => addToPlaylist(item)), menuItem('share','Share',() => share(item)), ...hideOptions(item, recommendations));
   },'circle',icon('more','vertical'));
   return el('article','recommendation',link,actions);
 }
@@ -175,18 +172,14 @@ const filters = $('#filters');
 const byChannel = 'From ' + info.channel;
 let topic = 'All';
 function recommendations() {
-  const items = data.related.filter(v => !dismissed.includes(v.id));
+  const items = data.related.filter(visible);
   setNext(data.playlist ? data.playlist.items[data.playlist.index + 1] : items[0]);
   const results = items.filter(v => topic === 'All' || v.topic === topic ||
     (topic === byChannel && v.channel === info.channel) || (topic === 'Downloads' && v.local));
   $('#recommendations').replaceChildren(...results.map(recommendation));
   for (const option of filters.children) option.ariaPressed = String(option.textContent === topic);
-  if (dismissed.length) {
-    $('#recommendations').append(button('Restore hidden videos',() => {
-      dismissed.length = 0;
-      storage.set('dismissed',dismissed);
-      recommendations();
-    },'pill'));
+  if (hasHidden()) {
+    $('#recommendations').append(menuItem('settings', 'Manage hidden suggestions', '/settings/recommendations#exclusions'));
   }
 }
 const topics = new Set(['All']);

@@ -1,3 +1,4 @@
+import { hasHidden, hideOptions, restore, visible } from './discovery.js';
 import { $, data, el, icon, button, clock, compact, ago, menuItem, menu, modal, storage, storagePrefix, toast, search } from './ui.js';
 import { matches, setupHeader, setupTopicScroll, share, toggleList, addToPlaylist } from './browse.js';
 import { addChannel, discoverChannel, channelKey, channelUrl, isSubscribed, showProfile } from './channel.js';
@@ -185,10 +186,7 @@ function card(item, saved) {
     const options = [menuItem('clock',saveLabel(),save),
       menuItem('save','Save to playlist',() => addToPlaylist(item)), menuItem('share','Share',() => share(item))];
     if (feed === 'home') {
-      options.push(menuItem('close','Not interested',() => {
-        toggleList(storage.get('dismissed', []),'dismissed',item.id);
-        render();
-      }));
+      options.push(...hideOptions(item, render));
     } else if (feed === 'history') {
       options.push(menuItem('close','Remove from history',() => {
         storage.set('history', storage.get('history', []).filter(id => id !== item.id));
@@ -240,22 +238,17 @@ if (videos.length && feed === 'home') {
     }));
   }
   setupTopicScroll(filters);
-  $('#restore').onclick = () => {
-    storage.set('dismissed', []);
-    render();
-    window.scrollTo(0,0);
-    toast('Hidden videos restored');
-  };
 }
+$('#restore').onclick = restore;
 
 function render() {
+  $('#restore').hidden = feed !== 'home' || !hasHidden();
   if (!videos.length) {
     $('#welcome').hidden = feed !== 'home';
     $('#topics').hidden = true;
   }
   if (!videos.length && feed === 'home') return;
   const saved = storage.get('saved', []);
-  const dismissed = storage.get('dismissed', []);
   const recent = storage.get('history', []);
   let heading = section.textContent;
   let hint = 'Try another filter or return to your home feed.';
@@ -295,7 +288,7 @@ function render() {
       break;
     default:
       heading = '';
-      items = videos.filter(v => !dismissed.includes(v.id));
+      items = videos.filter(visible);
       if (topics.has(selected)) items = items.filter(v => v.topic === selected);
       else if (selected === 'Recently uploaded') items.sort(newest);
       else if (selected === 'Most viewed') items.sort((a,b) => (b.view_count || 0) - (a.view_count || 0));
@@ -327,7 +320,6 @@ function render() {
     offer.hidden = !query || items.length > 0;
     if (!offer.hidden && /^(?:[a-zA-Z0-9_-]{11}|(?:nv:)?[a-z]{2}\d{1,18})$/.test(query)) offer.querySelector('input').value = query;
   }
-  $('#restore').hidden = feed !== 'home' || !dismissed.length;
 }
 render();
 window.addEventListener('pageshow', event => { if (event.persisted) render(); });

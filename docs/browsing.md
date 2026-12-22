@@ -17,12 +17,12 @@ file from your device in **Create** opens a temporary preview.
 - Pick a topic above the grid, sort by upload date or views, or select
   **Unwatched**. Select a channel to see its videos.
 - Open a video’s menu to share it, save it to **Watch later** or hide it
-  with **Not interested**. Use **Restore hidden videos** below the grid to
+  with **Not interested**. Use **Restore hidden suggestions** below the grid to
   undo all dismissals.
 - **History** lists videos in the order you last played them. Removing one
   from history keeps its playback position and files.
 
-History, progress, ratings, subscriptions, saved videos, hidden suggestions
+History, progress, ratings, subscriptions, saved videos
 and new comments stay in this browser, separated by MyTube account. The
 admin keeps the browser’s existing library preferences and history. Shared
 links point to your local server and require sign-in.
@@ -83,7 +83,7 @@ again to jump back, or **Ctrl + Shift + 0–9** to delete that bookmark.
 for each video. Your browser saves them locally. Number keys on their own
 still jump to a percentage of the video.
 
-Other downloads appear first in the queue, followed by related suggestions.
+Watch ranks [related suggestions](recommendations.md) from the current video.
 The control beside CC cycles through **Off → Autoplay → Loop video**. It starts off and
 remembers your choice. Autoplay gives you five seconds to cancel before
 opening the next video. Loop video repeats the current video.

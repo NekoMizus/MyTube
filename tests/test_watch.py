@@ -94,7 +94,7 @@ class WatchTest(SignedInTest):
         self.assertEqual(page["audio"][0]["lang"], "es")
         self.assertEqual({(t["lang"], t["dub"]) for t in page["tracks"]},
                          {("en", False), ("es", True)})
-        self.assertEqual(page["related"][0]["url"], "/watch?v=22222222222")
+        self.assertEqual(page["related"], [])  # Unrelated local files are not suggestions.
         self.assertEqual(self.page()["video"]["id"], "22222222222")
 
     def test_no_download_or_incomplete_download(self):

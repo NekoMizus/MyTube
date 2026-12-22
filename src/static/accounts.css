@@ -156,3 +156,7 @@ main>.profile strong {font-size:20px}
 .limit-form legend {color:var(--fg);font-weight:500;font-size:16px}
 .limit-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(125px,100%),1fr));gap:14px}
 .limit-fields .field {margin-top:12px;min-width:0}
+#exclusions {scroll-margin-top:70px}
+.locked-entry {color:var(--subtle)}
+.settings nav {max-height:calc(100dvh - 92px);overflow-y:auto}
+@media(max-width:800px) {.settings nav {max-height:none}}

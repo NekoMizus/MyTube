@@ -197,10 +197,14 @@ def save_comments(db, video_id, comments, *, append=False):
 
 def save_related(db, video_id, rows):
     db.execute("DELETE FROM related_videos WHERE video_id = ?", (video_id,))
+    db.execute("DELETE FROM related_channels WHERE video_id = ?", (video_id,))
     for pos, row in enumerate(rows):
         key = text(row.get("id")) if isinstance(row, dict) else None
         if not key or not VIDEO_ID.fullmatch(key):
             continue
+        channel = text(row.get("channel_id"))
+        if channel:
+            db.execute("INSERT INTO related_channels VALUES (?, ?, ?)", (video_id, pos, channel))
         db.execute("""
             INSERT INTO related_videos (video_id, position, id, title, channel, uploader_id,
                 channel_is_verified, topic, duration, view_count, timestamp, upload_date)

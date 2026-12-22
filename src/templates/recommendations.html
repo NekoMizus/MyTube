@@ -1,0 +1,52 @@
+{% extends "settings.html" %}
+{% set active = "admin.algorithm" if managed else "recommendations.preferences" %}
+{% set heading = "Recommendation policy" if managed else "Recommendations" %}
+{% block content %}
+{% if managed %}
+<form class="defaults">
+  <label class="field">Apply to
+    <select name="scope">
+      {% for key, label in choices.items() %}
+      <option value="{{ key }}" {% if key == scope %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <button class="pill">Load settings</button>
+</form>
+{% endif %}
+<section id="exclusions">
+  <h2>Do not suggest</h2>
+  <p>Exclude videos and channels from Home and Watch suggestions. Direct links, searches and playlists still work.</p>
+  {% set action = url_for("admin.managed_exclusions" if managed else "recommendations.personal_exclusions") %}
+  <form method="post" action="{{ action }}">
+    {{ csrf() }}
+    <input type="hidden" name="scope" value="{{ scope }}">
+    <label class="field">Exclude
+      <select name="kind"><option value="video">Video</option><option value="channel">Channel</option></select>
+    </label>
+    <label class="field">Video ID or channel ID, handle or name
+      <input name="target" required maxlength="150" placeholder="DHqoavjUulU or @channel">
+    </label>
+    {% if managed %}
+    <label class="row">Show as a locked entry in members’ settings<input type="checkbox" name="visible" checked></label>
+    {% endif %}
+    {{ actions("Add exclusion") }}
+  </form>
+  {% for entry in blocked %}
+  <form class="row" action="{{ action }}" method="post">
+    {{ csrf() }}
+    <input type="hidden" name="scope" value="{{ scope }}">
+    <input type="hidden" name="id" value="{{ entry.id }}">
+    <div class="{{ 'locked-entry' if entry.scope != scope }}">
+      <strong>{{ entry.label }}</strong><small>{{ entry.kind|capitalize }}{% if entry.target != entry.label %} · {{ entry.target }}{% endif %}</small>
+    </div>
+    {% if entry.scope == scope %}
+    <div class="buttons">
+      {% if managed %}<button class="pill" name="action" value="visibility">{{ "Hide from members" if entry.visible else "Show to members" }}</button>{% endif %}
+      <button class="pill" name="action" value="remove">Remove</button>
+    </div>
+    {% else %}<span class="status">{{ icon("lock") }}Admin rule</span>{% endif %}
+  </form>
+  {% else %}<p>No exclusions to show.</p>{% endfor %}
+</section>
+{% endblock %}

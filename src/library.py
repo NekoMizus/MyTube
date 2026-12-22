@@ -4,11 +4,12 @@ import json
 from pathlib import Path
 from threading import Lock
 
-from flask import current_app, url_for
+from flask import current_app, request, url_for
 
 from .accounts import database
 from .catalog import (AUDIO, CAPTIONS, COMMENT_FLAGS, QUALITY, SUMMARY, import_library,
                       import_video, modified)
+from .recommendations import filter_suggestions
 from .sources import folder_name
 from .storage import storage_paths
 from .youniverse import seed_cards
@@ -61,6 +62,8 @@ def card(row, *, suggestion=False):
     item["title"] = item.get("title") or key
     item["channel"] = item.get("channel") or ("Local video" if local else "Nico" if key.startswith("nv:") else "YouTube")
     if suggestion:
+        if row["channel_id"]:
+            item["channel_id"] = row["channel_id"]
         item["thumbnail"] = (media_url(row["video_id"], row["thumbnail"]) if row["thumbnail"]
                              else f"https://i.ytimg.com/vi/{key}/mqdefault.jpg")
         return item
@@ -88,7 +91,8 @@ def add_suggestions(items, video_id=None):
                 AND id IN (SELECT id FROM related_videos WHERE video_id = ?)
         """, (video_id,))}
     for row in database().execute("""
-        SELECT r.*, f.filename AS thumbnail FROM related_videos r JOIN videos v ON v.id = r.video_id
+        SELECT r.*, f.filename AS thumbnail, rc.channel_id FROM related_videos r JOIN videos v ON v.id = r.video_id
+        LEFT JOIN related_channels rc ON rc.video_id = r.video_id AND rc.position = r.position
         LEFT JOIN video_files f ON f.video_id = r.video_id AND f.filename = 'related-' || r.id || '.jpg'
         WHERE (v.original IS NOT NULL OR v.has_info) AND (? IS NULL OR r.video_id = ?)
         ORDER BY r.video_id, r.position
@@ -131,7 +135,10 @@ def home_data(*, allow_download, channel, query=None):
         if row["cached_avatar"]:
             profile["avatar"] = url_for("channels.thumbnail", key=row["id"])
         channels.append(profile)
-    return {"videos": list(items.values()), "channels": channels}
+    videos = list(items.values())
+    if not query and not channel and request.args.get("feed") not in ("history", "downloads", "subscriptions", "saved", "liked"):
+        videos = filter_suggestions(videos)
+    return {"videos": videos, "channels": channels}
 
 
 def first_video():
@@ -198,9 +205,10 @@ def watch_data(video_id, *, allow_download, allow_comments):
     if not current.get("avatar"):
         current["avatar"] = next((c.get("avatar") for c in comments if c.get("author_is_uploader")), None)
     related = {r["id"]: card(r) for r in db.execute("""
-        SELECT * FROM video_cards WHERE original IS NOT NULL AND id != ? ORDER BY id
-    """, (video_id,))}
+        SELECT c.* FROM related_videos r JOIN video_cards c ON c.id = r.id
+        WHERE r.video_id = ? AND r.id != ? AND c.original IS NOT NULL ORDER BY r.position
+    """, (video_id, video_id))}
     if allow_download:
         add_suggestions(related, video_id)
     return {"video": current, "sources": sources, "tracks": tracks, "audio": audio,
-            "comments": comments, "related": list(related.values()), "has_info": bool(row["has_info"])}
+            "comments": comments, "related": filter_suggestions(related.values()), "has_info": bool(row["has_info"])}
