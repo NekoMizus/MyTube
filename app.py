@@ -17,6 +17,7 @@ from src.playlists import playback, playlists, refresh_playlist
 from src.prepare import VIDEOS
 from src.sources import NICO_ID, YOUTUBE_ID
 from src.storage import video_folder
+from src.youniverse import init_youniverse, remote_import
 
 
 def create_app(config=None):
@@ -31,6 +32,7 @@ def create_app(config=None):
         app.config.update(config)
     init_accounts(app)
     init_library(app)
+    init_youniverse(app)
     with app.app_context():
         record("system", "Library initialized")
     app.after_request(log_request)
@@ -49,6 +51,8 @@ def create_app(config=None):
     DownloadQueue(app, {"watch": watch_job, "metadata": watch_job, "channel": refresh,
                         "thumbnail": thumbnail, "comments": comments, "playlist": refresh_playlist,
                         "subtitles": track, "dub": track})
+
+    DownloadQueue(app, {"youniverse": remote_import}, bulk=True)
 
     def checked_folder(video_id):
         try:
@@ -72,7 +76,8 @@ def create_app(config=None):
 
     @app.get("/")
     def home():
-        data = home_data(allow_download="download" in g.permissions, channel=request.args.get("channel"))
+        data = home_data(allow_download="download" in g.permissions, channel=request.args.get("channel"),
+                         query=request.args.get("q"))
         return render_template("home.html", data=data)
 
     @app.get("/watch")

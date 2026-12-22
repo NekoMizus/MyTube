@@ -331,3 +331,22 @@ def sources():
             db.execute("UPDATE download_preferences SET provider = ? WHERE id = 1", (provider,))
         return saved("sources", "Preferred metadata provider saved.")
     return render_template("sources.html", providers=PROVIDERS, preferred=preferred())
+
+
+@admin.post("/youniverse")
+def youniverse():
+    from .jobs import submit
+    from .youniverse import FILES
+
+    dataset = request.form.get("dataset")
+    limit = request.form.get("limit", type=int)
+    if dataset not in FILES or limit is None or not 0 <= limit <= 100_000_000:
+        abort(400)
+    if not limit and request.form.get("entire") != "yes":
+        flash("Confirm the full dataset import or set a positive row limit.", "error")
+        return redirect(url_for("admin.sources"))
+    result, status, _ = submit("youniverse", dataset=dataset, limit=limit)
+    if status != 202:
+        abort(status)
+    flash(f"YouNiverse {dataset} import queued as job #{result['id']}.")
+    return redirect(url_for("admin.sources"))

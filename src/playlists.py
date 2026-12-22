@@ -15,6 +15,7 @@ from .jobs import submit
 from .library import card, sync_library
 from .providers import listing_options, metadata, youtube_js
 from .sources import NICO_ID, VIDEO_ID, YOUTUBE_ID
+from .youniverse import seeded_listing
 
 playlists = Blueprint("playlists", __name__)
 YT_LIST = re.compile(r"[A-Za-z0-9_-]{1,128}")
@@ -320,6 +321,7 @@ def add_entry(db, key, video_id):
         SELECT 1 FROM videos WHERE id = ? AND (original IS NOT NULL OR ?)
     """, (video_id, "download" in g.permissions)).fetchone():
         related = db.execute("SELECT * FROM related_videos WHERE id = ? LIMIT 1", (video_id,)).fetchone()
+        related = related or seeded_listing(video_id)
         if not related or "download" not in g.permissions:
             raise FormError("Choose a video from your library.")
         save_listing(db, video_id, dict(related))

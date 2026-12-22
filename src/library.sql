@@ -180,3 +180,24 @@ CREATE TABLE IF NOT EXISTS playlist_orders (
     sequence TEXT NOT NULL DEFAULT '[]',
     PRIMARY KEY (playlist_id, viewer)
 );
+
+-- Keep batch-only listings out of full library scans.
+CREATE TABLE IF NOT EXISTS seed_channels (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    subscribers INTEGER
+);
+CREATE TABLE IF NOT EXISTS seed_videos (
+    sequence INTEGER PRIMARY KEY,
+    id TEXT NOT NULL UNIQUE,
+    channel_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    topic TEXT,
+    duration REAL,
+    timestamp INTEGER,
+    view_count INTEGER,
+    like_count INTEGER,
+    tags TEXT NOT NULL,
+    description TEXT
+);
+CREATE INDEX IF NOT EXISTS seed_by_channel ON seed_videos(channel_id);

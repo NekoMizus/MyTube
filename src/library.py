@@ -11,6 +11,7 @@ from .catalog import (AUDIO, CAPTIONS, COMMENT_FLAGS, QUALITY, SUMMARY, import_l
                       import_video, modified)
 from .sources import folder_name
 from .storage import storage_paths
+from .youniverse import seed_cards
 
 EXTRAS = Path(__file__).parent / "extras"
 
@@ -97,7 +98,7 @@ def add_suggestions(items, video_id=None):
             items[key] = card(listings[key]) if key in listings else card(row, suggestion=True)
 
 
-def home_data(*, allow_download, channel):
+def home_data(*, allow_download, channel, query=None):
     sync_library()
     rows = database().execute("""
         SELECT * FROM video_cards
@@ -107,6 +108,8 @@ def home_data(*, allow_download, channel):
     """, (allow_download,))
     items = {row["id"]: card(row) for row in rows}
     if allow_download:
+        for item in seed_cards(channel, query):
+            items.setdefault(item["id"], item)
         add_suggestions(items)
 
     channels = []

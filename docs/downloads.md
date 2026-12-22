@@ -132,3 +132,30 @@ unlimited. Zero blocks requests. Limits count accepted jobs, including
 failed attempts. Members can have five outstanding jobs and submit ten per
 minute. Admins bypass these limits. A channel or playlist refresh counts
 as one request.
+
+## YouNiverse batch import
+
+**Admin panel → Data sources → YouNiverse** streams historical channel
+and video metadata from [Ribeiro and West’s dataset](https://zenodo.org/records/4650046).
+Import channels first for names and subscriber counts. Choose an input
+row limit for a sample. To stream an entire file, enter zero and check
+the confirmation box. Check available disk space first. The video archive
+is about 13.6 GB compressed and the expanded database and indexes are larger.
+
+The importer has a separate queue so normal downloads can continue. It
+commits every 1,000 input rows. Replaying an interrupted import skips
+existing IDs. Check **Activity logs** for row counts. Batch listings never
+overwrite current metadata or fetch media.
+
+For files already downloaded to the server, run these commands locally.
+The importer also accepts uncompressed TSV and JSONL files. Omit
+`--limit` to read a whole file.
+
+```sh
+python -m flask --app app import-youniverse channels df_channels_en.tsv.gz
+python -m flask --app app import-youniverse videos yt_metadata_en.jsonl.gz --limit 10000
+```
+
+Home mixes in up to 240 batch listings per visit for accounts with download
+access. Search by title, topic, creator or ID to find videos outside that
+sample. SQLite builds a full-text index when FTS5 is available.

@@ -20,6 +20,8 @@ def permitted(db, uid, kind):
                coalesce(u.download, c.download) AS download, coalesce(u.comments, c.comments) AS comments
         FROM users u LEFT JOIN categories c ON c.id = u.category_id WHERE u.id = ?
     """, (uid,)).fetchone()
+    if kind == "youniverse" and uid != 1:
+        return None
     if row and (uid == 1 or (row["watch"] and row["download"] and (kind != "comments" or row["comments"]))):
         return row
     return None
@@ -66,8 +68,8 @@ def submit(kind, **params):
             job_id = db.execute("""
                 INSERT INTO jobs (user_id, category_id, kind, payload) VALUES (?, ?, ?, ?)
             """, (uid, user["category_id"], kind, payload)).lastrowid
-    queue = current_app.extensions["downloads"]
-    if existing or "respond-async" in request.headers.get("Prefer", ""):
+    queue = current_app.extensions["bulk" if kind == "youniverse" else "downloads"]
+    if existing or kind == "youniverse" or "respond-async" in request.headers.get("Prefer", ""):
         queue.start()
         return waiting(job_id)
     # Keep the blocking response contract for existing API clients if the worker is idle.
@@ -84,13 +86,13 @@ def status(job_id):
     if job_id >= 2**63:
         abort(404)
     job = database().execute("""
-        SELECT id, state, result, status FROM jobs WHERE id = ? AND
+        SELECT id, kind, state, result, status FROM jobs WHERE id = ? AND
         (? OR user_id = ? OR EXISTS (SELECT 1 FROM job_followers WHERE job_id = jobs.id AND user_id = ?))
     """, (job_id, g.admin, g.user["id"], g.user["id"])).fetchone()
     if not job:
         abort(404)
     if job["state"] in ("queued", "running"):
-        current_app.extensions["downloads"].start()
+        current_app.extensions["bulk" if job["kind"] == "youniverse" else "downloads"].start()
         return waiting(job_id)
     return json.loads(job["result"]), job["status"]
 
@@ -104,16 +106,16 @@ def queue():
     return render_template("queue.html", rows=rows)
 
 
-def claim():
-    """Only one download runs across app processes. Recover a stalled worker after two minutes."""
+def claim(lane):
+    """One job runs in each queue across app processes. Recover a stalled worker after two minutes."""
     with transaction() as db:
         db.execute("""
             UPDATE jobs SET state = 'queued' WHERE state = 'running'
             AND heartbeat < datetime('now', '-2 minutes')
         """)
-        if db.execute("SELECT 1 FROM jobs WHERE state = 'running'").fetchone():
+        if db.execute(f"SELECT 1 FROM jobs WHERE state = 'running' AND {lane}").fetchone():
             return None
-        row = db.execute("SELECT * FROM jobs WHERE state = 'queued' ORDER BY id LIMIT 1").fetchone()
+        row = db.execute(f"SELECT * FROM jobs WHERE state = 'queued' AND {lane} ORDER BY id LIMIT 1").fetchone()
         if row:
             db.execute("""
                 UPDATE jobs SET state = 'running', heartbeat = CURRENT_TIMESTAMP, attempt = attempt + 1
@@ -130,16 +132,18 @@ def keep_alive(app, job, stop):
 
 
 class DownloadQueue:
-    def __init__(self, app, handlers):
+    def __init__(self, app, handlers, *, bulk=False):
         self.app = app
         self.handlers = handlers
         self.lock = Lock()
         self.busy = False
-        app.extensions["downloads"] = self
-        app.register_blueprint(jobs)
+        self.lane = "kind = 'youniverse'" if bulk else "kind != 'youniverse'"
+        app.extensions["bulk" if bulk else "downloads"] = self
+        if not bulk:
+            app.register_blueprint(jobs)
         with app.app_context():
             database().executescript(Path(__file__).with_suffix(".sql").read_text(encoding="utf-8"))
-            if database().execute(f"SELECT 1 FROM jobs WHERE {ACTIVE} LIMIT 1").fetchone():
+            if database().execute(f"SELECT 1 FROM jobs WHERE {ACTIVE} AND {self.lane} LIMIT 1").fetchone():
                 self.start()
 
     def start(self, *, background=True):
@@ -156,13 +160,13 @@ class DownloadQueue:
         try:
             while True:
                 with self.app.app_context():
-                    row = claim()
+                    row = claim(self.lane)
                     if row:
                         self.run(row)
                         continue
                     # Serialize this final check with start() so an enqueue cannot be lost.
                     with self.lock:
-                        if not database().execute(f"SELECT 1 FROM jobs WHERE {ACTIVE} LIMIT 1").fetchone():
+                        if not database().execute(f"SELECT 1 FROM jobs WHERE {ACTIVE} AND {self.lane} LIMIT 1").fetchone():
                             self.busy = False
                             return
                 # Another process owns the lease. Recheck for abandoned jobs periodically.
