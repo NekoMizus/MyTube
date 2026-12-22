@@ -1,0 +1,97 @@
+// Each match is a fraction of the points assigned to that rule.
+const normalized = term => term.normalize('NFKC').toLowerCase().trim();
+const strength = (value, ceiling) => Math.min(1, Math.log1p(Math.max(0, value || 0)) / Math.log1p(ceiling));
+
+function features(item) {
+  return {
+    id: item.id,
+    creator: item.channel_id || item.uploader_id || item.channel,
+    keywords: new Set(normalized(item.title || '').match(/[\p{L}\p{N}]+/gu)),
+    tags: new Set([...(item.tags || []), item.topic].filter(Boolean).map(normalized)),
+    commenters: new Set(item.commenters),
+    playlists: new Set(item.playlists),
+    next: new Set(item.next_ids),
+    duration: item.duration
+  };
+}
+
+function overlap(a, b) {
+  if (!a.size || !b.size) return 0;
+  if (a.size > b.size) return overlap(b, a);
+  let count = 0;
+  for (const term of a) if (b.has(term)) count++;
+  return count / (a.size + b.size - count);
+}
+
+function references(items, weights, state, current) {
+  if (current) return [{...features(current), weight:1}];
+  const recent = new Set(state.history.slice(0, weights.history || 0));
+  const refs = [];
+  for (const item of items) {
+    const weight = Number(recent.has(item.id)) + (state.liked.has(item.id) ? weights.likes || 0 : 0);
+    if (weight) refs.push({...features(item), weight});
+  }
+  return refs;
+}
+
+function similarity(candidate, refs, total) {
+  const scores = {channel:0, keywords:0, tags:0, commenters:0, duration:0, playlists:0, next:0, novelty:0};
+  for (const ref of refs) {
+    if (ref.id === candidate.id) continue;
+    const share = ref.weight / total;
+    const channel = Number(!!ref.creator && ref.creator === candidate.creator);
+    const keywords = overlap(ref.keywords, candidate.keywords);
+    const tags = overlap(ref.tags, candidate.tags);
+    scores.channel += share * channel;
+    scores.keywords += share * keywords;
+    scores.tags += share * tags;
+    scores.novelty += share * (1 - Math.max(channel, keywords, tags));
+    scores.commenters += share * overlap(ref.commenters, candidate.commenters);
+    scores.playlists += share * Number(overlap(ref.playlists, candidate.playlists) > 0);
+    scores.next += share * Number(ref.next.has(candidate.id));
+    if (ref.duration > 0 && candidate.duration > 0) {
+      scores.duration += share * Math.min(ref.duration, candidate.duration) / Math.max(ref.duration, candidate.duration);
+    }
+  }
+  return scores;
+}
+
+function metrics(item, state, seen, now) {
+  const days = item.timestamp ? Math.max(0, now - item.timestamp) / 86400 : Infinity;
+  return {
+    recency: 30 / (30 + days),
+    views: strength(item.view_count, 1e9),
+    like_count: strength(item.like_count, 1e7),
+    like_ratio: item.view_count > 0 ? Math.min(1, (item.like_count || 0) / item.view_count) : 0,
+    comments: strength(item.comment_count, 1e5),
+    subscribers: strength(item.channel_follower_count, 1e8),
+    subscribed: Number(state.subscribed.has(item.id)),
+    partial: Number(state.partial.has(item.id)),
+    unwatched: Number(!seen.has(item.id)),
+    easy: Number(!!item.local),
+    velocity: strength(item.view_count / Math.max(days, 1), 1e6)
+  };
+}
+
+export function shuffle(items, random = Math.random) {
+  const result = items.slice();
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
+}
+
+export function rank(items, weights, state, current = null, now = Date.now() / 1000) {
+  if (!current && weights.random) return shuffle(items);
+  const refs = references(items, weights, state, current);
+  const total = refs.reduce((sum, ref) => sum + ref.weight, 0);
+  const seen = new Set(state.history);
+  const scored = items.map(item => {
+    const values = {...metrics(item, state, seen, now), ...similarity(features(item), refs, total)};
+    let points = 0;
+    for (const [rule, value] of Object.entries(values)) points += (weights[rule] || 0) * value;
+    return {item, points};
+  });
+  return scored.sort((a, b) => b.points - a.points).map(row => row.item);
+}

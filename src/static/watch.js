@@ -1,4 +1,4 @@
-import { hasHidden, hideOptions, visible } from './discovery.js';
+import { hasHidden, hideOptions, suggestions } from './discovery.js';
 import { $, data, info, el, icon, button, clock, compact, ago, menuItem, menu, modal, toast, storage, shortcuts } from './ui.js';
 import { seek, openPanel, goTo, setNext, setPlaybackMode } from './player.js';
 import { setupHeader, setupTopicScroll, share, toggleList, addToPlaylist } from './browse.js';
@@ -172,7 +172,7 @@ const filters = $('#filters');
 const byChannel = 'From ' + info.channel;
 let topic = 'All';
 function recommendations() {
-  const items = data.related.filter(visible);
+  const items = suggestions(data.related, info);
   setNext(data.playlist ? data.playlist.items[data.playlist.index + 1] : items[0]);
   const results = items.filter(v => topic === 'All' || v.topic === topic ||
     (topic === byChannel && v.channel === info.channel) || (topic === 'Downloads' && v.local));

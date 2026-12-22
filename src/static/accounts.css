@@ -160,3 +160,26 @@ main>.profile strong {font-size:20px}
 .locked-entry {color:var(--subtle)}
 .settings nav {max-height:calc(100dvh - 92px);overflow-y:auto}
 @media(max-width:800px) {.settings nav {max-height:none}}
+
+#ranking {margin-top:24px}
+.rule-value,.policy-bounds {display:flex;gap:8px;align-items:center;flex:none}
+.rule-value {width:190px;flex-wrap:wrap;justify-content:end;gap:2px 8px}
+.rule-value small {width:100%;text-align:end}
+.rule-value input[type=range] {width:148px;accent-color:var(--accent);margin:0;cursor:pointer}
+.rule-value output {min-width:32px;text-align:end;font-weight:600;font-variant-numeric:tabular-nums}
+.rule-value input[type=number]+output {display:none}
+.policy-bounds label {font-size:12px;color:var(--subtle);display:grid;gap:2px}
+.rule input[type=number] {width:72px;color:var(--fg);padding:8px;border:1px solid #555;border-radius:8px;font-size:15px}
+.policy-bounds {align-items:end}
+.policy-bounds select {width:112px}
+.policy-bounds input[type=number] {width:64px}
+.save-rules {position:sticky;bottom:0;padding:14px 0;background:var(--bg);border-top:1px solid var(--line)}
+@media (max-width:600px) {
+  .rule {flex-direction:column;align-items:stretch}
+  .rule-value,.policy-bounds {width:100%}
+  .rule-value input[type=range],.policy-bounds select {flex:1;min-width:0}
+  .rule-value small {text-align:start}
+  .rule-value:has(input[type=number]) {flex-direction:row-reverse;justify-content:start}
+  .rule-value:has(input[type=number]) small {width:auto}
+  .save-rules {justify-content:space-between;font-size:13px;gap:6px}
+}

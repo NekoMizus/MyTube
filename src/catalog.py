@@ -195,6 +195,31 @@ def save_comments(db, video_id, comments, *, append=False):
               *(flag(row.get(k)) for k in COMMENT_FLAGS), avatar))
 
 
+def listing_details(raw):
+    values = {key: number(raw.get(key)) for key in ("like_count", "comment_count", "channel_follower_count")}
+    fields = {key: value for key, value in values.items() if value is not None}
+    if isinstance(raw.get("tags"), list):
+        fields["tags"] = [tag for tag in raw["tags"] if text(tag)]
+    return fields
+
+
+def save_listing_details(db, video_id, raw):
+    fields = listing_details(raw)
+    if not fields:
+        return
+    if not db.execute("""
+        UPDATE videos SET like_count = coalesce(?, like_count),
+            channel_follower_count = coalesce(?, channel_follower_count)
+        WHERE id = ? AND NOT has_info
+    """, (fields.get("like_count"), fields.get("channel_follower_count"), video_id)).rowcount:
+        return
+    db.execute("""
+        INSERT INTO video_details (video_id, tags, comment_count) VALUES (?, ?, ?)
+        ON CONFLICT(video_id) DO UPDATE SET comment_count = coalesce(excluded.comment_count, comment_count),
+            tags = CASE WHEN excluded.tags = '[]' THEN tags ELSE excluded.tags END
+    """, (video_id, json.dumps(fields.get("tags", [])), fields.get("comment_count")))
+
+
 def save_related(db, video_id, rows):
     db.execute("DELETE FROM related_videos WHERE video_id = ?", (video_id,))
     db.execute("DELETE FROM related_channels WHERE video_id = ?", (video_id,))
@@ -211,6 +236,8 @@ def save_related(db, video_id, rows):
             VALUES (:source, :pos, :id, :title, :channel, :uploader_id, :channel_is_verified,
                 :topic, :duration, :view_count, :timestamp, :upload_date)
         """, {**summary(row), "source": video_id, "pos": pos, "id": key})
+        if details := listing_details(row):
+            db.execute("INSERT INTO related_details VALUES (?, ?, ?)", (video_id, pos, json.dumps(details)))
 
 
 def modified(path):

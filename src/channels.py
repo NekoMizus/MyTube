@@ -9,7 +9,7 @@ import requests
 from yt_dlp import YoutubeDL
 
 from .accounts import database, transaction
-from .catalog import CHANNEL_ID, flag, number, summary, text
+from .catalog import CHANNEL_ID, flag, number, save_listing_details, summary, text
 from .jobs import submit
 from . import nico_channels
 from .providers import listing_options, metadata, youtube_js
@@ -182,6 +182,7 @@ def save_uploads(db, key, entries):
             WHERE channel_id IS NULL OR channel_id = excluded.channel_id
         """, {**summary(raw), "id": video_id, "channel_id": key, "position": position,
               "description": text(raw.get("description"))})
+        save_listing_details(db, video_id, raw)
     # Unlisted or deleted uploads disappear from the list, but never remove a local copy.
     db.execute("""
         DELETE FROM thumbnails WHERE id IN (

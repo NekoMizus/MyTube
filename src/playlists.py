@@ -9,8 +9,9 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 from yt_dlp import YoutubeDL
 
 from .accounts import FormError, database, transaction
-from .catalog import CHANNEL_ID, number, summary, text
+from .catalog import CHANNEL_ID, number, save_listing_details, summary, text
 from .channels import cache_images
+from .features import sort_entries
 from .jobs import submit
 from .library import card, sync_library
 from .providers import listing_options, metadata, youtube_js
@@ -91,18 +92,19 @@ def save_listing(db, key, raw):
         channel_id = None
     db.execute("""
         INSERT INTO videos (id, title, channel, channel_id, uploader_id, topic, duration, view_count,
-                            timestamp, upload_date, description, like_count)
+                            timestamp, upload_date, description)
         VALUES (:id, :title, :channel, :channel_id, :uploader_id, :topic, :duration, :view_count,
-                :timestamp, :upload_date, :description, :like_count)
+                :timestamp, :upload_date, :description)
         ON CONFLICT(id) DO UPDATE SET title = coalesce(excluded.title, title),
             channel = coalesce(excluded.channel, channel), channel_id = coalesce(channel_id, excluded.channel_id),
             uploader_id = coalesce(excluded.uploader_id, uploader_id), topic = coalesce(excluded.topic, topic),
             duration = coalesce(excluded.duration, duration), view_count = coalesce(excluded.view_count, view_count),
             timestamp = coalesce(excluded.timestamp, timestamp), upload_date = coalesce(excluded.upload_date, upload_date),
-            description = coalesce(excluded.description, description), like_count = coalesce(excluded.like_count, like_count)
+            description = coalesce(excluded.description, description)
         WHERE NOT has_info
     """, {**summary(raw), "id": key, "channel": channel, "channel_id": channel_id,
-          "description": text(raw.get("description")), "like_count": number(raw.get("like_count"))})
+          "description": text(raw.get("description"))})
+    save_listing_details(db, key, raw)
 
 
 def replace_items(db, key, items):
@@ -259,15 +261,7 @@ def order_for(key, viewer):
 def ordered(items, key, *, shared=False):
     preference = None if shared else order_for(key, g.user["id"])
     preference = preference or order_for(key, 0)
-    if not preference or preference["mode"] == "source":
-        return items
-    mode = preference["mode"]
-    if mode == "custom":
-        ranks = {entry: index for index, entry in enumerate(json.loads(preference["sequence"]))}
-        return sorted(items, key=lambda item: ranks.get(item["entry_id"], len(ranks)))
-    field = "view_count" if mode == "popular" else "timestamp"
-    direction = 1 if mode == "oldest" else -1
-    return sorted(items, key=lambda item: (field not in item, direction * item.get(field, 0)))
+    return sort_entries(items, preference)
 
 
 @playlists.post("/playlists/<key>/order")

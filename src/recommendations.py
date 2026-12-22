@@ -9,6 +9,7 @@ from .accounts import FormError, database, transaction
 from .admin import admin
 from .catalog import CHANNEL_ID
 from .sources import VIDEO_ID
+from .rules import BASIC, OPTIONS, effective, policy_rows, save_policy, save_preferences
 
 recommendations = Blueprint("recommendations", __name__, url_prefix="/settings")
 
@@ -143,22 +144,46 @@ def managed_exclusions():
     return change_exclusions(managed_scope(request.form.get("scope", "")))
 
 
-@recommendations.get("/recommendations")
+@recommendations.route("/recommendations", methods=["GET", "POST"])
 def preferences():
-    return render_template("recommendations.html", scope=personal(),
-                           blocked=[row for row in exclusions() if row["visible"]])
+    if request.method == "POST":
+        try:
+            with transaction() as db:
+                save_preferences(db, request.form)
+        except FormError as error:
+            flash(str(error), "error")
+        else:
+            flash("Recommendation settings saved.")
+        return redirect(url_for("recommendations.preferences"))
+    advanced = database().execute("""
+        SELECT 1 FROM rule_preferences WHERE user_id = ? AND rule = 'advanced' AND points = 1
+    """, (g.user["id"],)).fetchone()
+    return render_template("recommendations.html", scope=personal(), limits=effective(), advanced=bool(advanced),
+                           options=OPTIONS, basic=BASIC, blocked=[row for row in exclusions() if row["visible"]])
 
 
-@admin.get("/algorithm")
+@admin.route("/algorithm", methods=["GET", "POST"])
 def algorithm():
     scope = managed_scope(request.args.get("scope", "all"))
+    if request.method == "POST":
+        try:
+            with transaction() as db:
+                save_policy(db, scope, request.form)
+        except FormError as error:
+            flash(str(error), "error")
+        else:
+            flash("Recommendation policy saved.")
+        return redirect(url_for("admin.algorithm", scope=scope))
     blocked = database().execute("SELECT * FROM exclusions WHERE scope = ? ORDER BY kind, label", (scope,))
-    return render_template("recommendations.html", scope=scope, choices=scope_options(),
-                           managed=True, blocked=blocked.fetchall())
+    rules = {key: row for (_, key), row in policy_rows([scope]).items()}
+    return render_template("recommendations.html", scope=scope, choices=scope_options(), limits=rules,
+                           options=OPTIONS, basic=BASIC, managed=True, blocked=blocked.fetchall())
 
 
 @recommendations.app_context_processor
 def feed_settings():
     if request.endpoint not in ("home", "watch") or not g.get("user"):
         return {}
-    return {"recommendation_settings": {"personal": any(row["scope"] == personal() for row in exclusions())}}
+    weights = {key: rule["value"] for key, rule in effective().items()}
+    return {"recommendation_settings": {"personal": any(row["scope"] == personal() for row in exclusions()),
+                                        "weights": weights}}

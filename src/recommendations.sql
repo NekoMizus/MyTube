@@ -19,3 +19,30 @@ CREATE TABLE IF NOT EXISTS related_channels (
     channel_id TEXT NOT NULL,
     PRIMARY KEY (video_id, position)
 );
+
+CREATE TABLE IF NOT EXISTS rule_policy (
+    scope TEXT NOT NULL,
+    rule TEXT NOT NULL,
+    enabled INTEGER NOT NULL CHECK(enabled IN (0, 1)),
+    minimum INTEGER NOT NULL,
+    maximum INTEGER NOT NULL,
+    PRIMARY KEY (scope, rule),
+    CHECK (minimum <= maximum)
+);
+CREATE TABLE IF NOT EXISTS rule_preferences (
+    user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    rule TEXT NOT NULL,
+    points INTEGER NOT NULL,
+    PRIMARY KEY (user_id, rule)
+);
+CREATE TRIGGER IF NOT EXISTS clean_category_rules AFTER DELETE ON categories BEGIN
+    DELETE FROM rule_policy WHERE scope = 'category:' || OLD.id;
+END;
+
+CREATE TABLE IF NOT EXISTS related_details (
+    video_id TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    details TEXT NOT NULL,
+    PRIMARY KEY (video_id, position),
+    FOREIGN KEY (video_id, position) REFERENCES related_videos ON DELETE CASCADE
+);

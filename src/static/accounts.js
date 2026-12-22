@@ -35,3 +35,17 @@ if (category) {
   category.onchange = showInheritance;
   showInheritance();
 }
+
+const advanced = document.querySelector('#ranking [name=advanced]');
+if (advanced) {
+  const weights = document.querySelectorAll('[data-weight]');
+  advanced.onchange = () => {
+    for (const input of weights) {
+      input.type = advanced.checked ? 'number' : 'range';
+      input.nextElementSibling.value = input.value;
+    }
+  };
+  for (const input of weights) {
+    input.oninput = () => input.nextElementSibling.value = input.value;
+  }
+}

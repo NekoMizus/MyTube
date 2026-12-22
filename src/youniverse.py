@@ -182,4 +182,4 @@ def seeded_listing(key):
         SELECT s.*, sc.name AS channel FROM seed_videos s
         LEFT JOIN seed_channels sc ON sc.id = s.channel_id WHERE s.id = ?
     """, (key,)).fetchone()
-    return dict(row) if row else None
+    return {**row, "tags": json.loads(row["tags"])} if row else None

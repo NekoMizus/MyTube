@@ -1,4 +1,4 @@
-import { hasHidden, hideOptions, restore, visible } from './discovery.js';
+import { hasHidden, hideOptions, restore, suggestions } from './discovery.js';
 import { $, data, el, icon, button, clock, compact, ago, menuItem, menu, modal, storage, storagePrefix, toast, search } from './ui.js';
 import { matches, setupHeader, setupTopicScroll, share, toggleList, addToPlaylist } from './browse.js';
 import { addChannel, discoverChannel, channelKey, channelUrl, isSubscribed, showProfile } from './channel.js';
@@ -288,7 +288,7 @@ function render() {
       break;
     default:
       heading = '';
-      items = videos.filter(visible);
+      items = suggestions(videos);
       if (topics.has(selected)) items = items.filter(v => v.topic === selected);
       else if (selected === 'Recently uploaded') items.sort(newest);
       else if (selected === 'Most viewed') items.sort((a,b) => (b.view_count || 0) - (a.view_count || 0));

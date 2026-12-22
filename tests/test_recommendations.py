@@ -71,3 +71,59 @@ class RecommendationTest(SignedInTest):
         self.assertIn("4" * 11, self.viewer.get(self.settings).text)
         post(self.client, self.admin, scope="category:1", action="remove", id=1)
         self.assertIn("2" * 11, self.ids(self.viewer))
+
+    def weights(self, client):
+        return page_data(client.get("/"), "recommendation")["weights"]
+
+    def test_policy_bounds_clamp_existing_settings_and_validate_changes(self):
+        policy = "/settings/algorithm"
+        post(self.viewer, self.settings, channel=19, tags=-6, advanced="on", history=4, random=1)
+        self.assertEqual(self.weights(self.viewer)["channel"], 19)
+        self.assertEqual(self.weights(self.viewer)["tags"], -6)
+        self.assertIn('name="channel" aria-label="Same channel" type="number"', self.viewer.get(self.settings).text)
+        post(self.client, policy, enabled_tags="deny", enabled_channel="allow", min_channel=-1, max_channel=12)
+        post(self.client, policy + "?scope=category:1", enabled_channel="allow", min_channel=0, max_channel=9)
+        post(self.client, policy + "?scope=user:2", enabled_channel="allow", max_channel=7, enabled_random="deny")
+        self.assertEqual(self.weights(self.viewer)["channel"], 7)
+        self.assertEqual(self.weights(self.viewer)["tags"], 0)
+        self.assertEqual(self.weights(self.viewer)["random"], 0)
+        self.assertEqual(self.weights(self.client)["tags"], 5)
+        self.assertIn("Disabled by admin", self.viewer.get(self.settings).text)
+        post(self.viewer, self.settings, history=12, channel=-1)
+        self.assertEqual(self.weights(self.viewer)["history"], 4)
+        post(self.viewer, self.settings, channel=2, tags=20)
+        self.assertEqual(self.weights(self.viewer)["channel"], 2)
+        self.assertEqual(self.weights(self.viewer)["tags"], 0)
+        post(self.client, policy, enabled_tags="inherit")
+        self.assertEqual(self.weights(self.viewer)["tags"], -6)
+        self.assertEqual(self.weights(self.client)["channel"], 6)
+
+    def test_ranking_fields_respect_permissions_and_playlist_order(self):
+        from src.accounts import database
+        self.client.get("/")
+        with self.app.app_context(), database() as db:
+            db.execute("INSERT INTO playlists (id, source, title) VALUES ('ytPL', 'yt', 'List')")
+            for n in range(1, 4):
+                key = str(n) * 11
+                db.execute("INSERT INTO playlist_items VALUES (?, 'ytPL', ?, ?)", (n, key, n))
+                db.execute("INSERT INTO comments (video_id, id, position, author, text) VALUES (?, 'c', 1, ?, ?)",
+                           (key, "anonymous author", "personal text"))
+            db.execute("UPDATE video_details SET tags = '[\"Music\"]', comment_count = 17 WHERE video_id = '11111111111'")
+            db.execute("UPDATE videos SET channel_follower_count = 125, like_count = 23")
+            db.execute("INSERT INTO playlist_orders VALUES ('ytPL', 0, 'custom', '[1,3,2]')")
+            db.execute("INSERT INTO playlist_orders VALUES ('ytPL', 2, 'source', '[]')")
+        page = self.viewer.get("/")
+        self.assertNotIn("anonymous author", page.text)
+        self.assertNotIn("personal text", page.text)
+        first, second = page_data(page)["videos"][:2]
+        self.assertEqual(first["tags"], ["Music"])
+        self.assertEqual(first["like_count"], 23)
+        self.assertEqual(first["channel_follower_count"], 125)
+        self.assertEqual(first["comment_count"], 17)
+        self.assertEqual(first["commenters"], second["commenters"])
+        self.assertEqual(first["playlists"], ["ytPL"])
+        self.assertEqual(first["next_ids"], [second["id"]])
+        self.assertEqual(page_data(self.client.get("/"))["videos"][0]["next_ids"], ["3" * 11])
+        with self.app.app_context(), database() as db:
+            db.execute("UPDATE users SET comments = 0 WHERE id = 2")
+        self.assertNotIn("commenters", page_data(self.viewer.get("/"))["videos"][0])

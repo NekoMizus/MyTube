@@ -9,6 +9,7 @@ from flask import current_app, request, url_for
 from .accounts import database
 from .catalog import (AUDIO, CAPTIONS, COMMENT_FLAGS, QUALITY, SUMMARY, import_library,
                       import_video, modified)
+from .features import attach_features
 from .recommendations import filter_suggestions
 from .sources import folder_name
 from .storage import storage_paths
@@ -62,6 +63,8 @@ def card(row, *, suggestion=False):
     item["title"] = item.get("title") or key
     item["channel"] = item.get("channel") or ("Local video" if local else "Nico" if key.startswith("nv:") else "YouTube")
     if suggestion:
+        if row["details"]:
+            item.update(json.loads(row["details"]))
         if row["channel_id"]:
             item["channel_id"] = row["channel_id"]
         item["thumbnail"] = (media_url(row["video_id"], row["thumbnail"]) if row["thumbnail"]
@@ -69,6 +72,8 @@ def card(row, *, suggestion=False):
         return item
     if row["channel_id"]:
         item["channel_id"] = row["channel_id"]
+    if row["channel_follower_count"] is not None:
+        item["channel_follower_count"] = row["channel_follower_count"]
     if row["cached_avatar"]:
         item["avatar"] = url_for("channels.thumbnail", key=row["channel_id"])
     elif row["avatar"]:
@@ -91,7 +96,8 @@ def add_suggestions(items, video_id=None):
                 AND id IN (SELECT id FROM related_videos WHERE video_id = ?)
         """, (video_id,))}
     for row in database().execute("""
-        SELECT r.*, f.filename AS thumbnail, rc.channel_id FROM related_videos r JOIN videos v ON v.id = r.video_id
+        SELECT r.*, f.filename AS thumbnail, rc.channel_id, rd.details FROM related_videos r JOIN videos v ON v.id = r.video_id
+        LEFT JOIN related_details rd ON rd.video_id = r.video_id AND rd.position = r.position
         LEFT JOIN related_channels rc ON rc.video_id = r.video_id AND rc.position = r.position
         LEFT JOIN video_files f ON f.video_id = r.video_id AND f.filename = 'related-' || r.id || '.jpg'
         WHERE (v.original IS NOT NULL OR v.has_info) AND (? IS NULL OR r.video_id = ?)
@@ -138,6 +144,7 @@ def home_data(*, allow_download, channel, query=None):
     videos = list(items.values())
     if not query and not channel and request.args.get("feed") not in ("history", "downloads", "subscriptions", "saved", "liked"):
         videos = filter_suggestions(videos)
+        attach_features(videos)
     return {"videos": videos, "channels": channels}
 
 
@@ -210,5 +217,7 @@ def watch_data(video_id, *, allow_download, allow_comments):
     """, (video_id, video_id))}
     if allow_download:
         add_suggestions(related, video_id)
+    suggestions = filter_suggestions(related.values())
+    attach_features([current, *suggestions])
     return {"video": current, "sources": sources, "tracks": tracks, "audio": audio,
-            "comments": comments, "related": filter_suggestions(related.values()), "has_info": bool(row["has_info"])}
+            "comments": comments, "related": suggestions, "has_info": bool(row["has_info"])}

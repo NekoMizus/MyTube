@@ -1,11 +1,12 @@
 import { $, menuItem, storage, toast } from './ui.js';
-import { channelKey } from './channel.js';
+import { rank, shuffle } from './ranking.js';
+import { channelKey, isSubscribed } from './channel.js';
 
 export const settings = JSON.parse($('#recommendation-data')?.textContent || '{}');
 const hidden = new Set(storage.get('dismissed', []));
 const muted = new Set();
 export const hasHidden = () => settings.personal || hidden.size > 0 || muted.size > 0;
-export const visible = item => !hidden.has(item.id) && !muted.has(channelKey(item));
+const visible = item => !hidden.has(item.id) && !muted.has(channelKey(item));
 
 async function change(body) {
   try {
@@ -54,4 +55,22 @@ export async function restore() {
     storage.set('dismissed', []);
     location.reload();
   }
+}
+
+let shuffled;
+
+export function suggestions(candidates, current = null) {
+  if (!current && settings.weights.random) {
+    shuffled ??= shuffle(candidates);
+    return shuffled.filter(visible);
+  }
+  const items = candidates.filter(visible);
+  const subscriptions = storage.get('subscriptions', []);
+  const state = {history:storage.get('history', []), liked:new Set(), partial:new Set(), subscribed:new Set()};
+  for (const item of items) {
+    if (!current && storage.get('rating:' + item.id, 0) === 1) state.liked.add(item.id);
+    if (storage.get('position:' + item.id, 0) > 0) state.partial.add(item.id);
+    if (isSubscribed(subscriptions, item)) state.subscribed.add(item.id);
+  }
+  return rank(items, settings.weights, state, current);
 }
