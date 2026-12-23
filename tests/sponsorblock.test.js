@@ -8,16 +8,42 @@ function player(t, fetch, values = {}) {
   const video = Object.assign(new EventTarget(), {duration:100, currentTime:0});
   const button = {hidden:true, dataset:{url:'/watch/11111111111/sponsors'}, matches:() => false};
   const seek = t.mock.fn(time => { video.currentTime = time; });
+  let ticks = [];
   const setting = createSponsorBlock(video, button, seek, {
     get:(key, fallback) => values[key] ?? fallback,
     set:(key, value) => { values[key] = value; }
-  });
+  }, positions => { ticks = positions; });
   function move(time, event = 'timeupdate') {
     video.currentTime = time;
     video.dispatchEvent(new Event(event));
   }
-  return {video, button, seek, move, request, setting};
+  return {video, button, seek, move, request, setting, get ticks() { return ticks; }};
 }
+
+test('Ticks mark each skippable start and follow duration and setting changes', async t => {
+  const segments = [
+    {start:0, end:3}, {start:12.5, end:20}, {start:18, end:24},
+    {start:40, end:60, duration:80}, {start:90, end:100.2}, {start:100, end:101}
+  ];
+  const view = player(t, () => Response.json({segments}));
+  await setImmediate();
+  assert.deepEqual(view.ticks, [0, 12.5, 90]);
+  view.move(17);
+  assert.equal(view.button.hidden, false);
+  view.setting.setEnabled(false);
+  assert.deepEqual(view.ticks, []);
+  assert.equal(view.button.hidden, true);
+  view.setting.setEnabled(true);
+  assert.deepEqual(view.ticks, [0, 12.5, 90]);
+  view.video.duration = NaN;
+  view.move(17, 'emptied');
+  assert.deepEqual(view.ticks, []);
+  view.video.duration = 80;
+  view.move(45, 'durationchange');
+  assert.deepEqual(view.ticks, [0, 15.625, 50]);
+  assert.equal(view.button.hidden, false);
+  assert.equal(view.request.mock.callCount(), 1);
+});
 
 test('Only a click skips the current sponsor, including overlaps and WebM rounding', async t => {
   const segments = [{start:5, end:11.2, duration:100}, {start:10, end:15.5, duration:0}, {start:22, end:30}];

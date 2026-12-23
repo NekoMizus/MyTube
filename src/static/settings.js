@@ -181,7 +181,15 @@ export function setupBookmarks(seek, feedback) {
 
 export function setupSponsorBlock(seek) {
   const button = $('#skip-sponsor');
-  if (button) sponsorBlock = createSponsorBlock(video, button, seek, storage);
+  if (!button) return;
+  const ticks = $('#sponsor-ticks');
+  sponsorBlock = createSponsorBlock(video, button, seek, storage, positions => {
+    ticks.replaceChildren(...positions.map(percent => {
+      const tick = el('i');
+      tick.style.left = percent + '%';
+      return tick;
+    }));
+  });
 }
 
 function settings() {

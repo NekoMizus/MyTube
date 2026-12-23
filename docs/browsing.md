@@ -188,8 +188,9 @@ Press **?** to see the keyboard shortcuts. Click the elapsed time to show the
 remaining time, or click the chapter name to browse chapters. Expand the
 description to open the time-linked transcript.
 
-On YouTube videos, reveal the controls during a marked sponsor segment and
-select **Skip sponsor** to jump to its end. Skipping is always manual.
+On YouTube videos, a small green tick on the seekbar marks the start of
+each sponsor segment. Reveal the controls during a sponsor and select
+**Skip sponsor** to jump to its end. Skipping is always manual.
 If no timings match or the service is unavailable, playback continues
 without the button.
 

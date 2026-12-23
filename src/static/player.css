@@ -62,6 +62,11 @@
 #segments i {display:block;height:100%;background:linear-gradient(to right,var(--accent) var(--played,0%),#ffffff9e var(--played,0%) var(--loaded,0%),#ffffff4a var(--loaded,0%))}
 #segments i:not(:last-child) {clip-path:inset(0 3px 0 0 round 1px)}
 #segments i:hover {transform:scaleY(1.35)}
+#sponsor-ticks {position:absolute;inset:0;pointer-events:none}
+#sponsor-ticks i {
+  position:absolute;top:50%;transform:translate(-50%,-50%);width:3px;height:10px;
+  border-radius:2px;background:#36e67a;box-shadow:0 0 0 1px #000b
+}
 #marker {position:absolute;left:var(--progress);top:50%;width:13px;height:13px;border-radius:50%;transform:translate(-50%,-50%);background:var(--accent);box-shadow:0 1px 3px #0005}
 #preview {position:absolute;bottom:24px;display:grid;justify-items:center;gap:3px;width:174px;transform:translateX(-50%);text-shadow:0 1px 3px #000,0 0 6px #000;font-size:13px;text-align:center;pointer-events:none}
 .tile {background-position:0 0;background-size:1000% auto;border-radius:7px}

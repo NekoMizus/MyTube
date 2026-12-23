@@ -1,19 +1,32 @@
-export function createSponsorBlock(video, button, seek, storage) {
+export function createSponsorBlock(video, button, seek, storage, drawTicks) {
   let enabled = storage.get('sponsorBlock', true) === true;
   let segments = [];
+  let ranges = [];
   let request;
 
-  function skipTarget() {
-    const {currentTime, duration} = video;
-    if (!enabled || video.ended || video.error || !Number.isFinite(duration)) return;
-    // WebM seeks can land just short of a boundary. Combine overlapping sponsors in start order.
-    let target = currentTime;
-    for (const segment of segments) {
-      if (segment.start > target + .002) break;
-      if (segment.duration && Math.abs(segment.duration - duration) > 1) continue;
-      if (segment.end <= duration + 1) target = Math.max(target, Math.min(segment.end, duration));
+  function rebuild() {
+    const {duration} = video;
+    ranges = [];
+    if (enabled && !video.error && Number.isFinite(duration) && duration > 0) {
+      // Use the same merged sponsors for the timeline and the skip button.
+      for (const segment of segments) {
+        if (segment.duration && Math.abs(segment.duration - duration) > 1) continue;
+        if (segment.start >= duration || segment.end > duration + 1) continue;
+        const end = Math.min(segment.end, duration);
+        const last = ranges.at(-1);
+        if (last && segment.start <= last.end + .002) last.end = Math.max(last.end, end);
+        else ranges.push({start:segment.start, end});
+      }
     }
-    if (target > currentTime + .002) return target;
+    drawTicks(ranges.map(range => 100 * range.start / duration));
+    update();
+  }
+
+  function skipTarget() {
+    if (video.ended) return;
+    // WebM seeks can land just short of a boundary.
+    const time = video.currentTime + .002;
+    return ranges.find(range => range.start <= time && time < range.end)?.end;
   }
 
   function update() {
@@ -37,7 +50,7 @@ export function createSponsorBlock(video, button, seek, storage) {
     } finally {
       if (!signal.aborted) request = null;
     }
-    update();
+    rebuild();
   }
 
   button.onclick = () => {
@@ -45,7 +58,8 @@ export function createSponsorBlock(video, button, seek, storage) {
     if (target) seek(target);
     update();
   };
-  for (const event of ['timeupdate', 'seeking', 'seeked', 'durationchange', 'ended', 'error', 'emptied']) {
+  for (const event of ['durationchange', 'error', 'emptied']) video.addEventListener(event, rebuild);
+  for (const event of ['timeupdate', 'seeking', 'seeked', 'ended']) {
     video.addEventListener(event, update);
   }
   load();
@@ -59,7 +73,7 @@ export function createSponsorBlock(video, button, seek, storage) {
         request?.abort();
         request = null;
       }
-      update();
+      rebuild();
     }
   };
 }
