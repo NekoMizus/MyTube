@@ -217,6 +217,16 @@ dialog::backdrop {background:#0009}
 .key-row {display:flex;gap:8px;justify-content:space-between;border-bottom:1px solid #444;padding:8px 0}
 kbd {font:500 14px Roboto,sans-serif;color:#ccc;white-space:nowrap}
 #panel {border:1px solid #444;border-radius:12px;overflow:hidden;margin-bottom:20px;background:var(--bg)}
+#playing-clip {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px;padding:12px;background:var(--chip);border-radius:12px}
+#playing-clip strong {overflow-wrap:anywhere}
+#playing-clip span {font-variant-numeric:tabular-nums;color:var(--muted)}
+#playing-clip a {margin-left:auto;display:flex;align-items:center}
+#clip-editor {padding:12px 16px 16px;margin-bottom:20px;border-radius:14px;border:1px solid #555;background:#1a1a1a;scroll-margin-block:68px}
+#clip-editor .panel-head {margin-bottom:12px}
+#clip-editor input[name=name] {display:block;width:100%;padding:10px;border-radius:8px;border:1px solid #aaa;margin:6px 0 16px;font-size:16px}
+#clip-editor p {color:var(--muted);font-size:13px}
+#clip-editor [role=alert] {color:#ffb6ab}
+#clip-editor [aria-busy=true] {opacity:.6}
 #panel .panel-head {padding:8px 12px 8px 16px;border-bottom:1px solid #333}
 .panel-content {position:relative;max-height:min(56vh,480px);overflow:auto;scrollbar-width:thin}
 .panel-content button {display:flex;width:100%;gap:12px;justify-content:flex-start;white-space:normal;text-align:left;padding:10px 14px}
@@ -254,10 +264,10 @@ kbd {font:500 14px Roboto,sans-serif;color:#ccc;white-space:nowrap}
   #watch,body.theater #watch {display:block;padding:16px 24px;max-width:900px;min-width:0}
   #stage {margin-bottom:14px}
   #related {margin:20px 0}
-  #watch:has(#panel:not([hidden])) {display:flex;flex-direction:column}
-  #watch:has(#panel:not([hidden])) #related {display:contents}
-  #watch:has(#panel:not([hidden])) #panel {order:-1}
-  #watch:has(#panel:not([hidden])) #stage {order:-2}
+  #watch:has(:is(#clip-editor,#panel):not([hidden])) {display:flex;flex-direction:column}
+  #watch:has(:is(#clip-editor,#panel):not([hidden])) #related {display:contents}
+  #panel,#clip-editor {order:-1}
+  #stage {order:-2}
   #topics {margin-top:20px}
   .rec-text strong {font-size:16px;line-height:22px}
 }

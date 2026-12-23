@@ -72,6 +72,7 @@ def account_data(db):
         "preferences": {"custom_css": style["css"] if style else "", "search_layout": search_layout()},
         "channel_bells": rows("SELECT channel_id, since, seen FROM channel_bells WHERE user_id = ? ORDER BY channel_id"),
         "playlists": owned_playlists(db, uid),
+        "clips": rows("SELECT id, name, video_id, start_ms, end_ms, created FROM clips WHERE user_id = ?"),
         "playlist_orders": orders,
         "recommendations": {
             "preferences": saved_preferences(),

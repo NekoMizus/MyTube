@@ -93,6 +93,12 @@
     </section>
   </div>
   <section id="details" aria-label="Video details">
+    {% if data.clip %}
+    <div id="playing-clip">
+      {{ icon("clip") }}<strong>{{ data.clip.name }}</strong><span></span>
+      <a class="pill" href="{{ video.url }}&amp;play=1">Watch full video</a>
+    </div>
+    {% endif %}
     <h1>{{ video.title }}</h1>
   {{ telemetry_notice() }}
     {% if download_id and video.local %}{% include "download.html" %}{% endif %}
@@ -111,6 +117,7 @@
           <button id="dislike" class="pill" aria-label="Dislike this video" title="I dislike this">{{ icon("like", "flip") }}</button>
         </div>
         <button class="pill" id="share">{{ icon("share") }}Share</button>
+        <button class="pill" id="clip" {% if not video.local %}hidden{% endif %}>{{ icon("clip") }}Clip</button>
         <button class="pill" id="save">{{ icon("save") }}<span>Save</span></button>
         <button class="pill circle" id="more" aria-label="More actions">{{ icon("more") }}</button>
       </div>
@@ -215,6 +222,21 @@
     {% endif %}
   </section>
   <aside id="related" aria-label="Related videos">
+    <section id="clip-editor" hidden>
+      <div class="panel-head">
+        <h2>Create clip</h2>
+        <button class="circle" aria-label="Close clip editor">{{ icon("close") }}</button>
+      </div>
+      <form>
+        <label>Clip name<input name="name" type="text" maxlength="100" required></label>
+        <p>Anyone with this link and library access can watch your clip.</p>
+        <p role="alert"></p>
+        <div class="range-actions">
+          <button type="button" class="pill">Preview</button>
+          <button class="pill white">Save clip</button>
+        </div>
+      </form>
+    </section>
     <section id="panel" hidden>
       <div class="panel-head"><h2></h2><button class="circle" aria-label="Close panel">{{ icon("close") }}</button></div>
       <div class="panel-content"></div>

@@ -44,3 +44,41 @@ class PlaybackTest(SignedInTest):
         post(self.client, "/settings/categories/1", name="Restricted")
         self.assertEqual(member.get(self.stats).status_code, 403)
         probe.assert_not_called()
+
+    def test_clip_shares_an_interval_without_copying_media_or_granting_management(self):
+        member = self.member()
+        fields = dict(video_id=self.key, name="A <great> moment", start_ms=1250, end_ms=3250)
+        before = list(self.root.rglob("*"))
+        response = post(self.client, "/clips", **fields)
+        self.assertEqual(response.status_code, 201)
+        link = response.json["url"]
+        self.assertEqual(list(self.root.rglob("*")), before)
+        self.assertIn("A &lt;great&gt; moment", self.client.get("/clips").text)
+        self.assertNotIn("A &lt;great&gt; moment", member.get("/clips").text)
+        page = member.get(link)
+        self.assertEqual(page.status_code, 200)
+        self.assertIn('id="playing-clip"', page.text)
+        self.assertIn('"start_ms": 1250', page.text)
+        self.assertIn('"end_ms": 3250', page.text)
+        self.assertNotIn("A <great>", page.text)
+        self.assertEqual(self.app.test_client().get(link).status_code, 302)
+        delete = "/clips/" + link.split("clip=")[1] + "/delete"
+        self.assertEqual(post(member, delete).status_code, 404)
+        self.assertEqual(post(member, "/settings/export").json["clips"], [])
+        self.assertEqual(post(self.client, "/settings/export").json["clips"][0]["start_ms"], 1250)
+        post(self.client, "/settings/categories/1", name="Restricted")
+        self.assertEqual(member.get(link).status_code, 403)
+        self.assertEqual(member.get("/clips").status_code, 403)
+        self.assertEqual(post(self.client, delete).status_code, 302)
+        self.assertEqual(self.client.get(link).status_code, 404)
+        self.assertEqual(self.base.with_suffix(".webm").read_bytes(), b"video")
+
+    def test_clips_require_csrf_a_local_source_and_a_valid_range(self):
+        fields = dict(video_id=self.key, name="Test clip", start_ms=0, end_ms=750)
+        self.assertEqual(self.client.post("/clips", data=fields).status_code, 403)
+        for change in [dict(name=" "), dict(name="x"*101), dict(start_ms=-1), dict(start_ms=751),
+                       dict(end_ms=0), dict(end_ms="nan"), dict(end_ms=120000)]:
+            self.assertEqual(post(self.client, "/clips", **{**fields, **change}).status_code, 400)
+        fields["video_id"] = "22222222222"
+        self.assertEqual(post(self.client, "/clips", **fields).status_code, 404)
+        self.assertEqual(post(self.client, "/settings/export").json["clips"], [])

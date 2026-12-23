@@ -3,7 +3,8 @@ import { addScore } from './score.js';
 import { attachVideoLink } from './score-navigation.js';
 import { setupScoreDetails } from './score-details.js';
 import { $, data, feedSettings, info, el, icon, button, clock, compact, ago, menuItem, menu, modal, storage, shortcuts } from './ui.js';
-import { seek, openPanel, goTo, setNext, setPlaybackMode, updateChapters } from './player.js';
+import { seek, openPanel, goTo, setNext, setPlaybackMode, updateChapters, segment } from './player.js';
+import { setupClipEditor } from './clips.js';
 import { updatePoster } from './settings.js';
 import { toggleStats } from './stats.js';
 import { setupHeader, setupTopicScroll, share, toggleSaved, savedItems, addToPlaylist } from './browse.js';
@@ -50,7 +51,8 @@ function rate(type) {
 $('#like').onclick = () => rate(1);
 $('#dislike').onclick = () => rate(-1);
 
-$('#share').onclick = () => share(info, info.local ? video : null);
+setupClipEditor(video, segment);
+$('#share').onclick = () => data.clip ? share(data.clip) : share(info, info.local ? video : null);
 $('#more').onclick = () => {
   const options = [menuItem('save',saved.includes(info.id) ? 'Remove from Watch later' : 'Save to Watch later',() => save(info)),
     menuItem('save','Save to playlist',() => addToPlaylist(info))];

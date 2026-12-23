@@ -63,7 +63,7 @@ def authenticate():
 def destination():
     # Keep shared video links and searches, including timestamps, on this server.
     target = request.args.get("next", "")
-    pages = ("/", "/watch", "/settings", "/settings/appearance", "/settings/search", "/playlist")
+    pages = ("/", "/watch", "/clips", "/settings", "/settings/appearance", "/settings/search", "/playlist")
     if target.isprintable() and target.partition("?")[0] in pages:
         return target
     if target.isprintable() and target.startswith(("/playlist/youtube/", "/playlist/nico/")):

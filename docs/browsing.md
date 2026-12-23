@@ -203,6 +203,13 @@ times or use the current position, then select **Loop section**. You can also
 press **[** at the start and **]** at the end. Press `\` or click the
 time range above the timeline to return to the regular playback mode.
 
+Select **Clip** below a video to save a named segment. Start with the
+current A–B loop or enter your own times, then choose **Preview** or
+**Save clip**. Copy the link to share it with another signed-in viewer
+with library access. The clip repeats until you choose **Watch full video**.
+**Your clips** lists your saved segments. Deleting a clip disables its
+link. Clips store timestamps and reuse the original media file.
+
 **Settings → Sleep timer** starts off. Pick a preset or enter 1 to 1,440
 minutes and select **Set**. The timer counts real time while the video plays
 at any speed. Pausing, buffering and seeking stop the countdown. It continues

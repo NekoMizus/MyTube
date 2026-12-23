@@ -21,6 +21,7 @@ async function refresh() {
     info.local = true;
     $('#video').src = data.sources[0].url;
     $('#controls').hidden = false;
+    $('#clip').hidden = false;
   }
   // Seek previews can finish after playback has already started.
   info.previews = updated.video.previews;

@@ -2,7 +2,7 @@ import { el, button, clock } from './ui.js';
 import { parseTime, validRange } from './segments.js';
 
 export function timestamp(time) {
-  const ms = Math.floor(time * 1000);
+  const ms = Math.floor(time * 1000 + 1e-6);
   return clock(ms / 1000) + (ms % 1000 ? '.' + String(ms % 1000).padStart(3, '0') : '');
 }
 

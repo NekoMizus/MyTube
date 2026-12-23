@@ -5,6 +5,7 @@ import { scoredLink } from './score-navigation.js';
 import { syncSidebar } from './sidebar.js';
 import { createScrollingComments } from './timed-comments.js';
 import { trackReplays } from './replays.js';
+import { timestamp } from './range-editor.js';
 
 const video = $('#video');
 const player = $('#player');
@@ -69,7 +70,7 @@ export const updateScrollingComments = scrollToggle &&
   createScrollingComments(video, $('#scrolling-comments'), scrollToggle, storage, data, feedback);
 
 function savePosition() {
-  if (!video.readyState) return;
+  if (!video.readyState || data.clip) return;
   storage.set(positionKey, video.ended || video.currentTime > duration() - 2 ? 0 : video.currentTime);
 }
 
@@ -376,7 +377,15 @@ const modes = [...auto.querySelectorAll('button')];
 const modeKey = data.playlist ? 'playlistPlaybackMode' : 'playbackMode';
 let playbackMode = storage.get(modeKey, data.playlist || storage.get('autoplay', false) ? 'autoplay' : 'off');
 if (!modes.some(item => item.dataset.mode === playbackMode)) playbackMode = 'off';
-const segment = setupLoop(seek, play, feedback, updatePlaybackMode);
+export const segment = setupLoop(seek, play, feedback, () => {
+  updatePlaybackMode();
+  if (data.clip && (segment.range?.start !== data.clip.start_ms / 1000 ||
+      segment.range?.end !== Math.min(video.duration, data.clip.end_ms / 1000))) {
+    $('#playing-clip').hidden = true;
+    data.clip = null;
+    history.replaceState(history.state, '', info.url);
+  }
+});
 
 function updatePlaybackMode() {
   video.loop = !segment.range && playbackMode === 'loop';
@@ -570,6 +579,15 @@ if (navigator.mediaSession) {
 const params = new URLSearchParams(location.search);
 function start() {
   setupSponsorBlock(seek);
+  if (data.clip) {
+    const start = data.clip.start_ms / 1000;
+    const end = Math.min(video.duration, data.clip.end_ms / 1000);
+    if (segment.set(start, end)) {
+      $('#playing-clip span').textContent = timestamp(start) + ' – ' + timestamp(end);
+      play();
+    } else feedback('Clip unavailable');
+    return;
+  }
   const time = pendingSeek ?? (params.has('t') ? parseFloat(params.get('t')) : storage.get(positionKey, 0));
   if (time > 0 && time < duration()) seek(time);
   if (params.has('play')) play();

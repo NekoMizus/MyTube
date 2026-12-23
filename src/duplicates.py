@@ -166,3 +166,4 @@ def merge_videos(db, keep, other):
     db.execute("UPDATE video_merges SET kept_id = ? WHERE kept_id = ?", (keep, other))
     db.execute("INSERT INTO video_merges (source_id, kept_id) VALUES (?, ?)", (other, keep))
     db.execute("UPDATE playlist_items SET video_id = ? WHERE video_id = ?", (keep, other))
+    db.execute("UPDATE clips SET video_id = ? WHERE video_id = ?", (keep, other))

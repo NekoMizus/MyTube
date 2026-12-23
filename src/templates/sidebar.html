@@ -16,6 +16,7 @@
     <h2>You</h2>
     <a href="/?feed=history" data-feed="history">{{ icon("history") }}History</a>
     <a href="/playlist"{% if request.blueprint == 'playlists' %} aria-current="page"{% endif %}>{{ icon("save") }}Playlists</a>
+    <a href="/clips"{% if request.endpoint == 'playback.clips' %} aria-current="page"{% endif %}>{{ icon("clip") }}Your clips</a>
     <a href="/?feed=saved" data-feed="saved">{{ icon("clock") }}Watch later</a>
     <a href="/?feed=liked" data-feed="liked">{{ icon("like") }}Liked videos</a>
     <a href="/?feed=downloads" data-feed="downloads">{{ icon("download") }}Downloads</a>

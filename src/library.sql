@@ -39,6 +39,19 @@ CREATE INDEX IF NOT EXISTS channel_uploads ON videos(channel_id, list_position);
 -- A local search can stop at the end of the requested page without sorting the catalog.
 CREATE INDEX IF NOT EXISTS library_order ON videos(original IS NULL, list_position IS NOT NULL, list_position, id);
 
+-- The random link identifies the interval. Playback still requires library access.
+CREATE TABLE IF NOT EXISTS clips (
+    id TEXT PRIMARY KEY NOT NULL,
+    user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    video_id TEXT NOT NULL REFERENCES videos ON DELETE CASCADE,
+    name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 100),
+    start_ms INTEGER NOT NULL CHECK (start_ms >= 0),
+    end_ms INTEGER NOT NULL CHECK (end_ms > start_ms),
+    created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS clips_by_user ON clips(user_id, created DESC);
+CREATE INDEX IF NOT EXISTS clips_by_video ON clips(video_id);
+
 -- Only channels with a bell need a history. Keep IDs through delistings so
 -- a returning upload never counts twice. Upload dates can be approximate.
 CREATE TABLE IF NOT EXISTS upload_events (

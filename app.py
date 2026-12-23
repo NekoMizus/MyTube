@@ -18,7 +18,7 @@ from src.jobs import DownloadQueue, init_jobs, submit
 from src.library import (canonical_id, first_video, home_data, index_download, init_library, library_choices,
                          preview_filename, sidebar_data, sync_library, watch_data)
 from src.notifications import init_notifications
-from src.playback import playback
+from src.playback import playback, shared_clip
 from src.playlists import playback as playlist_playback, playlists, refresh_playlist
 from src.prepare import VIDEOS
 from src.recommendations import init_recommendations, scoring_settings
@@ -176,6 +176,7 @@ def create_app(config=None):
             index_download(folder)
         can_download = "download" in g.permissions
         as_json = request.accept_mimetypes.best == "application/json"
+        clip = shared_clip(video_id, request.args["clip"]) if "clip" in request.args else None
         data = watch_data(video_id, allow_download=can_download, allow_comments="comments" in g.permissions,
                           player_only=as_json and request.args.get("player") == "1")
         if not data:
@@ -185,6 +186,8 @@ def create_app(config=None):
         data["needs_thumbnail"] = can_download and complete and (not image or image.endswith(".poster.webp"))
         if as_json:
             return {"user": g.user["id"], **data}
+        if clip:
+            data["clip"] = clip
         data["playlist"] = playlist_playback(request.args.get("list"), video_id)
         return render_template("watch.html", data=data,
                                download_id=video_id if can_download and not complete else None)
