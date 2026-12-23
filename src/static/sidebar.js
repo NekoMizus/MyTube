@@ -88,5 +88,11 @@ function pageDirectory() {
 }
 
 setupSidebar();
+const autoMini = $('#auto-mini');
+if (autoMini) {
+  $('#playback-settings').hidden = false;
+  autoMini.checked = storage.get('autoMini', false) === true;
+  autoMini.onchange = () => storage.set('autoMini', autoMini.checked);
+}
 export const directory = pageDirectory();
 renderChannels(directory);

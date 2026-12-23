@@ -98,8 +98,14 @@ def create_app(config=None):
             response.cache_control.no_store = True
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
+        # Only the signed-in app's browsing views can sit behind a miniplayer.
+        embedded = (g.get("user") and "watch" in g.permissions and response.mimetype == "text/html"
+                    and (request.endpoint in ("home", "playback.clips") or request.blueprint == "playlists"
+                         or request.path.startswith("/settings"))
+                    and (request.headers.get("Sec-Fetch-Dest") == "iframe" or request.args.get("_mini") == "1"))
+        ancestors = "'self'" if embedded else "'none'"
         response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; media-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; "
+            f"default-src 'self'; media-src 'self' blob:; object-src 'none'; frame-ancestors {ancestors}; "
             "base-uri 'none'; form-action 'self'; "
             "style-src 'self' 'unsafe-inline'; img-src 'self' https://i.ytimg.com "
             "https://yt3.ggpht.com https://yt3.googleusercontent.com "

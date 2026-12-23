@@ -327,6 +327,7 @@ function settings() {
     toggle('audio','Stable volume',storage.get('stable',false),stableVolume),
     sleepSection,
     loopSection,
+    toggle('mini','Automatic miniplayer',storage.get('autoMini',false) === true, enabled => storage.set('autoMini',enabled)),
     ...(sponsorBlock ? [toggle('next','SponsorBlock',sponsorBlock.enabled,sponsorBlock.setEnabled)] : []),
     section('volume','Audio track',audio[currentAudio() + 1][1], () => submenu('Audio track', audio, currentAudio(), changeAudio)),
     section('cc','Subtitles/CC',subtitles[currentTrack() + 1][1], () => submenu('Subtitles/CC', subtitles, currentTrack(), changeCaptions, note)),

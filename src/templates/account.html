@@ -12,6 +12,15 @@
 {% if g.admin %}
 <p>The first account has full access. Its credentials and permissions are locked.</p>
 {% endif %}
+{% if "watch" in g.permissions %}
+<section id="playback-settings" hidden>
+  <h2>Playback</h2>
+  <label class="row">
+    <span><strong>Automatic miniplayer</strong><br>Keep the video in the corner when browsing other pages in this tab.</span>
+    <input type="checkbox" id="auto-mini">
+  </label>
+</section>
+{% endif %}
 <section>
   <h2>Your permissions</h2>
   {% for key, (name, detail) in permissions.items() %}

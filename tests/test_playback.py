@@ -23,6 +23,18 @@ class PlaybackTest(SignedInTest):
         signup(member, "member", "open")
         return member
 
+    def test_miniplayer_allows_only_same_origin_browsing_views(self):
+        def policy(path, embedded=True):
+            headers = {"Sec-Fetch-Dest": "iframe"} if embedded else {}
+            return self.client.get(path, headers=headers).headers["Content-Security-Policy"]
+
+        for path in ("/", "/settings", "/clips", "/playlist"):
+            self.assertIn("frame-ancestors 'self'", policy(path))
+            self.assertIn("frame-ancestors 'none'", policy(path, False))
+        self.assertIn("frame-ancestors 'self'", policy("/?_mini=1", False))
+        self.assertIn("frame-ancestors 'none'", policy(self.watch))
+        self.assertIn("frame-ancestors 'none'", policy("/login"))
+
     @patch("src.playback.subprocess.run")
     def test_stats_probe_only_selected_playback_files(self, run):
         run.return_value.stdout = json.dumps({"streams": [

@@ -6,6 +6,7 @@ import { syncSidebar } from './sidebar.js';
 import { createScrollingComments } from './timed-comments.js';
 import { trackReplays } from './replays.js';
 import { timestamp } from './range-editor.js';
+import { setupMiniplayer } from './miniplayer.js';
 
 const video = $('#video');
 const player = $('#player');
@@ -321,12 +322,15 @@ function toggleTheater() {
   setTheater(!document.body.classList.contains('theater'));
   window.scrollTo(0,0);
 }
-function toggleMini() {
-  if (isFull()) return;
+const mini = setupMiniplayer(active => {
+  closeSettings();
   setTheater(false);
-  const active = document.body.classList.toggle('mini');
+  document.body.classList.toggle('mini', active);
   control('#mini',active ? 'exit' : 'mini',active ? 'Expand (i)' : 'Miniplayer (i)');
   if (!active) window.scrollTo(0,0);
+});
+function toggleMini() {
+  if (!isFull()) mini.toggle();
 }
 const isFull = () => document.fullscreenElement === player || player.classList.contains('expanded');
 function fullChanged() {
@@ -383,7 +387,7 @@ export const segment = setupLoop(seek, play, feedback, () => {
       segment.range?.end !== Math.min(video.duration, data.clip.end_ms / 1000))) {
     $('#playing-clip').hidden = true;
     data.clip = null;
-    history.replaceState(history.state, '', info.url);
+    mini.changeWatchUrl(info.url);
   }
 });
 
@@ -411,6 +415,7 @@ export function setNext(item) {
 export function goTo(item, url) {
   if (!item) return;
   savePosition();
+  mini.next(item.id);
   try { sessionStorage.setItem(storagePrefix + 'previousVideo', info.url); }
   catch { /* Navigation also works without browser storage. */ }
   location.assign(scoredLink(item, (url || item.url) + '&play=1'));

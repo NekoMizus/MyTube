@@ -188,6 +188,13 @@ Press **?** to see the keyboard shortcuts. Click the elapsed time to show the
 remaining time, or click the chapter name to browse chapters. Expand the
 description to open the time-linked transcript.
 
+Press **i** or select **Miniplayer** to keep watching in the corner while
+you browse Home, search, playlists, clips or settings. Press **i** again
+to expand, or close the miniplayer to stop playback. Opening another video
+replaces the current one. **Automatic miniplayer** starts off. Turn it on
+in the player settings or **Settings → Account → Playback** to minimize
+when you follow a link in this tab.
+
 In supported browsers, **Picture in picture** opens a floating video window
 above other tabs and apps. Click the button again to bring it back.
 
