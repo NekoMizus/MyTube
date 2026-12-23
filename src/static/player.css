@@ -139,6 +139,17 @@
 .idle #captions {bottom:6%}
 #feedback,#buffering {position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);background:#000a;border-radius:42px;display:flex;align-items:center;gap:10px;padding:16px;pointer-events:none;font-size:16px;font-weight:500}
 #feedback .icon {width:32px;height:32px}
+#nerd-stats {
+  position:absolute;z-index:3;top:10px;left:10px;max-width:calc(100% - 20px);max-height:calc(100% - 84px);
+  overflow:auto;scrollbar-width:thin;background:#0b0b0bec;border-radius:6px;user-select:text;
+  font:clamp(10px,1.45cqw,13px)/1.55 monospace;color:#fff;
+}
+#nerd-stats dl {margin:0;display:grid;grid-template-columns:auto 1fr;column-gap:12px;padding:10px 38px 10px 12px}
+#nerd-stats dt {text-align:right;color:#ddd;white-space:nowrap}
+#nerd-stats dd {margin:0;overflow-wrap:anywhere}
+#nerd-stats button {position:absolute;right:3px;top:3px;width:30px;height:30px}
+#nerd-stats .icon {width:18px;height:18px}
+#player .context {max-height:95%;max-width:95%;min-width:170px;font-size:13px}
 #buffering {width:52px;height:52px;margin:-26px;border:5px solid white;border-right-color:transparent;background:none;animation:spin .75s infinite linear}
 @keyframes spin {to {transform:rotate(360deg)}}
 #ending {position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 10% var(--height);gap:14px;text-align:center;background:#000c}
@@ -219,6 +230,7 @@ body.mini #details {grid-row:1/3}
   #time {font-size:10px;letter-spacing:-.25px}
 }
 @container player (max-width:370px) {
+  #nerd-stats {max-height:calc(100% - 96px)}
   #time {position:absolute;bottom:calc(100% + 18px);left:0;background:#0009;padding:0 6px;border-radius:5px;height:24px;font-size:11px}
   #controls:has(#preview:not([hidden])) #time {visibility:hidden}
 }

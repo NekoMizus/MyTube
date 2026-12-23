@@ -140,6 +140,13 @@ export function changeAudio(index) {
 }
 
 export const currentTrack = () => selected;
+export function volumeStats() {
+  const output = dubbed || video;
+  const volume = output.muted ? 0 : Math.round(output.volume * 100);
+  const normalized = storage.get('stable', false) && compressor
+    ? Math.round(volume * 1.6 * 10 ** (compressor.reduction / 20)) + '%' : 'Off';
+  return volume + '% / ' + normalized;
+}
 export const currentAudio = () => data.audio.findIndex(track => track.url === dubbed?.getAttribute('src'));
 
 changeCaptions(-1);

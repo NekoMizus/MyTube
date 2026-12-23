@@ -18,7 +18,8 @@ from src.jobs import DownloadQueue, init_jobs, submit
 from src.library import (canonical_id, first_video, home_data, index_download, init_library, library_choices,
                          preview_filename, sidebar_data, sync_library, watch_data)
 from src.notifications import init_notifications
-from src.playlists import playback, playlists, refresh_playlist
+from src.playback import playback
+from src.playlists import playback as playlist_playback, playlists, refresh_playlist
 from src.prepare import VIDEOS
 from src.recommendations import init_recommendations, scoring_settings
 from src.search import results, search
@@ -52,6 +53,7 @@ def create_app(config=None):
     app.register_blueprint(admin)
     app.register_blueprint(channels)
     app.register_blueprint(playlists)
+    app.register_blueprint(playback)
     app.register_blueprint(search)
     app.post("/duplicates")(report_duplicate)
     app.post("/duplicates/channels")(report_channel)
@@ -183,7 +185,7 @@ def create_app(config=None):
         data["needs_thumbnail"] = can_download and complete and (not image or image.endswith(".poster.webp"))
         if as_json:
             return {"user": g.user["id"], **data}
-        data["playlist"] = playback(request.args.get("list"), video_id)
+        data["playlist"] = playlist_playback(request.args.get("list"), video_id)
         return render_template("watch.html", data=data,
                                download_id=video_id if can_download and not complete else None)
 

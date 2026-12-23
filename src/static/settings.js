@@ -3,6 +3,7 @@ import { language, currentTrack, currentAudio, changeAudio, changeCaptions, stab
 import { createSleepTimer, maxMinutes } from './sleep-timer.js';
 import { rangeEditor, timestamp } from './range-editor.js';
 import { createSegmentLoop } from './segments.js';
+import { toggleStats } from './stats.js';
 import { createSponsorBlock } from './sponsorblock.js';
 
 const video = $('#video');
@@ -331,6 +332,10 @@ function settings() {
     section('cc','Subtitles/CC',subtitles[currentTrack() + 1][1], () => submenu('Subtitles/CC', subtitles, currentTrack(), changeCaptions, note)),
     bookmarkSection,
     section('speed','Playback speed',speedName(video.playbackRate),speedMenu),
+    menuItem('chart', $('#nerd-stats').hidden ? 'Stats for nerds' : 'Hide stats for nerds', () => {
+      closeSettings();
+      toggleStats();
+    }),
     section('quality','Quality',activeQuality(), () => submenu('Quality', qualityOptions, quality, setQuality))
   );
   gear.setAttribute('aria-expanded', 'true');

@@ -52,7 +52,7 @@ def authenticate():
             abort(401)
         endpoint = "auth.signup" if signup_mode() == "setup" else "auth.login"
         return redirect(url_for(endpoint, next=request.full_path.rstrip("?")))
-    library = request.blueprint in ("channels", "jobs", "playlists", "notifications", "search") or request.endpoint in (
+    library = request.blueprint in ("channels", "jobs", "playlists", "playback", "notifications", "search") or request.endpoint in (
         "home", "watch", "media", "download_video")
     if library and "watch" not in g.permissions:
         if request.endpoint in ("home", "watch"):

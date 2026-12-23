@@ -5,6 +5,7 @@ import { setupScoreDetails } from './score-details.js';
 import { $, data, feedSettings, info, el, icon, button, clock, compact, ago, menuItem, menu, modal, storage, shortcuts } from './ui.js';
 import { seek, openPanel, goTo, setNext, setPlaybackMode, updateChapters } from './player.js';
 import { updatePoster } from './settings.js';
+import { toggleStats } from './stats.js';
 import { setupHeader, setupTopicScroll, share, toggleSaved, savedItems, addToPlaylist } from './browse.js';
 import { isSubscribed, setupSubscription } from './channel.js';
 import { channelDirectory, channelUrl } from './directory.js';
@@ -57,6 +58,7 @@ $('#more').onclick = () => {
     const download = menuItem('download','Download',data.sources[0].url);
     download.download = '';
     options.push(download, menuItem('loop', video.loop ? 'Turn off loop' : 'Loop', () => setPlaybackMode(video.loop ? 'off' : 'loop')));
+    options.push(menuItem('chart', 'Stats for nerds', toggleStats));
   }
   if (data.tracks.length) options.push(menuItem('cc','Show transcript',() => openPanel('Transcript')));
   options.push(menuItem('duplicates', 'Report as duplicate', () => withLibrary(reportDuplicate)));

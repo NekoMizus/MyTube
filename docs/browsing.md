@@ -191,6 +191,13 @@ description to open the time-linked transcript.
 In supported browsers, **Picture in picture** opens a floating video window
 above other tabs and apps. Click the button again to bring it back.
 
+Right-click the video or open **Settings → Stats for nerds** for live
+playback details. The sCPN identifies this playback locally. Codec and color
+details come from FFprobe. Connection speed uses completed media transfers
+when available. Network activity covers the last update. **≈** marks an
+estimate from the browser or buffer. **Mystery Text** shows playback state,
+time, rate and the browser's media readiness and network codes.
+
 To repeat part of a video, open **Settings → A–B loop**. Enter start and end
 times or use the current position, then select **Loop section**. You can also
 press **[** at the start and **]** at the end. Press `\` or click the

@@ -29,6 +29,10 @@
       <div id="buffering" hidden></div>
       <div id="ending" hidden></div>
       <div id="screen-title">{{ video.title }}</div>
+      <aside id="nerd-stats" aria-label="Stats for nerds" hidden>
+        <button class="circle" aria-label="Close stats">{{ icon("close") }}</button>
+        <dl></dl>
+      </aside>
       <div id="controls" {% if not video.local %}hidden{% endif %}>
         <button id="stop-loop" class="pill" aria-label="Clear A–B loop" hidden>
           {{ icon("ab") }}<span></span>{{ icon("close") }}
