@@ -13,10 +13,11 @@ autoplay use the top suggestion unless a playlist supplies the queue.
 
 ## Hover previews
 
-Hover over a downloaded video’s thumbnail on Home or Watch to play it
-without sound. Move away or press **Esc** to stop. Hovering leaves your
-watch history and saved position unchanged. Suggestions without a local
-video keep their still image.
+Hover over a downloaded video’s thumbnail to play it without sound.
+Previews work on Home, in Downloads and other library feeds, on channel
+pages, in search results and beside the Watch player. Move away or press
+**Esc** to stop. Hovering leaves your watch history and saved position
+unchanged. Suggestions without a local video keep their still image.
 
 Both options under **Settings → Recommendations** start on for your account.
 

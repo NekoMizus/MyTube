@@ -28,13 +28,16 @@ export function scoredLink(item, url, newTab = false) {
   } catch { return url; }
 }
 
-export function attachRecommendationLink(item, link, thumbnail, navigate) {
-  if (thumbnail && item.local && feedSettings.hover_previews) attachPreview(thumbnail, item.id);
+export function attachVideoLink(item, link, thumbnail, navigate) {
+  const preview = thumbnail && item.local && feedSettings.hover_previews;
+  if (preview) attachPreview(thumbnail, item.id);
+  const resume = preview && feedSettings.resume_previews;
+  if (!resume && !navigate && !explanations.has(item)) return;
   const url = link.href;
   function prepare(event) {
     const newTab = event.type !== 'click' || event.ctrlKey || event.metaKey || event.shiftKey;
     if (event.altKey || event.defaultPrevented) return;
-    const destination = feedSettings.resume_previews ? previewUrl(url, event.target) : url;
+    const destination = resume ? previewUrl(url, event.target) : url;
     if (!newTab && navigate) {
       event.preventDefault();
       navigate(item, destination);

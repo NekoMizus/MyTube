@@ -1,5 +1,5 @@
 import { addScore } from './score.js';
-import { attachRecommendationLink } from './score-navigation.js';
+import { attachVideoLink } from './score-navigation.js';
 import { hideOptions } from './discovery.js';
 import { el, icon, button, clock, compact, ago, menuItem, menu, storage, watchHistory } from './ui.js';
 import { searchLink, share, toggleSaved, addToPlaylist } from './browse.js';
@@ -35,9 +35,9 @@ export function videoCard(item, saved, feed, render, sourceLabel) {
   const title = el('a','title',item.title);
   title.href = imageLink.href;
   title.title = imageLink.title || item.title;
+  attachVideoLink(item, imageLink, thumbnail);
   if (feed === 'home') {
-    attachRecommendationLink(item, imageLink, thumbnail);
-    attachRecommendationLink(item, title);
+    attachVideoLink(item, title);
     addScore(item, thumbnail, title);
   }
   const author = el('a','author',item.channel);

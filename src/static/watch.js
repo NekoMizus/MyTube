@@ -1,6 +1,6 @@
 import { hasHidden, hideOptions, suggestions } from './discovery.js';
 import { addScore } from './score.js';
-import { attachRecommendationLink } from './score-navigation.js';
+import { attachVideoLink } from './score-navigation.js';
 import { setupScoreDetails } from './score-details.js';
 import { $, data, feedSettings, info, el, icon, button, clock, compact, ago, menuItem, menu, modal, storage, shortcuts } from './ui.js';
 import { seek, openPanel, goTo, setNext, setPlaybackMode, updateChapters } from './player.js';
@@ -169,7 +169,7 @@ function recommendation(item) {
   const link = el('a','',thumbnail,copy);
   link.href = item.url;
   link.title = item.title;
-  attachRecommendationLink(item, link, thumbnail, goTo);
+  attachVideoLink(item, link, thumbnail, goTo);
   addScore(item, thumbnail, link);
   const actions = button('More options for ' + item.title,() => {
     menu(actions,menuItem('save',saved.includes(item.id) ? 'Remove from Watch later' : 'Save to Watch later',() => save(item)),
