@@ -28,7 +28,7 @@ export function completion(video) {
     meaningful:played >= Math.min(30, video.duration / 2)};
 }
 
-export function track(video, data, settings, storage) {
+export function track(video, data, settings, storage, signal) {
   const grants = settings.tracking;
   if (!grants || !Object.keys(grants).length) return;
   const id = data.video.id;
@@ -63,7 +63,7 @@ export function track(video, data, settings, storage) {
   if (grants.sentiment) {
     document.addEventListener('local-comment', ({detail}) => {
       send(detail.id, {sentiment:detail.text ? sentiment(detail.text, settings.lexicon) : null});
-    });
+    }, {signal});
   }
 
   video.addEventListener('playing', () => {
@@ -90,7 +90,7 @@ export function track(video, data, settings, storage) {
       }
       send(sample, signals);
     }
-    for (const event of ['timeupdate', 'pause', 'ended']) video.addEventListener(event, update);
-    window.addEventListener('pagehide', update);
-  }, {once:true});
+    for (const event of ['timeupdate', 'pause', 'ended']) video.addEventListener(event, update, {signal});
+    window.addEventListener('pagehide', update, {signal});
+  }, {once:true, signal});
 }

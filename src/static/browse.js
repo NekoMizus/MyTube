@@ -3,6 +3,24 @@ import { $, data, info, feedSettings, el, icon, button, menu, menuItem, modal, c
 import { addChannel, refreshSubscription } from './channel.js';
 import { setupNotifications } from './notifications.js';
 
+export function setupRating(info) {
+  let rating = storage.get('rating:' + info.id,0);
+  function rate(type) {
+    if (type) {
+      rating = type === rating ? 0 : type;
+      storage.set('rating:' + info.id, rating);
+    }
+    $('#like').ariaPressed = String(rating === 1);
+    $('#dislike').ariaPressed = String(rating === -1);
+    const count = (info.like_count || 0) + Number(rating === 1);
+    $('#like span').textContent = count ? new Intl.NumberFormat('en-US', {notation:'compact'}).format(count) : 'Like';
+    $('#like').title = count.toLocaleString('en-US') + ' likes';
+  }
+  $('#like').onclick = () => rate(1);
+  $('#dislike').onclick = () => rate(-1);
+  rate();
+}
+
 export function toggleSaved(saved, item) {
   const index = saved.indexOf(item.id);
   if (index >= 0) saved.splice(index, 1);
@@ -12,8 +30,8 @@ export function toggleSaved(saved, item) {
   // fields needed when this remote video is missing from a later page.
   const cards = storage.get('saved-cards', []).filter(card => card?.id !== item.id);
   if (index < 0 && !item.local) {
-    const { id, title, channel, channel_id, uploader_id, unknown_channel, duration, view_count, timestamp } = item;
-    cards.push({ id, title, channel, channel_id, uploader_id, unknown_channel, duration, view_count, timestamp });
+    const { id, title, channel, channel_id, uploader_id, unknown_channel, duration, view_count, timestamp, is_short } = item;
+    cards.push({ id, title, channel, channel_id, uploader_id, unknown_channel, duration, view_count, timestamp, is_short });
   }
   storage.set('saved-cards', cards);
   toast(index < 0 ? 'Saved to Watch later' : 'Removed from Watch later');
@@ -75,7 +93,9 @@ function matches(list, text) {
   });
 }
 
-export const searchLink = url => feedSettings.tracking?.conversion ? url + '&from_search=1' : url;
+export const videoLink = item => item.is_short ? '/shorts/' + item.id : item.url;
+export const searchLink = url => feedSettings.tracking?.conversion ?
+  url + (url.includes('?') ? '&' : '?') + 'from_search=1' : url;
 
 export function setupHeader(list) {
   setupNotifications(refreshSubscription);
@@ -100,7 +120,7 @@ export function setupHeader(list) {
       item.type = 'button';
       return item;
     }));
-    suggestions.append(...results.map(v => menuItem('search',v.title,searchLink(v.url))));
+    suggestions.append(...results.map(v => menuItem('search',v.title,searchLink(videoLink(v)))));
     if ($('#create') && !results.length && /^(?:[a-zA-Z0-9_-]{11}|(?:nv:)?[a-z]{2}\d{1,18})$/.test(text)) {
       suggestions.append(menuItem('download','Download and watch ' + text, searchLink('/watch?v=' + text)));
     }
@@ -183,7 +203,7 @@ export function setupHeader(list) {
     }
     action(videos);
   }
-  if (info || $('#search-results')) query.addEventListener('focus', () => withLibrary(() => {
+  if (info || $('#search-results, #shorts')) query.addEventListener('focus', () => withLibrary(() => {
     if (document.activeElement === query) query.oninput();
   }), {once:true});
   return withLibrary;

@@ -79,7 +79,7 @@ export function renderChannels({ channel, channels, avatar }) {
 
 function pageDirectory() {
   if (info) return channelDirectory(data.channels, [info, ...data.related]);
-  if ($('#home')) {
+  if ($('#home') || $('#shorts')) {
     const channel = new URLSearchParams(location.search).get('channel')?.trim();
     return channelDirectory(data.channels, data.videos, channel);
   }

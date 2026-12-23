@@ -227,7 +227,7 @@ def scoring_settings(rules=None, *, watch=False):
 
 @recommendations.app_context_processor
 def feed_settings():
-    if request.endpoint not in ("home", "watch") or not g.get("user"):
+    if request.endpoint not in ("home", "watch", "playback.shorts") or not g.get("user"):
         return {}
     values = saved_preferences()
     rules = effective(values)
@@ -241,7 +241,7 @@ def feed_settings():
         "tracking": {key: rule["tracking"] for key, rule in rules.items() if rule.get("tracking")},
         "pending": any(rule.get("mode") == "pending" for rule in rules.values())
     }
-    if request.endpoint == "watch":
+    if request.endpoint in ("watch", "playback.shorts"):
         settings["rule_descriptions"] = {key: rule.description for key, rule in (BASIC | TELEMETRY).items()}
         if "sentiment" in settings["tracking"]:
             settings["lexicon"] = SENTIMENT

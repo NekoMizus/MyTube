@@ -23,6 +23,8 @@ def init_library(app):
     with app.app_context():
         database().executescript(Path(__file__).with_suffix(".sql").read_text(encoding="utf-8"))
         with transaction() as db:
+            if not any(row["name"] == "is_short" for row in db.execute("PRAGMA table_info(videos)")):
+                db.execute("ALTER TABLE videos ADD COLUMN is_short INTEGER")
             if not any(row["name"] == "playback_time" for row in db.execute("PRAGMA table_info(comments)")):
                 db.execute("ALTER TABLE comments ADD COLUMN playback_time REAL")
             if not any(row["name"] == "live_chat" for row in db.execute("PRAGMA table_info(imports)")):
@@ -88,6 +90,8 @@ def card(row, *, suggestion=False):
     key = row["id"]
     local = not suggestion and bool(row["original"])
     item.update(id=key, url=url_for("watch", v=key), local=local)
+    if "is_short" in row.keys() and row["is_short"]:
+        item["is_short"] = True
     item["title"] = item.get("title") or key
     if row["channel_id"]:
         item["channel_id"] = row["channel_id"]
@@ -154,7 +158,8 @@ def library_cards(allow_download, *, matches=None):
                 WHERE matches_query(c.title, c.channel, c.topic, c.id, c.uploader_id)))
         """
     return db.execute(f"""
-        SELECT * FROM library_pages WHERE ({VISIBLE_CARDS}) {match}
+        SELECT *, (SELECT is_short FROM videos WHERE id = library_pages.id) AS is_short
+        FROM library_pages WHERE ({VISIBLE_CARDS}) {match}
         ORDER BY original IS NULL, list_position IS NOT NULL, list_position, id
     """, (allow_download,))
 
@@ -308,6 +313,7 @@ def library_choices(allow_download):
     fields = ("id", "channel", "uploader_id", "channel_id", "topic", "timestamp")
     for row in library_cards(allow_download):
         yield {**{field: row[field] for field in fields if row[field] is not None},
+               **({"is_short": True} if row["is_short"] else {}),
                "title": row["title"] or row["id"], "local": bool(row["original"]),
                "url": url_for("watch", v=row["id"])}
 
@@ -336,7 +342,7 @@ def read_comments(video_id):
 
 
 WATCH_FIELDS = """
-    SELECT c.*, v.description, v.like_count, v.fps, v.height, v.language, d.tags, d.comment_count
+    SELECT c.*, v.description, v.like_count, v.fps, v.height, v.language, v.is_short, d.tags, d.comment_count
     FROM video_cards c JOIN videos v USING (id) LEFT JOIN video_details d ON d.video_id = v.id
 """
 
@@ -351,7 +357,7 @@ def watch_card(row):
     return item
 
 
-def watch_data(video_id, *, allow_download, allow_comments, player_only=False):
+def watch_data(video_id, *, allow_download, allow_comments, player_only=False, short=False):
     db = database()
     row = db.execute(WATCH_FIELDS + " WHERE c.id = ?", (video_id,)).fetchone()
     if not allow_download and (not row or not row["original"]):
@@ -377,6 +383,9 @@ def watch_data(video_id, *, allow_download, allow_comments, player_only=False):
             "has_info": bool(row and row["has_info"])}
     if player_only:
         # The details are already on screen. Avoid resending comments and recommendations.
+        return data
+    if short:
+        data["comments"] = read_comments(video_id) if allow_comments else []
         return data
     data["alternates"] = []
     for source in db.execute(WATCH_FIELDS + """

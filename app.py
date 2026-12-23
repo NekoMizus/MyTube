@@ -23,7 +23,7 @@ from src.playlists import playback as playlist_playback, playlists, refresh_play
 from src.prepare import VIDEOS
 from src.recommendations import init_recommendations, scoring_settings
 from src.search import results, search
-from src.sources import NICO_ID, YOUTUBE_ID
+from src.sources import NICO_ID, SHORT_URL, YOUTUBE_ID
 from src.sponsorblock import sponsor_segments
 from src.storage import video_folder
 from src.youniverse import init_youniverse, remote_import
@@ -116,6 +116,8 @@ def create_app(config=None):
     @app.get("/")
     def home():
         if query := request.args.get("q", "").strip():
+            if match := SHORT_URL.fullmatch(query):
+                return redirect(url_for("playback.shorts", video_id=match[1]))
             return results(query)
         channel = request.args.get("channel", "").strip()
         allow_download = "download" in g.permissions
@@ -165,6 +167,8 @@ def create_app(config=None):
             video_id = "nv:" + request.args["nv"]
         elif "v" in request.args:
             video_id = request.args["v"]
+            if match := SHORT_URL.fullmatch(video_id.strip()):
+                return redirect(url_for("playback.shorts", video_id=match[1]))
             if not YOUTUBE_ID.fullmatch(video_id) and NICO_ID.fullmatch(video_id):
                 video_id = "nv:" + video_id
         else:
@@ -184,7 +188,8 @@ def create_app(config=None):
         as_json = request.accept_mimetypes.best == "application/json"
         clip = shared_clip(video_id, request.args["clip"]) if "clip" in request.args else None
         data = watch_data(video_id, allow_download=can_download, allow_comments="comments" in g.permissions,
-                          player_only=as_json and request.args.get("player") == "1")
+                          player_only=as_json and request.args.get("player") == "1",
+                          short=as_json and request.args.get("short") == "1")
         if not data:
             return render_template("denied.html", message="You can only watch videos already in the library."), 403
         complete = data["video"]["local"] and data["has_info"]

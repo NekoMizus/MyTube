@@ -3,6 +3,7 @@
 import re
 
 YOUTUBE_ID = re.compile(r"[a-zA-Z0-9_-]{11}")
+SHORT_URL = re.compile(rf"(?:(?:https?://)?(?:(?:www|m)\.)?youtube\.com)?/shorts/({YOUTUBE_ID.pattern})/?(?:[?#].*)?")
 NICO_ID = re.compile(r"(?:[a-z]{2})?[0-9]{1,18}")
 VIDEO_ID = re.compile(rf"(?:{YOUTUBE_ID.pattern}|nv:{NICO_ID.pattern})")
 

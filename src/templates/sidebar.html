@@ -10,6 +10,7 @@
 <nav id="sidebar" aria-label="Main navigation">
   <div>
     <a href="/" data-feed="home">{{ icon("home") }}Home</a>
+    <a href="/shorts"{% if request.endpoint == 'playback.shorts' %} aria-current="page"{% endif %}>{{ icon("shorts") }}Shorts</a>
     <a href="/?feed=subscriptions" data-feed="subscriptions">{{ icon("subscriptions") }}Subscriptions</a>
   </div>
   <div>

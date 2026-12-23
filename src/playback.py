@@ -1,4 +1,4 @@
-"""Clips and diagnostics for local playback."""
+"""Clips, Shorts and diagnostics for local playback."""
 
 import json
 import re
@@ -9,8 +9,10 @@ from flask import Blueprint, abort, g, redirect, render_template, request, url_f
 
 from .accounts import database, transaction
 from .catalog import AUDIO, QUALITY, public_asset
-from .library import sync_library, video_thumbnail
-from .sources import VIDEO_ID, folder_name
+from .library import (VISIBLE_CARDS, canonical_id, card, channel_profiles, preview_card,
+                      resolve_creators, sync_library, video_thumbnail)
+from .recommendations import filter_suggestions
+from .sources import SHORT_URL, VIDEO_ID, YOUTUBE_ID, folder_name
 from .storage import video_folder
 
 playback = Blueprint("playback", __name__)
@@ -79,6 +81,44 @@ def delete_clip(token):
         if not db.execute("DELETE FROM clips WHERE id = ? AND user_id = ?", (token, g.user["id"])).rowcount:
             abort(404)
     return redirect(url_for("playback.clips"))
+
+
+@playback.get("/shorts")
+@playback.get("/shorts/<video_id>")
+def shorts(video_id=None):
+    sync_library()
+    db = database()
+    allow_download = "download" in g.permissions
+    key = video_id or request.args.get("v")
+    if key is not None:
+        if match := SHORT_URL.fullmatch(key.strip()):
+            key = match[1]
+        if not YOUTUBE_ID.fullmatch(key):
+            abort(404)
+        kept = canonical_id(db, key)
+        if kept != key:
+            if YOUTUBE_ID.fullmatch(kept):
+                return redirect(url_for("playback.shorts", video_id=kept))
+            return redirect(url_for("watch", v=kept))
+    candidates = {row["id"]: card(row) for row in db.execute(f"""
+        SELECT *, 1 AS is_short FROM library_pages WHERE id IN (SELECT id FROM videos WHERE is_short = 1)
+        AND ({VISIBLE_CARDS}) ORDER BY original IS NULL, timestamp DESC, list_position, id
+    """, (allow_download,))}
+    if allow_download:
+        for row in db.execute("""
+            SELECT * FROM library_related WHERE json_extract(details, '$.is_short') = 1 ORDER BY video_id, position
+        """):
+            if row["id"] not in candidates:
+                candidates[row["id"]] = card(row, suggestion=True)
+    videos = filter_suggestions(candidates.values())
+    if key and not any(item["id"] == key for item in videos):
+        row = db.execute("SELECT * FROM video_cards WHERE id = ?", (key,)).fetchone()
+        if not allow_download and (not row or not row["original"]):
+            abort(403)
+        videos.insert(0, card(row) if row else preview_card(db, key))
+    channels = channel_profiles(allow_download)
+    resolve_creators(videos, channels)
+    return render_template("shorts.html", data={"videos": videos, "selected": key, "channels": channels})
 
 
 @playback.get("/watch/<video_id>/stats")

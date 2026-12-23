@@ -3,16 +3,16 @@ import { addScore } from './score.js';
 import { attachVideoLink } from './score-navigation.js';
 import { setupScoreDetails } from './score-details.js';
 import { $, data, feedSettings, info, el, icon, button, clock, compact, ago, menuItem, menu, modal, storage, shortcuts } from './ui.js';
-import { seek, openPanel, goTo, setNext, setPlaybackMode, updateChapters, segment } from './player.js';
+import { seek, updateScrollingComments, openPanel, goTo, setNext, setPlaybackMode, updateChapters, segment } from './player.js';
 import { setupClipEditor } from './clips.js';
 import { updatePoster } from './settings.js';
 import { toggleStats } from './stats.js';
-import { setupHeader, setupTopicScroll, share, toggleSaved, savedItems, addToPlaylist } from './browse.js';
+import { setupRating, setupHeader, setupTopicScroll, share, toggleSaved, savedItems, addToPlaylist, videoLink } from './browse.js';
 import { isSubscribed, setupSubscription } from './channel.js';
 import { channelDirectory, channelUrl } from './directory.js';
 import { renderChannels } from './sidebar.js';
 import { creatorKey } from './ranking.js';
-import { prose, renderComments } from './comments.js';
+import { prose, renderComments, setupComments } from './comments.js';
 import { track } from './telemetry.js';
 import { downloadJob } from './jobs.js';
 import { reportDuplicate } from './duplicates.js';
@@ -20,6 +20,7 @@ import { renderMetadata } from './source-metadata.js';
 
 const video = $('#video');
 track(video, data, feedSettings, storage);
+setupComments(data, seek, updateScrollingComments);
 const list = [info,...data.related];
 const saved = storage.get('saved', []);
 const stats = $('#stats');
@@ -36,26 +37,12 @@ function updateSave() {
 $('#save').onclick = () => save(info);
 updateSave();
 
-let rating = storage.get('rating:' + info.id,0);
-function rate(type) {
-  if (type) {
-    rating = type === rating ? 0 : type;
-    storage.set('rating:' + info.id, rating);
-  }
-  $('#like').ariaPressed = String(rating === 1);
-  $('#dislike').ariaPressed = String(rating === -1);
-  const count = (info.like_count || 0) + Number(rating === 1);
-  $('#like span').textContent = count ? new Intl.NumberFormat('en-US', {notation:'compact'}).format(count) : 'Like';
-  $('#like').title = count.toLocaleString('en-US') + ' likes';
-}
-$('#like').onclick = () => rate(1);
-$('#dislike').onclick = () => rate(-1);
-
 setupClipEditor(video, segment);
 $('#share').onclick = () => data.clip ? share(data.clip) : share(info, info.local ? video : null);
 $('#more').onclick = () => {
   const options = [menuItem('save',saved.includes(info.id) ? 'Remove from Watch later' : 'Save to Watch later',() => save(info)),
     menuItem('save','Save to playlist',() => addToPlaylist(info))];
+  if (info.is_short) options.push(menuItem('shorts','Watch as Short',videoLink(info)));
   if (info.local) {
     const download = menuItem('download','Download',data.sources[0].url);
     download.download = '';
@@ -103,7 +90,7 @@ $('#track-download')?.addEventListener('submit', event => {
   if (event.submitter) requestAsset(event.submitter, new FormData(event.currentTarget));
 });
 function renderDetails() {
-  rate();
+  setupRating(info);
   setupSubscription(info);
   $('#subscribers').textContent = info.channel_follower_count != null
     ? compact(info.channel_follower_count) + ' subscribers' : info.uploader_id || '';
@@ -171,13 +158,13 @@ function recommendation(item) {
   const details = [item.view_count != null && compact(item.view_count) + ' views',item.timestamp && ago(item.timestamp)];
   const copy = el('span','rec-text',el('strong','',item.title),author,el('span','secondary',details.filter(Boolean).join(' • ')));
   const link = el('a','',thumbnail,copy);
-  link.href = item.url;
+  link.href = videoLink(item);
   link.title = item.title;
-  attachVideoLink(item, link, thumbnail, goTo);
+  if (!item.is_short) attachVideoLink(item, link, thumbnail, goTo);
   addScore(item, thumbnail, link);
   const actions = button('More options for ' + item.title,() => {
     menu(actions,menuItem('save',saved.includes(item.id) ? 'Remove from Watch later' : 'Save to Watch later',() => save(item)),
-      menuItem('save','Save to playlist',() => addToPlaylist(item)), menuItem('share','Share',() => share(item)), ...hideOptions(item, recommendations));
+      menuItem('save','Save to playlist',() => addToPlaylist(item)), menuItem('share','Share',() => share({url:videoLink(item)})), ...hideOptions(item, recommendations));
   },'circle',icon('more','vertical'));
   return el('article','recommendation',link,actions);
 }

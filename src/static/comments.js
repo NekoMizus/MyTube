@@ -1,6 +1,5 @@
-import { $, data, feedSettings, info, el, button, icon, menu, menuItem, copy, storage, ago } from './ui.js';
+import { $, feedSettings, el, button, icon, menu, menuItem, copy, storage, ago } from './ui.js';
 import { sampleId } from './telemetry.js';
-import { seek, updateScrollingComments } from './player.js';
 import { proseTokens } from './timed-comments.js';
 
 function commentChanged(id, text) {
@@ -9,9 +8,7 @@ function commentChanged(id, text) {
   }
 }
 
-const postKey = 'posts:' + info.id;
-const posts = storage.get(postKey, []);
-const votes = storage.get('votes:' + info.id, {});
+let data, info, postKey, posts, votes, seek, onChange;
 let newest = false;
 const all = button('Show all comments', () => $('#comments').classList.add('all'), 'pill');
 all.id = 'all-comments';
@@ -24,7 +21,7 @@ const lines = new ResizeObserver(entries => {
   }
 });
 
-export function prose(text) {
+export function prose(text, onSeek = seek) {
   const result = document.createDocumentFragment();
   let start = 0;
   for (const {token, index, time} of proseTokens(text)) {
@@ -37,7 +34,7 @@ export function prose(text) {
       result.append(link);
     } else {
       result.append(button(token, () => {
-        seek(time);
+        onSeek(time);
         window.scrollTo({top:0,behavior:'smooth'});
       },'timestamp'));
     }
@@ -183,7 +180,7 @@ function comment(row, replies, parentId) {
 
 export function renderComments(expandId) {
   const rows = posts.concat(data.comments);
-  updateScrollingComments(rows);
+  onChange(rows);
   $('#comment-count').textContent = rows.length.toLocaleString('en-US') + (rows.length === 1 ? ' Comment' : ' Comments');
   const roots = rows.filter(r => !r.parent || r.parent === 'root');
   const replies = new Map();
@@ -204,7 +201,16 @@ $('#sort')?.addEventListener('click', () => {
   menu($('#sort'),menuItem(!newest ? 'check' : '', 'Top comments', () => choose(false)),
        menuItem(newest ? 'check' : '', 'Newest first', () => choose(true)));
 });
-if ($('#comments')) {
+export function setupComments(page, onSeek, changed) {
+  seek = onSeek;
+  if (!$('#comments')) return;
+  data = page;
+  info = page.video;
+  onChange = changed;
+  postKey = 'posts:' + info.id;
+  posts = storage.get(postKey, []);
+  votes = storage.get('votes:' + info.id, {});
+  $('#composer').replaceChildren();
   editor($('#composer'),null,renderComments);
   const target = data.comments.concat(posts).find(row => '#comment-' + row.id === location.hash);
   if (target) $('#comments').classList.add('all');

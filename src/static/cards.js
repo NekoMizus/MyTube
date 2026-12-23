@@ -2,7 +2,7 @@ import { addScore } from './score.js';
 import { attachVideoLink } from './score-navigation.js';
 import { hideOptions } from './discovery.js';
 import { el, icon, button, clock, compact, ago, menuItem, menu, storage, watchHistory } from './ui.js';
-import { searchLink, share, toggleSaved, addToPlaylist } from './browse.js';
+import { searchLink, share, toggleSaved, addToPlaylist, videoLink } from './browse.js';
 import { channelUrl } from './directory.js';
 import { directory } from './sidebar.js';
 
@@ -18,7 +18,8 @@ export function videoCard(item, saved, feed, render, sourceLabel) {
     image.src = item.thumbnail;
     thumbnail.append(image);
   }
-  if (item.duration) {
+  if (item.is_short) thumbnail.append(el('span','duration short-badge',icon('shorts'),'Shorts'));
+  else if (item.duration) {
     thumbnail.append(el('span','duration',clock(item.duration)));
     const position = storage.get('position:' + item.id, 0);
     if (position > 0) {
@@ -28,16 +29,17 @@ export function videoCard(item, saved, feed, render, sourceLabel) {
     }
   }
   const imageLink = el('a','cover',thumbnail);
-  imageLink.href = (feed === 'search' ? searchLink(item.url) : item.url) + '&play=1';
+  const url = videoLink(item);
+  imageLink.href = (feed === 'search' ? searchLink(url) : url) + (item.is_short ? '' : '&play=1');
   if (!item.local) imageLink.title = 'Download and watch ' + item.title;
   imageLink.tabIndex = -1;
   imageLink.ariaHidden = 'true';
   const title = el('a','title',item.title);
   title.href = imageLink.href;
   title.title = imageLink.title || item.title;
-  attachVideoLink(item, imageLink, thumbnail);
+  if (!item.is_short) attachVideoLink(item, imageLink, thumbnail);
   if (feed === 'home') {
-    attachVideoLink(item, title);
+    if (!item.is_short) attachVideoLink(item, title);
     addScore(item, thumbnail, title);
   }
   const author = el('a','author',item.channel);
@@ -76,7 +78,8 @@ export function videoCard(item, saved, feed, render, sourceLabel) {
   updateSave();
   const actions = button('More options for ' + item.title, () => {
     const options = [menuItem('clock',saveLabel(),save),
-      menuItem('save','Save to playlist',() => addToPlaylist(item)), menuItem('share','Share',() => share(item))];
+      menuItem('save','Save to playlist',() => addToPlaylist(item)), menuItem('share','Share',() => share({...item,url}))];
+    if (item.is_short) options.push(menuItem('play','Watch as video',item.url + '&play=1'));
     if (feed === 'home') {
       options.push(...hideOptions(item, render));
     } else if (feed === 'history') {

@@ -25,7 +25,7 @@ function listing(item) {
   const owner = fields.find(part => part?.endpoint?.payload?.browseId) || (avatar?.browseId && fields[0]);
   const creator = owner?.endpoint?.payload || avatar;
   const title = item.title || item.metadata?.title || item.overlay_metadata?.primary_text;
-  const views = item.view_count || fields.find(part => /views/i.test(part)) ||
+  const views = item.view_count || item.views || item.overlay_metadata?.secondary_text || fields.find(part => /views/i.test(part)) ||
     fields.find(part => part !== owner && /^[\d,.]+[KMB]?$/i.test(part));
   const age = String(item.published || fields.find(part => /ago/i.test(part)));
   const ago = age.match(/(\d+)\s*(second|minute|hour|day|week|month|year|s|m|h|d|w|mo|y)s? ago/);
@@ -33,6 +33,7 @@ function listing(item) {
     s:1, m:60, h:3600, d:86400, w:604800, mo:2592000, y:31536000};
   return {
     id, title: title?.toString(), channel: item.author?.name || owner?.toString(),
+    is_short: item.content_type === 'SHORT' || ['ShortsLockupView', 'ReelItem'].includes(item.type) || undefined,
     channel_id: item.author?.id || creator?.browseId, uploader_id: creator?.canonicalBaseUrl?.replace(/^\//, ''),
     thumbnails: item.thumbnails || item.thumbnail || item.content_image?.image,
     duration: item.duration?.seconds, view_count: count(views),
@@ -62,7 +63,10 @@ async function channel() {
   const header = profile.header?.content;
   const videos = [];
   for (const [present, get] of [['has_videos', 'getVideos'], ['has_shorts', 'getShorts'], ['has_live_streams', 'getLiveStreams']]) {
-    if (mode !== 'metadata' && profile[present]) videos.push(...await entries(await profile[get](), 'videos'));
+    if (mode === 'metadata' || !profile[present]) continue;
+    const rows = await entries(await profile[get](), 'videos');
+    if (get === 'getShorts') for (const row of rows) row.is_short = true;
+    videos.push(...rows);
   }
   const avatar = meta.avatar?.[0] || meta.thumbnail?.[0];
   const banner = header?.banner?.image?.[0] || profile.header?.banner?.[0];
@@ -92,8 +96,10 @@ async function video() {
   const meta = page.basic_info;
   if (!meta.title || meta.id !== key) throw new Error('Unknown video');
   const owner = page.secondary_info?.owner;
+  const format = page.streaming_data?.adaptive_formats?.find(row => row.width && row.height);
   return {
     id: meta.id, title: meta.title, description: meta.short_description,
+    width: format?.width, height: format?.height,
     channel: meta.channel?.name || meta.author, channel_id: meta.channel?.id || meta.channel_id,
     channel_is_verified: owner?.author?.is_verified, channel_follower_count: count(owner?.subscriber_count),
     duration: meta.duration, upload_date: meta.upload_date?.slice(0,10).replaceAll('-', ''),

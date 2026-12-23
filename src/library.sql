@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS videos (
     like_count INTEGER,
     fps REAL,
     height INTEGER,
+    is_short INTEGER,
     language TEXT,
     has_info INTEGER NOT NULL DEFAULT 0,
     original TEXT,

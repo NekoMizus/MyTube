@@ -117,9 +117,10 @@ def source_cards(entries, source):
     marks = ",".join("?" for _ in keys)
     # A source search can return an old ID even after its page was merged.
     known = {row["lookup_id"]: card(row) for row in database().execute(f"""
-        SELECT v.id AS lookup_id, c.* FROM videos v
+        SELECT v.id AS lookup_id, kept.is_short, c.* FROM videos v
         LEFT JOIN video_merges m ON m.source_id = v.id
         JOIN video_cards c ON c.id = coalesce(m.kept_id, v.id)
+        JOIN videos kept ON kept.id = c.id
         WHERE v.id IN ({marks}) AND (m.kept_id IS NOT NULL OR v.original IS NOT NULL)
     """, keys)}
     items = {}
@@ -142,6 +143,8 @@ def source_cards(entries, source):
                                                  "duration", "timestamp", "view_count") if info.get(field) is not None}
         item.update(id=key, title=info.get("title") or key, channel=channel or SOURCES[source],
                     unknown_channel=not channel, thumbnail=thumb, local=False, url=url_for("watch", v=key))
+        if info.get("is_short"):
+            item["is_short"] = True
         items[key] = item
     return list(items.values())
 

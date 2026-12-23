@@ -7,7 +7,7 @@ import re
 
 from .accounts import database, transaction
 from .prepare import VIDEO_TYPES, original
-from .sources import VIDEO_ID, folder_key, folder_name
+from .sources import SHORT_URL, VIDEO_ID, folder_key, folder_name
 from .timed_comments import playback_time, read_chat
 
 CHANNEL_ID = re.compile(r"UC[a-zA-Z0-9_-]{22}")
@@ -64,6 +64,22 @@ def flag(value):
     return value if isinstance(value, bool) else None
 
 
+def is_short(raw, video_id):
+    if video_id.startswith("nv:"):
+        return False
+    if isinstance(raw.get("is_short"), bool):
+        return raw["is_short"]
+    for field in ("url", "original_url", "webpage_url"):
+        match = SHORT_URL.fullmatch(text(raw.get(field)) or "")
+        if match and match[1] == video_id:
+            return True
+    width, height, duration = (number(raw.get(key)) for key in ("width", "height", "duration"))
+    if duration and duration > 180:
+        return False
+    return bool((duration and width and height and width <= height)
+                or re.search(r"(?i)(?:^|\s)#shorts?\b", text(raw.get("title")) or ""))
+
+
 def summary(raw):
     item = {key: text(raw.get(key)) for key in TEXT_FIELDS}
     item.update({key: number(raw.get(key)) for key in NUMBER_FIELDS})
@@ -100,6 +116,7 @@ def normalize_info(raw, video_id):
         info["channel_id"] = None
     if not any(value is not None for value in info.values()):
         return {}
+    info["is_short"] = is_short(raw, video_id)
     tags = raw.get("tags")
     if isinstance(tags, list):
         info["tags"] = [tag for tag in tags if text(tag)]
@@ -149,6 +166,9 @@ def save_info(db, video_id, info):
     fields = (*SUMMARY, "channel_id", "channel_follower_count", "description", "like_count", "fps", "height", "language")
     assignments = ", ".join(f"{key} = coalesce(:{key}, {key})" for key in fields)
     db.execute(f"UPDATE videos SET has_info = 1, {assignments} WHERE id = :id", {**info, "id": video_id})
+    # A full watch response can omit the Shorts tab marker from a flat listing.
+    db.execute("UPDATE videos SET is_short = max(coalesce(is_short, 0), ?) WHERE id = ?",
+               (info.get("is_short", False), video_id))
     tags = json.dumps(info["tags"], ensure_ascii=False) if "tags" in info else None
     db.execute("""
         INSERT INTO video_details (video_id, tags, comment_count) VALUES (:id, coalesce(:tags, '[]'), :count)
@@ -239,6 +259,8 @@ def listing_details(raw):
 
 
 def save_listing_details(db, video_id, raw):
+    if is_short(raw, video_id):
+        db.execute("UPDATE videos SET is_short = 1 WHERE id = ?", (video_id,))
     fields = listing_details(raw)
     if not fields:
         return
@@ -271,7 +293,10 @@ def save_related(db, video_id, rows):
             VALUES (:source, :pos, :id, :title, :channel, :uploader_id, :channel_is_verified,
                 :topic, :duration, :view_count, :timestamp, :upload_date)
         """, {**summary(row), "source": video_id, "pos": pos, "id": key})
-        if details := listing_details(row):
+        details = listing_details(row)
+        if is_short(row, key):
+            details["is_short"] = True
+        if details:
             db.execute("INSERT INTO related_details VALUES (?, ?, ?)", (video_id, pos, json.dumps(details)))
 
 
@@ -295,11 +320,18 @@ def import_video(folder, extras, *, info=None, location=0, comment_update=None):
         "related": extra / "related.json",
     }
     stamps = {key: modified(path) if not path.is_symlink() else None for key, path in paths.items()}
-    old = database().execute("SELECT * FROM imports WHERE video_id = ?", (video_id,)).fetchone()
+    old = database().execute("""
+        SELECT i.*, v.is_short FROM imports i JOIN videos v ON v.id = i.video_id WHERE video_id = ?
+    """, (video_id,)).fetchone()
     changed = {key for key, stamp in stamps.items() if not old or old[key] != stamp}
     if isinstance(info, dict) or (stamps["info"] and not database().execute(
             "SELECT 1 FROM video_details WHERE video_id = ?", (video_id,)).fetchone()):
         changed.add("info")
+    # Classify existing downloads once without replacing newer catalog metadata.
+    if old and old["is_short"] is None and stamps["info"] and "info" not in changed:
+        short = is_short(read_json(paths["info"], dict) or {}, video_id)
+        with transaction() as db:
+            db.execute("UPDATE videos SET is_short = ? WHERE id = ?", (short, video_id))
     if not changed and comment_update is None:
         return
 

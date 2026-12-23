@@ -269,12 +269,28 @@ function render() {
   const title = feed === 'channel' && profile ? profile.channel : heading;
   document.title = title ? title + ' - MyTube' : 'MyTube';
   const grid = $('#grid');
-  if (feed === 'home') grid.replaceChildren(...items.map(v => videoCard(v, saved, feed, render)));
+  if (feed === 'home') renderHome(grid, items, saved);
   else renderLibrary(grid, items, saved);
   $('#no-results').hidden = !!items.length;
   $('#no-results h2').textContent = feed === 'home' ? 'No matching suggestions' : 'No videos here yet';
   if (feed === 'history') renderHistoryPause();
   else $('#no-results p').textContent = hint;
+}
+
+function renderHome(grid, items, saved) {
+  const cards = [];
+  const shorts = el('div', 'shorts-row');
+  for (const item of items) {
+    const card = videoCard(item, saved, feed, render);
+    if (item.is_short) shorts.append(card);
+    else cards.push(card);
+  }
+  if (shorts.childElementCount) {
+    const link = el('a', '', icon('shorts'), 'Shorts', icon('chevron'));
+    link.href = '/shorts';
+    cards.push(el('section', 'shorts-shelf', el('h2', '', link), shorts));
+  }
+  grid.replaceChildren(...cards);
 }
 
 function renderLibrary(grid, items, saved) {

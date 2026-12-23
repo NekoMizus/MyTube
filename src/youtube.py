@@ -32,6 +32,20 @@ def lockup(model, tab):
     return entry
 
 
+def suggestion_items(item, tab):
+    if model := item.get("lockupViewModel"):
+        if model.get("contentType") == "LOCKUP_CONTENT_TYPE_VIDEO":
+            yield lockup(model, tab)
+    elif compact := item.get("compactVideoRenderer"):
+        yield tab._extract_video(compact)
+    else:
+        shelf = traverse_obj(item, ("reelShelfRenderer", "items", {list})) or [item]
+        for row in shelf:
+            if isinstance(row, dict) and ("shortsLockupViewModel" in row or "reelItemRenderer" in row):
+                for entry in tab._rich_entries({"content": row}):
+                    yield {**entry, "is_short": True}
+
+
 def suggestions(data, tab):
     results = traverse_obj(data, ("contents", "twoColumnWatchNextResults", "secondaryResults",
                                   "secondaryResults", "results", {list})) or []
@@ -39,17 +53,14 @@ def suggestions(data, tab):
         for item in traverse_obj(section, ("itemSectionRenderer", "contents", {list})) or [section]:
             if not isinstance(item, dict):
                 continue
-            if model := item.get("lockupViewModel"):
-                if model.get("contentType") != "LOCKUP_CONTENT_TYPE_VIDEO":
+            for entry in suggestion_items(item, tab):
+                if not entry or not re.fullmatch(r"[\w-]{11}", entry.get("id") or ""):
                     continue
-                entry = lockup(model, tab)
-            elif compact := item.get("compactVideoRenderer"):
-                entry = tab._extract_video(compact)
-            else:
-                continue
-            if entry and re.fullmatch(r"[\w-]{11}", entry.get("id") or ""):
-                yield {key: entry[key] for key in ("id", "title", "channel", "channel_id", "uploader_id",
-                                                    "duration", "view_count", "timestamp") if entry.get(key) is not None}
+                if "/shorts/" in (entry.get("url") or ""):
+                    entry["is_short"] = True
+                fields = ("id", "title", "channel", "channel_id", "uploader_id",
+                          "duration", "view_count", "timestamp", "is_short")
+                yield {key: entry[key] for key in fields if entry.get(key) is not None}
 
 
 class YoutubeIE(BaseYoutubeIE):

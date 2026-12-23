@@ -182,6 +182,25 @@ Unix seconds and `uploader_id`. A cached `related-<suggested-id>.jpg` in
 the original video folder supplies its thumbnail. Otherwise the browser
 requests the thumbnail from YouTube. Home never runs yt-dlp.
 
+## Shorts
+
+Open **Shorts** in the sidebar or select a Short on Home. You can also
+paste a YouTube Shorts link into Search or Create. MyTube uses the source’s
+Shorts labels and links when available. For older downloads, it also checks
+for a **#shorts** title or a square or vertical video up to three minutes
+long. These clues can miss Shorts or include other short videos.
+
+Swipe, scroll or press **↑** and **↓** to change videos. The current Short
+loops until you move on. **More actions → Turn on auto-scroll** advances
+when it finishes. With download access, stopping on a remote Short starts
+its download. Swiping away leaves a submitted download in the queue.
+
+Tap to pause, double-tap to like, or drag the bottom bar to seek. Select
+the title for the description. Use the side buttons to comment, share a
+link or save to Watch later. **More actions** includes playlist saving,
+speed, available subtitles and the sleep timer. Choose **Watch as video**
+for the full player, including clips and A–B looping.
+
 ## Player
 
 Press **?** to see the keyboard shortcuts. Click the elapsed time to show the

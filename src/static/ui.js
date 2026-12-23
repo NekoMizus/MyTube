@@ -194,6 +194,9 @@ export function shortcuts() {
     ['Caption size','− / +'],['Caption opacity','O'],['Caption background','W'],
     ['Theater mode','T'],['Full screen','F'],['Miniplayer','I'],['Exit player mode','Esc'],
     ['Previous or next video','Shift + P / N']
+  ] : $('#short-feed') ? [
+    ['Play or pause','K / Space'],['Previous or next Short','↑ / ↓'],
+    ['Seek 5 seconds','← / →'],['Mute','M'],['Full screen','F'],['Close comments','Esc']
   ] : [['Close menu or dialog','Esc']];
   if ($('#query')) rows.push(['Search','/']);
   rows.push(['Keyboard shortcuts','?']);

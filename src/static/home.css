@@ -18,6 +18,17 @@
   grid-template-columns:repeat(auto-fill,minmax(min(100%,clamp(288px,23vw,325px)),1fr));
 }
 .video-card {position:relative;min-width:0}
+.short-badge,.shorts-shelf h2 a {display:inline-flex;align-items:center;gap:6px}
+.short-badge .icon {width:14px;height:14px}
+.shorts-shelf {grid-column:1/-1;min-width:0}
+.shorts-shelf:not(:only-child) {grid-row:2}
+.shorts-shelf h2 a {margin-bottom:16px}
+.shorts-shelf h2 .icon:first-child {color:var(--accent)}
+.shorts-shelf h2 .icon:last-child {width:18px}
+.shorts-row {display:flex;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:thin;gap:14px;padding-bottom:12px}
+.shorts-row .video-card {flex:0 0 clamp(150px,40vw,222px);scroll-snap-align:start}
+.shorts-row .thumb {aspect-ratio:9/16}
+.shorts-row .byline>a,.shorts-row .short-badge {display:none}
 .cover {display:block;border-radius:12px}
 .video-card .thumb {
   display:grid;place-items:center;width:100%;max-width:none;border-radius:12px;

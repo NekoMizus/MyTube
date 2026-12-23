@@ -46,20 +46,22 @@ def extract_channel(url, *, videos):
         return ydl.extract_info(url, download=False, ie_key="YoutubeTab")
 
 
-def uploads(playlist):
+def uploads(playlist, shorts=False):
     # A root channel may contain another playlist for each of Videos, Live and Shorts.
     entries = playlist.get("entries")
     if not isinstance(entries, (list, tuple)):
         raise ValueError("Missing channel entries")
     valid = False
+    shorts = shorts or any((text(playlist.get(k)) or "").rstrip("/").endswith("/shorts")
+                           for k in ("url", "webpage_url", "original_url"))
     for entry in entries:
         if not isinstance(entry, dict):
             raise ValueError("Incomplete channel entries")
         if "entries" in entry or entry.get("_type") == "playlist":
-            yield from uploads(entry)
+            yield from uploads(entry, shorts)
             valid = True
         elif YOUTUBE_ID.fullmatch(text(entry.get("id")) or ""):
-            yield entry
+            yield {**entry, "is_short": True} if shorts else entry
             valid = True
     if entries and not valid:
         raise ValueError("Invalid channel entries")

@@ -1,0 +1,19 @@
+{% if 'comments' in g.permissions %}
+<section id="comments"{% if shorts %} class="all" hidden{% endif %}>
+  <div class="comments-heading">
+    <h2 id="comment-count"></h2>
+    <button id="sort">{{ icon("sort") }}Sort by</button>
+    {% if shorts %}
+    <button id="close-comments" class="circle" aria-label="Close comments">{{ icon("close") }}</button>
+    {% elif 'download' in g.permissions %}
+    <button class="pill" data-asset="comments">Update comments</button>
+    <span role="status"></span>
+    {% endif %}
+  </div>
+  <div class="new-comment">
+    <img class="avatar" src="/static/avatar.svg" alt="">
+    <div id="composer" class="grow"></div>
+  </div>
+  <div id="threads"></div>
+</section>
+{% endif %}
