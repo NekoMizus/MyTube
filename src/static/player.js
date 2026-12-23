@@ -349,6 +349,28 @@ $('#full').onclick = toggleFull;
 $('#theater').onclick = toggleTheater;
 $('#mini').onclick = toggleMini;
 
+const pip = $('#pip');
+const nativePip = document.pictureInPictureEnabled && video.requestPictureInPicture;
+const inPip = () => document.pictureInPictureElement === video || video.webkitPresentationMode === 'picture-in-picture';
+function updatePip() {
+  pip.hidden = !nativePip && !video.webkitSupportsPresentationMode?.('picture-in-picture');
+  pip.ariaPressed = String(inPip());
+  control('#pip', inPip() ? 'pip-exit' : 'pip', inPip() ? 'Exit picture in picture' : 'Picture in picture');
+}
+for (const name of ['loadedmetadata', 'enterpictureinpicture', 'leavepictureinpicture', 'webkitpresentationmodechanged']) {
+  video.addEventListener(name, updatePip);
+}
+updatePip();
+pip.onclick = async () => {
+  try {
+    if (!nativePip) video.webkitSetPresentationMode(inPip() ? 'inline' : 'picture-in-picture');
+    else if (inPip()) await document.exitPictureInPicture();
+    else await video.requestPictureInPicture();
+  } catch {
+    feedback('Picture in picture unavailable');
+  }
+};
+
 const auto = $('#autoplay');
 const modes = [...auto.querySelectorAll('button')];
 const modeKey = data.playlist ? 'playlistPlaybackMode' : 'playbackMode';

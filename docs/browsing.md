@@ -188,6 +188,9 @@ Press **?** to see the keyboard shortcuts. Click the elapsed time to show the
 remaining time, or click the chapter name to browse chapters. Expand the
 description to open the time-linked transcript.
 
+In supported browsers, **Picture in picture** opens a floating video window
+above other tabs and apps. Click the button again to bring it back.
+
 **Settings → Sleep timer** starts off. Pick a preset or enter 1 to 1,440
 minutes and select **Set**. The timer counts real time while the video plays
 at any speed. Pausing, buffering and seeking stop the countdown. It continues
