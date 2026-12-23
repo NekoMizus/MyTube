@@ -125,6 +125,23 @@ class RecommendationTest(SignedInTest):
     def weights(self, client):
         return page_data(client.get("/"), "recommendation")["weights"]
 
+    def test_hover_previews_and_click_position_are_personal(self):
+        def previews(client, page="/"):
+            settings = page_data(client.get(page), "recommendation")
+            self.assertNotIn("hover_previews", settings["weights"])
+            self.assertNotIn("resume_previews", settings["weights"])
+            return settings["hover_previews"], settings["resume_previews"]
+
+        self.assertEqual(previews(self.viewer), (True, True))
+        self.assertNotIn('name="hover_previews"', self.client.get("/settings/algorithm").text)
+        for hover, resume in ((True, False), (False, True), (False, False), (True, True)):
+            fields = {key: "on" for key, checked in (("hover_previews", hover), ("resume_previews", resume)) if checked}
+            post(self.viewer, self.settings, preview_settings="1", **fields)
+            post(self.viewer, self.settings, channel=9)  # Older forms leave preview choices alone.
+            self.assertEqual(previews(self.viewer), (hover, resume))
+            self.assertEqual(previews(self.viewer, "/watch?v=11111111111"), (hover, resume))
+            self.assertEqual(previews(self.client), (True, True))
+
     def test_score_details_are_personal_and_do_not_change_ranking(self):
         original = page_data(self.viewer.get("/"), "recommendation")
         self.assertEqual(original["score_detail"], "medium")

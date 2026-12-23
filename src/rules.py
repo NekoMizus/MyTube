@@ -60,6 +60,7 @@ TELEMETRY = {
 RULES = OPTIONS | BASIC | TELEMETRY
 COMMENT_RULES = {"sentiment", "audience"}
 SCORE_DETAILS = ("low", "medium", "high")
+PREVIEW_SETTINGS = ("hover_previews", "resume_previews")
 
 
 def read_int(value, low, high):
@@ -109,6 +110,8 @@ def policy_for(uid, category, permissions):
 def saved_preferences():
     values = dict(database().execute("SELECT rule, points FROM rule_preferences WHERE user_id = ?", (g.user["id"],)))
     values["score_detail"] = SCORE_DETAILS[values.get("score_detail", 1)]
+    for key in PREVIEW_SETTINGS:
+        values[key] = bool(values.get(key, True))
     return values
 
 
@@ -214,6 +217,9 @@ def save_preferences(db, form):
         if key in TELEMETRY and (key in form or "mode_" + key in form):
             consent_choice(db, uid, key, rule, form, value)
     db.execute("INSERT OR REPLACE INTO rule_preferences VALUES (?, 'advanced', ?)", (uid, "advanced" in form))
+    if "preview_settings" in form:
+        db.executemany("INSERT OR REPLACE INTO rule_preferences VALUES (?, ?, ?)",
+                       [(uid, key, key in form) for key in PREVIEW_SETTINGS])
     if "score_detail" in form:
         detail = form["score_detail"]
         if detail not in SCORE_DETAILS:

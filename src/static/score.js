@@ -1,6 +1,5 @@
 import { scores } from './discovery.js';
 import { scoreBreakdown } from './ranking.js';
-import { attachScoreLink } from './score-navigation.js';
 import { clamp, el, feedSettings as settings } from './ui.js';
 
 export function number(value, digits, signed = false) {
@@ -54,11 +53,9 @@ document.addEventListener('keydown', event => {
 });
 
 // Keep the badge inside the existing video link. Home has a separate keyboard link.
-export function addScore(item, thumbnail, link, cover) {
+export function addScore(item, thumbnail, link) {
   const score = scores.get(item);
   if (!score) return;
-  attachScoreLink(item, link, !!cover);
-  if (cover) attachScoreLink(item, cover, true);
   const badge = el('span', 'score-badge', pointLabel(score.points, 2));
   badge.title = '';
   badge.ariaHidden = 'true';

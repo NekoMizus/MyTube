@@ -1,4 +1,5 @@
 import { explanations } from './discovery.js';
+import { attachPreview, previewUrl } from './previews.js';
 import { sampleId } from './telemetry.js';
 import { feedSettings, storagePrefix } from './ui.js';
 
@@ -27,13 +28,19 @@ export function scoredLink(item, url, newTab = false) {
   } catch { return url; }
 }
 
-export function attachScoreLink(item, link, home) {
+export function attachRecommendationLink(item, link, thumbnail, navigate) {
+  if (thumbnail && item.local && feedSettings.hover_previews) attachPreview(thumbnail, item.id);
   const url = link.href;
   function prepare(event) {
     const newTab = event.type !== 'click' || event.ctrlKey || event.metaKey || event.shiftKey;
-    // Regular Watch clicks use the player's goTo, just like Next and autoplay.
-    if ((!newTab && !home) || event.altKey || event.defaultPrevented) return;
-    link.href = scoredLink(item, url, newTab);
+    if (event.altKey || event.defaultPrevented) return;
+    const destination = feedSettings.resume_previews ? previewUrl(url, event.target) : url;
+    if (!newTab && navigate) {
+      event.preventDefault();
+      navigate(item, destination);
+      return;
+    }
+    link.href = scoredLink(item, destination, newTab);
     setTimeout(() => { link.href = url; }, 0);
   }
   link.addEventListener('click', prepare);

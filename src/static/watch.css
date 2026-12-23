@@ -142,6 +142,10 @@ h1 {margin:12px 0 10px;overflow-wrap:anywhere}
 .recommendation .vertical {width:21px;height:21px}
 .thumb {width:45%;max-width:180px;flex:none;aspect-ratio:16/9;position:relative;border-radius:9px;overflow:hidden;background:#242424}
 .thumb img {width:100%;height:100%;object-fit:cover}
+.hover-preview {position:absolute;inset:0;background:#000;pointer-events:none}
+.hover-preview video {display:block;width:100%;height:100%;object-fit:contain}
+.hover-preview .icon {position:absolute;top:6px;left:6px;color:white;background:#000b;padding:4px;border-radius:50%}
+.preview-progress {position:absolute;bottom:0;left:0;height:3px;background:var(--accent)}
 .duration,.score-badge {position:absolute;bottom:4px;background:#000c;font-size:12px;line-height:17px;font-weight:500;padding:0 4px;color:#fff;border-radius:4px}
 .duration {right:4px}
 .score-badge {left:4px}

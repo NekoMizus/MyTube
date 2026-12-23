@@ -11,6 +11,20 @@ counts such as total likes. Your watch history, likes, subscriptions,
 playback positions and telemetry only affect Home scores. **Next** and
 autoplay use the top suggestion unless a playlist supplies the queue.
 
+## Hover previews
+
+Hover over a downloaded video’s thumbnail on Home or Watch to play it
+without sound. Move away or press **Esc** to stop. Hovering leaves your
+watch history and saved position unchanged. Suggestions without a local
+video keep their still image.
+
+Both options under **Settings → Recommendations** start on for your account.
+
+- **Hover previews** turns muted playback on or off.
+- **Continue from preview** opens the video at the preview time when you
+  click it. For example, clicking at **1:20** starts the player at 80 seconds.
+  Turn this off or click the title to use your usual playback position.
+
 ## Home pages
 
 Home ranks videos by points, shuffles the top 200 and shows 50 per page.

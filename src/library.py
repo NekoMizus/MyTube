@@ -58,6 +58,21 @@ def media_url(video_id, filename):
     return url_for("media", video_id=video_id, filename=filename)
 
 
+def preview_filename(video_id):
+    """Prefer the lowest resolution already prepared for this download."""
+    db = database()
+    row = db.execute("SELECT original, height FROM videos WHERE id = ?", (video_id,)).fetchone()
+    if not row or not row["original"]:
+        return None
+    filename, height = row["original"], row["height"] or float("inf")
+    prefix = folder_name(video_id) + "."
+    for name, in db.execute("SELECT filename FROM video_files WHERE video_id = ?", (video_id,)):
+        match = QUALITY.fullmatch(name.removeprefix(prefix))
+        if match and int(match[1]) < height:
+            filename, height = name, int(match[1])
+    return filename
+
+
 def video_thumbnail(key, row):
     if row["cached_thumbnail"] and (not row["thumbnail"] or row["thumbnail"].endswith(".poster.webp")):
         return url_for("channels.thumbnail", key=key)

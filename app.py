@@ -16,7 +16,7 @@ from src.duplicates import report_channel, report_duplicate
 from src.events import log_request, record
 from src.jobs import DownloadQueue, init_jobs, submit
 from src.library import (canonical_id, first_video, home_data, index_download, init_library, library_choices,
-                         sidebar_data, sync_library, watch_data)
+                         preview_filename, sidebar_data, sync_library, watch_data)
 from src.notifications import init_notifications
 from src.playlists import playback, playlists, refresh_playlist
 from src.prepare import VIDEOS
@@ -241,9 +241,15 @@ def create_app(config=None):
             return submit(asset, video_id=video_id, track_type=asset, language=language)
         abort(404)
 
+    @app.get("/media/<video_id>/preview")
     @app.get("/media/<video_id>/<filename>")
-    def media(video_id, filename):
-        asset = public_asset(checked_folder(video_id).parent, video_id, filename)
+    def media(video_id, filename=None):
+        folder = checked_folder(video_id)
+        if filename is None:
+            filename = preview_filename(video_id)
+            if not filename:
+                abort(404)
+        asset = public_asset(folder.parent, video_id, filename)
         if asset is None:
             abort(404)
         return send_from_directory(asset.parent, asset.name, conditional=True)

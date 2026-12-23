@@ -33,7 +33,7 @@
     </select>
     {% else %}
     <div class="rule-value">
-      <input name="{{ key }}" aria-label="{{ rule.label }}" type="{{ 'number' if advanced or key in options else 'range' }}"
+      <input name="{{ key }}" aria-label="{{ rule.label }}" type="{{ 'number' if preferences.advanced or key in options else 'range' }}"
              min="{{ setting.minimum }}" max="{{ setting.maximum }}" value="{{ setting.value }}"
              {% if key not in options %}data-weight{% endif %} required>
       {% if key not in options %}<output>{{ setting.value }}</output>{% endif %}
@@ -52,9 +52,18 @@
   {% if managed %}
   <p>Members inherit the available range from all broader policies. Disable a rule or select Allow to narrow its range. Set equal bounds for a fixed value. Overlapping policies use the most restrictive limits.</p>
   {% else %}
+  <input type="hidden" name="preview_settings" value="1">
+  <label class="row">
+    <span><strong>Hover previews</strong><small>Play downloaded videos without sound when you hover over a recommendation on Home or Watch.</small></span>
+    <input type="checkbox" name="hover_previews" {% if preferences.hover_previews %}checked{% endif %}>
+  </label>
+  <label class="row">
+    <span><strong>Continue from preview</strong><small>Click a playing preview to start the video at the time shown.</small></span>
+    <input type="checkbox" name="resume_previews" {% if preferences.resume_previews %}checked{% endif %}>
+  </label>
   <label class="row">
     <span><strong>Advanced user</strong><small>Enter exact points instead of using sliders.</small></span>
-    <input type="checkbox" name="advanced" {% if advanced %}checked{% endif %}>
+    <input type="checkbox" name="advanced" {% if preferences.advanced %}checked{% endif %}>
   </label>
   <div class="row rule">
     <div>
@@ -63,7 +72,7 @@
     </div>
     <select id="score-detail" name="score_detail">
       {% for level in score_details %}
-      <option value="{{ level }}" {% if level == score_detail %}selected{% endif %}>{{ level|capitalize }}</option>
+      <option value="{{ level }}" {% if level == preferences.score_detail %}selected{% endif %}>{{ level|capitalize }}</option>
       {% endfor %}
     </select>
   </div>

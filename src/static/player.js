@@ -353,12 +353,12 @@ export function setNext(item) {
   $('#next').disabled = !next;
   $('#next').title = next?.title || '';
 }
-export function goTo(item) {
+export function goTo(item, url) {
   if (!item) return;
   savePosition();
   try { sessionStorage.setItem(storagePrefix + 'previousVideo', info.url); }
   catch { /* Navigation also works without browser storage. */ }
-  location.assign(scoredLink(item, item.url + '&play=1'));
+  location.assign(scoredLink(item, (url || item.url) + '&play=1'));
 }
 function previousVideo() {
   const prev = sessionStorage.getItem(storagePrefix + 'previousVideo');

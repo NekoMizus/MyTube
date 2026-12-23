@@ -167,7 +167,7 @@ def preferences():
         SELECT rule, count(*) FROM signal_samples WHERE user_id = ? GROUP BY rule
     """, (g.user["id"],)))
     return render_template("recommendations.html", counts=counts, scope=personal(), limits=effective(values),
-                           advanced=values.get("advanced"), score_details=SCORE_DETAILS, score_detail=values["score_detail"],
+                           preferences=values, score_details=SCORE_DETAILS,
                            options=OPTIONS, basic=BASIC, telemetry=TELEMETRY, blocked=[row for row in exclusions() if row["visible"]])
 
 
@@ -235,6 +235,8 @@ def feed_settings():
         **scoring_settings(rules, watch=request.endpoint == "watch"),
         "personal": any(row["scope"] == personal() for row in exclusions()),
         "score_detail": values["score_detail"],
+        "hover_previews": values["hover_previews"],
+        "resume_previews": values["resume_previews"],
         "tracking": {key: rule["tracking"] for key, rule in rules.items() if rule.get("tracking")},
         "pending": any(rule.get("mode") == "pending" for rule in rules.values())
     }

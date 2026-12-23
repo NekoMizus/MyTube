@@ -81,6 +81,24 @@ class WatchTest(SignedInTest):
         with self.client.get(self.path + ".en.vtt") as response:
             self.assertEqual(response.mimetype, "text/vtt")
 
+    @patch("app.download")
+    def test_preview_serves_the_smallest_local_video_with_range_support(self, download):
+        url = f"/media/{self.id}/preview"
+        self.client.get("/")
+        self.assertEqual(self.app.test_client().get(url).status_code, 401)
+        with self.client.get(url, headers={"Range": "bytes=2-4"}) as response:
+            self.assertEqual(response.status_code, 206)
+            self.assertEqual(response.data, b"234")
+        self.base.with_suffix(".1080p.webm").write_bytes(b"large")
+        self.base.with_suffix(".360p.mp4").write_bytes(b"small")
+        self.base.with_suffix(".dub.es.webm").write_bytes(b"audio")
+        self.client.get("/watch")
+        with self.client.get(url) as response:
+            self.assertEqual(response.data, b"small")
+            self.assertEqual(response.mimetype, "video/mp4")
+        self.assertEqual(self.client.get("/media/11111111111/preview").status_code, 404)
+        download.assert_not_called()
+
     def test_only_playback_assets_are_public(self):
         self.write_json(".info.json", {"url": "secret"})
         self.write_json(".comments.json", [{"id": "test"}])
