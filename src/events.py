@@ -37,7 +37,8 @@ def log_request(response):
         kind = "error"
     elif status >= 400:
         kind = "access"
-    elif endpoint in ("media", "chat_replay", "channels.thumbnail", "admin.logs", "jobs.status", "auth.custom_css"):
+    elif endpoint in ("media", "chat_replay", "sponsors", "channels.thumbnail", "admin.logs",
+                      "jobs.status", "auth.custom_css"):
         return response
     elif request.blueprint == "admin":
         kind = "admin"

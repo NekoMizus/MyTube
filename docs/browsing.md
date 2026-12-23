@@ -188,6 +188,17 @@ Press **?** to see the keyboard shortcuts. Click the elapsed time to show the
 remaining time, or click the chapter name to browse chapters. Expand the
 description to open the time-linked transcript.
 
+On YouTube videos, reveal the controls during a marked sponsor segment and
+select **Skip sponsor** to jump to its end. Skipping is always manual.
+If no timings match or the service is unavailable, playback continues
+without the button.
+
+**Settings → SponsorBlock** starts on. Turn it off to stop lookups for
+your account in this browser. The MyTube server sends the first four
+characters of the video ID’s SHA-256 hash to [SponsorBlock](https://sponsor.ajay.app/)
+and caches results for up to an hour. SponsorBlock data is licensed under
+[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+
 Hover over or drag the seekbar to see how often you’ve played each part.
 Taller peaks mark more plays. The preview shows the count and labels the
 highest peaks **Most replayed**. MyTube counts a play when you watch past

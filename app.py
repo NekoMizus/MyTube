@@ -23,6 +23,7 @@ from src.prepare import VIDEOS
 from src.recommendations import init_recommendations, scoring_settings
 from src.search import results, search
 from src.sources import NICO_ID, YOUTUBE_ID
+from src.sponsorblock import sponsor_segments
 from src.storage import video_folder
 from src.youniverse import init_youniverse, remote_import
 
@@ -186,6 +187,22 @@ def create_app(config=None):
         return render_template("watch.html", data=data,
                                download_id=video_id if can_download and not complete else None)
 
+    def require_local_video(video_id):
+        if not database().execute("SELECT 1 FROM videos WHERE id = ? AND original IS NOT NULL", (video_id,)).fetchone():
+            abort(404)
+
+    @app.get("/watch/<video_id>/sponsors")
+    def sponsors(video_id):
+        if "watch" not in g.permissions:
+            abort(403)
+        if not YOUTUBE_ID.fullmatch(video_id):
+            abort(404)
+        require_local_video(video_id)
+        segments = sponsor_segments(video_id)
+        if segments is None:
+            return {"error": "SponsorBlock unavailable."}, 502
+        return {"segments": segments}
+
     @app.get("/watch/<video_id>/chat")
     def chat_replay(video_id):
         if not {"watch", "comments"} <= g.permissions:
@@ -193,8 +210,7 @@ def create_app(config=None):
         start = request.args.get("start", type=int) if "start" in request.args else 0
         if start is None or not 0 <= start < 2**31:
             abort(400)
-        if not database().execute("SELECT 1 FROM videos WHERE id = ? AND original IS NOT NULL", (video_id,)).fetchone():
-            abort(404)
+        require_local_video(video_id)
         # Bound each second separately so a busy moment doesn't cut off the rest of the page.
         rows = database().execute("""
             SELECT playback_time, substr(text, 1, 512) FROM (

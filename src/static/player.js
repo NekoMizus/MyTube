@@ -1,5 +1,5 @@
 import { $, data, info, el, icon, button, clock, clamp, storage, storagePrefix, watchHistory, search, shortcuts } from './ui.js';
-import { closeSettings, setSpeed, setupBookmarks } from './settings.js';
+import { closeSettings, setSpeed, setupBookmarks, setupSponsorBlock } from './settings.js';
 import { setVolume, toggleMute, captionStyle, toggleCaptions, transcript } from './tracks.js';
 import { scoredLink } from './score-navigation.js';
 import { syncSidebar } from './sidebar.js';
@@ -40,8 +40,13 @@ function showControls() {
   }, 2600);
 }
 player.onpointermove = showControls;
-player.onpointerleave = showControls;
-player.onfocusin = showControls;
+player.onpointerleave = event => {
+  // Touch sends pointerleave before click. Let the first tap reveal idle controls.
+  if (event.pointerType !== 'touch') showControls();
+};
+player.addEventListener('focusin', event => {
+  if (event.target.matches(':focus-visible')) showControls();
+});
 player.addEventListener('click', event => {
   if (!event.detail || !event.target.closest('#controls button')) return;
   const touchVolume = event.target.closest('#mute') && (event.pointerType === 'touch' || matchMedia('(hover:none)').matches);
@@ -94,8 +99,9 @@ function playPause() {
   else video.pause();
 }
 $('#play').onclick = playPause;
-video.onclick = () => {
-  if (player.classList.contains('idle') && matchMedia('(pointer:coarse)').matches) showControls();
+video.onclick = event => {
+  const touch = event.pointerType === 'touch' || matchMedia('(pointer:coarse)').matches;
+  if (player.classList.contains('idle') && touch) showControls();
   else playPause();
 };
 video.ondblclick = () => toggleFull();
@@ -542,6 +548,7 @@ if (navigator.mediaSession) {
 
 const params = new URLSearchParams(location.search);
 function start() {
+  setupSponsorBlock(seek);
   const time = pendingSeek ?? (params.has('t') ? parseFloat(params.get('t')) : storage.get(positionKey, 0));
   if (time > 0 && time < duration()) seek(time);
   if (params.has('play')) play();

@@ -1,11 +1,13 @@
 import { $, data, info, el, icon, button, menuItem, storage, clamp, clock } from './ui.js';
 import { language, currentTrack, currentAudio, changeAudio, changeCaptions, stableVolume } from './tracks.js';
+import { createSponsorBlock } from './sponsorblock.js';
 
 const video = $('#video');
 const menu = $('#settings-menu');
 const gear = $('#settings');
 const glow = $('#glow');
 let bookmarkSection;
+let sponsorBlock;
 let quality = -1;
 let source = 0;
 
@@ -177,6 +179,11 @@ export function setupBookmarks(seek, feedback) {
   return useBookmark;
 }
 
+export function setupSponsorBlock(seek) {
+  const button = $('#skip-sponsor');
+  if (button) sponsorBlock = createSponsorBlock(video, button, seek, storage);
+}
+
 function settings() {
   const subtitles = [[-1,'Off'], ...data.tracks.map((track,index) => [index,trackName(track)])];
   const audio = [[-1,(info.language ? language(info.language) + ' ' : '') + '(original)'],
@@ -192,6 +199,7 @@ function settings() {
       paintGlow();
     }),
     toggle('audio','Stable volume',storage.get('stable',false),stableVolume),
+    ...(sponsorBlock ? [toggle('next','SponsorBlock',sponsorBlock.enabled,sponsorBlock.setEnabled)] : []),
     section('volume','Audio track',audio[currentAudio() + 1][1], () => submenu('Audio track', audio, currentAudio(), changeAudio)),
     section('cc','Subtitles/CC',subtitles[currentTrack() + 1][1], () => submenu('Subtitles/CC', subtitles, currentTrack(), changeCaptions, note)),
     bookmarkSection,

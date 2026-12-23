@@ -15,7 +15,7 @@ export function removeReplays(storage, account, redirects, id) {
 const preferences = new Set([
   'history', 'historyPaused', 'searchHistory', 'searchHistoryPaused', 'subscriptions',
   'saved', 'saved-cards', 'dismissed', 'compact', 'autoplay', 'playbackMode',
-  'playlistPlaybackMode', 'ambient', 'stable', 'volume', 'muted', 'scrollingComments'
+  'playlistPlaybackMode', 'ambient', 'stable', 'volume', 'muted', 'scrollingComments', 'sponsorBlock'
 ]);
 
 export function browserData(storage, userId) {

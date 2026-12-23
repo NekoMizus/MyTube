@@ -30,6 +30,10 @@
       <div id="ending" hidden></div>
       <div id="screen-title">{{ video.title }}</div>
       <div id="controls" {% if not video.local %}hidden{% endif %}>
+        {% if not video.id.startswith("nv:") %}
+        <button id="skip-sponsor" class="pill" data-url="{{ url_for('sponsors', video_id=video.id) }}"
+                title="SponsorBlock" hidden>Skip sponsor {{ icon("next") }}</button>
+        {% endif %}
         <div id="timeline" role="slider" aria-label="Seek" tabindex="0" aria-valuemin="0">
           <div id="preview" hidden>
             <div class="tile"></div><strong></strong><span></span><small id="replay-count"></small>
