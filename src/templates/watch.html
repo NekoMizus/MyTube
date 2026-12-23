@@ -30,6 +30,9 @@
       <div id="ending" hidden></div>
       <div id="screen-title">{{ video.title }}</div>
       <div id="controls" {% if not video.local %}hidden{% endif %}>
+        <button id="stop-loop" class="pill" aria-label="Clear A–B loop" hidden>
+          {{ icon("ab") }}<span></span>{{ icon("close") }}
+        </button>
         {% if not video.id.startswith("nv:") %}
         <button id="skip-sponsor" class="pill" data-url="{{ url_for('sponsors', video_id=video.id) }}"
                 title="SponsorBlock" hidden>Skip sponsor {{ icon("next") }}</button>
@@ -48,6 +51,7 @@
             </svg>
             <div id="segments"></div>
             <div id="sponsor-ticks" aria-hidden="true"></div>
+            <div id="loop-range" hidden></div>
             <span id="marker"></span>
           </div>
         </div>

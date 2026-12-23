@@ -63,6 +63,17 @@
 #segments i:not(:last-child) {clip-path:inset(0 3px 0 0 round 1px)}
 #segments i:hover {transform:scaleY(1.35)}
 #sponsor-ticks {position:absolute;inset:0;pointer-events:none}
+#loop-range {position:absolute;inset-block:-3px;border-inline:3px solid white;background:#ffd21e70;pointer-events:none}
+#stop-loop {position:absolute;left:12px;bottom:calc(var(--height) + 54px);background:#161616dc;pointer-events:auto;font-variant-numeric:tabular-nums}
+#stop-loop .icon {width:18px;height:18px}
+#player.idle #stop-loop,#player:has(#settings-menu:not([hidden]),#preview:not([hidden])) #stop-loop {visibility:hidden}
+.loop-form {padding:8px 16px}
+.range-editor>div,.range-editor label,.range-actions {display:flex;align-items:center;gap:10px}
+.range-editor>div {margin-bottom:10px}
+.range-editor label {flex:1;justify-content:space-between;min-width:0}
+.range-editor input {width:120px;min-width:0;padding:8px;border:1px solid #888;border-radius:8px;font-variant-numeric:tabular-nums}
+.range-editor [role=alert] {color:#ffb6ab}
+.range-actions {justify-content:flex-end;flex-wrap:wrap;margin-top:14px}
 #sponsor-ticks i {
   position:absolute;top:50%;transform:translate(-50%,-50%);width:3px;height:10px;
   border-radius:2px;background:#36e67a;box-shadow:0 0 0 1px #000b
@@ -198,6 +209,8 @@ body.mini #details {grid-row:1/3}
   #next,#theater {display:none}
 }
 @container player (max-width:465px) {
+  #controls:has(#skip-sponsor:not([hidden])) #stop-loop {bottom:calc(var(--height) + 100px)}
+  #stop-loop {font-size:12px;padding-inline:10px}
   #controls {--control:clamp(24px,calc(12.5cqw - 26px),32px)}
   #play .icon,#full .icon {width:23px;height:23px}
   #time {margin-inline:2px}

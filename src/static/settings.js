@@ -1,6 +1,8 @@
 import { $, data, info, el, icon, button, menuItem, storage, storagePrefix, clamp, clock } from './ui.js';
 import { language, currentTrack, currentAudio, changeAudio, changeCaptions, stableVolume } from './tracks.js';
 import { createSleepTimer, maxMinutes } from './sleep-timer.js';
+import { rangeEditor, timestamp } from './range-editor.js';
+import { createSegmentLoop } from './segments.js';
 import { createSponsorBlock } from './sponsorblock.js';
 
 const video = $('#video');
@@ -9,6 +11,7 @@ const gear = $('#settings');
 const glow = $('#glow');
 let bookmarkSection;
 let sleepSection;
+let loopSection;
 let sponsorBlock;
 let quality = -1;
 let source = 0;
@@ -172,6 +175,65 @@ export function setupSleepTimer(feedback) {
   return timer;
 }
 
+export function setupLoop(seek, play, feedback, updateMode) {
+  const value = el('span','','Off');
+  const marker = $('#loop-range');
+  const stop = $('#stop-loop');
+  let pending;
+  const loop = createSegmentLoop(video, seek, range => {
+    pending = undefined;
+    updateMode();
+    marker.hidden = stop.hidden = !range;
+    value.textContent = range ? 'On' : 'Off';
+    if (!range) return;
+    marker.style.left = 100 * range.start / video.duration + '%';
+    marker.style.width = 100 * (range.end - range.start) / video.duration + '%';
+    stop.querySelector('span').textContent = timestamp(range.start) + ' – ' + timestamp(range.end);
+  });
+  function clear() {
+    pending = undefined;
+    loop.clear();
+    value.textContent = 'Off';
+    stop.hidden = true;
+  }
+  stop.onclick = clear;
+  loopSection = section('ab','A–B loop',value, () => {
+    const back = menuHeader('A–B loop');
+    const start = pending ?? video.currentTime;
+    const editor = rangeEditor(video, loop.range || {start, end:Math.min(video.duration, start + 10)});
+    const cancel = button('Clear loop', () => {
+      clear();
+      closeSettings();
+    }, 'pill');
+    cancel.type = 'button';
+    const actions = el('div','range-actions',cancel,el('button','pill white','Loop section'));
+    const form = el('form','loop-form',editor.fields,actions);
+    form.onsubmit = event => {
+      event.preventDefault();
+      const range = editor.read();
+      if (!range || !loop.set(range.start, range.end)) return;
+      closeSettings();
+      play();
+    };
+    menu.append(form);
+    back.focus({preventScroll:true});
+  });
+  function mark(key) {
+    if (key === '[') {
+      clear();
+      pending = video.currentTime;
+      value.textContent = 'A · ' + timestamp(pending);
+      stop.querySelector('span').textContent = value.textContent + ' · Set B with ]';
+      stop.hidden = false;
+    } else if (key === ']') {
+      if (pending === undefined) return feedback('Set the start with [');
+      if (!loop.set(pending, video.currentTime)) return feedback('Choose an end after the start');
+      play();
+    } else clear();
+  }
+  return {get range() { return loop.range; }, set:loop.set, clear, mark};
+}
+
 function bookmarkRow(time, slot, useBookmark) {
   const stamp = time === null ? 'Add bookmark' : clock(time);
   const label = time === null ? 'Add bookmark ' + slot : 'Jump to bookmark ' + slot + ' at ' + stamp;
@@ -263,6 +325,7 @@ function settings() {
     }),
     toggle('audio','Stable volume',storage.get('stable',false),stableVolume),
     sleepSection,
+    loopSection,
     ...(sponsorBlock ? [toggle('next','SponsorBlock',sponsorBlock.enabled,sponsorBlock.setEnabled)] : []),
     section('volume','Audio track',audio[currentAudio() + 1][1], () => submenu('Audio track', audio, currentAudio(), changeAudio)),
     section('cc','Subtitles/CC',subtitles[currentTrack() + 1][1], () => submenu('Subtitles/CC', subtitles, currentTrack(), changeCaptions, note)),

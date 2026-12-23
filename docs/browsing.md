@@ -191,6 +191,11 @@ description to open the time-linked transcript.
 In supported browsers, **Picture in picture** opens a floating video window
 above other tabs and apps. Click the button again to bring it back.
 
+To repeat part of a video, open **Settings → A–B loop**. Enter start and end
+times or use the current position, then select **Loop section**. You can also
+press **[** at the start and **]** at the end. Press `\` or click the
+time range above the timeline to return to the regular playback mode.
+
 **Settings → Sleep timer** starts off. Pick a preset or enter 1 to 1,440
 minutes and select **Set**. The timer counts real time while the video plays
 at any speed. Pausing, buffering and seeking stop the countdown. It continues

@@ -1,5 +1,5 @@
 import { $, data, info, el, icon, button, clock, clamp, storage, storagePrefix, watchHistory, search, shortcuts } from './ui.js';
-import { closeSettings, setSpeed, setupBookmarks, setupSleepTimer, setupSponsorBlock } from './settings.js';
+import { closeSettings, setSpeed, setupBookmarks, setupLoop, setupSleepTimer, setupSponsorBlock } from './settings.js';
 import { setVolume, toggleMute, captionStyle, toggleCaptions, transcript } from './tracks.js';
 import { scoredLink } from './score-navigation.js';
 import { syncSidebar } from './sidebar.js';
@@ -376,13 +376,15 @@ const modes = [...auto.querySelectorAll('button')];
 const modeKey = data.playlist ? 'playlistPlaybackMode' : 'playbackMode';
 let playbackMode = storage.get(modeKey, data.playlist || storage.get('autoplay', false) ? 'autoplay' : 'off');
 if (!modes.some(item => item.dataset.mode === playbackMode)) playbackMode = 'off';
+const segment = setupLoop(seek, play, feedback, updatePlaybackMode);
 
 function updatePlaybackMode() {
-  video.loop = playbackMode === 'loop';
+  video.loop = !segment.range && playbackMode === 'loop';
   auto.dataset.mode = playbackMode;
   for (const item of modes) item.ariaPressed = String(item.dataset.mode === playbackMode);
 }
 export function setPlaybackMode(mode) {
+  segment.clear();
   const ended = video.ended;
   playbackMode = mode;
   storage.set(modeKey, mode);
@@ -413,8 +415,8 @@ $('#next').onclick = () => goTo(next);
 function onEnd() {
   savePosition();
   clearInterval(countdown);
-  if (video.loop && !sleepTimer.expired) {
-    seek(0);
+  if ((video.loop || segment.range) && !sleepTimer.expired) {
+    seek(segment.range?.start ?? 0);
     play();
     return;
   }
@@ -510,6 +512,7 @@ document.addEventListener('keydown', event => {
     case 'arrowleft': skip(-5); break;
     case 'arrowright': skip(5); break;
     case 'j': skip(-10); break;
+    case '[': case ']': case '\\': segment.mark(key); break;
     case 'l': skip(10); break;
     case 'arrowup': volumeBy(.05); break;
     case 'arrowdown': volumeBy(-.05); break;

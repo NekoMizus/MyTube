@@ -187,6 +187,7 @@ export function shortcuts() {
     ['Previous or next chapter','Ctrl / ⌥ + ← / →'],['Jump to a percentage','0 – 9'],
     ['Add or jump to a bookmark','Shift + 0 – 9'],['Delete a bookmark','Ctrl + Shift + 0 – 9'],
     ['Start or end','Home / End'],['Previous or next frame while paused',', / .'],
+    ['Set loop start or end','[ / ]'],['Clear A–B loop','\\'],
     ['Decrease or increase speed','< / >'],['Play at 2×','Hold Space'],
     ['Mute','M'],['Adjust volume','↑ / ↓'],['Toggle captions','C'],
     ...($('#scroll-comments') ? [['Toggle scrolling comments','D']] : []),

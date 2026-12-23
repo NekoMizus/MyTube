@@ -1,4 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg">
+  <symbol id="ab" viewBox="0 0 24 24"><path d="M3 8V5h16l-2-2m2 2-2 2M21 16v3H5l2 2m-2-2 2-2M4 15l3-6 3 6m-5-2h4m5 2V9h3a1.5 1.5 0 0 1 0 3h-3 3.5a1.5 1.5 0 0 1 0 3Z"/></symbol>
   <symbol id="pip" viewBox="0 0 24 24"><path d="M9 19H2V4h20v6M6 8l4 4m0-4v4H6"/><rect x="12" y="12" width="10" height="8" rx="1" fill="currentColor"/></symbol>
   <symbol id="pip-exit" viewBox="0 0 24 24"><path d="M9 19H2V4h20v6M6 8l4 4M6 12V8h4"/><rect x="12" y="12" width="10" height="8" rx="1"/></symbol>
   <symbol id="scroll-comments" viewBox="0 0 24 24"><path d="M4 3h16a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-9l-5 4v-4H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM6 8h8m3 0h1m-9 5h9"/></symbol>
