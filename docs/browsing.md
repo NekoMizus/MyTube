@@ -8,6 +8,10 @@ only metadata and related suggestions. Each video appears once. Opening a
 suggestion starts the normal download on the watch page. **Downloads** lists
 only videos with a local media file.
 
+[Infinite scroll](recommendations.md#infinite-scroll) loads the next page
+automatically. Turn it off in **Settings → Recommendations** to use page
+buttons instead.
+
 With library access, you can use the same sidebar on every page. On desktop,
 **Menu** switches between full and compact views on Home, Watch and Playlists
 and remembers your choice. On smaller screens, in theater mode, and in
@@ -61,7 +65,8 @@ of files on disk.
 **Local** matches words in titles, channels, handles, topics and video IDs.
 Downloads appear first. With **Add videos**, local results also include
 metadata already in the library, such as channel listings, related videos
-and YouNiverse imports. Choose **Show more local results** to continue.
+and YouNiverse imports. With infinite scroll off, choose **Show more local
+results** to continue.
 
 With **Add videos**, the selected source tab sends your query to YouTube or
 Nico and shows up to 20 videos. You can switch tabs while a search is running.

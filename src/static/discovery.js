@@ -61,9 +61,9 @@ export async function restore() {
 
 export function homeSuggestions(candidates) {
   const pages = homePages(suggestions(candidates), settings.weights);
-  return (page, filter, compare) => {
-    if (!hidden.size && !muted.size) return pages(page, filter, compare);
-    return pages(page, item => visible(item) && (!filter || filter(item)), compare);
+  return (page, filter, compare, fromStart) => {
+    const include = hidden.size || muted.size ? item => visible(item) && (!filter || filter(item)) : filter;
+    return pages(page, include, compare, fromStart);
   };
 }
 

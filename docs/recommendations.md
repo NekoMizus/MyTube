@@ -3,8 +3,8 @@
 Home suggests videos from the library based on your preferences.
 Watch ranks the current video’s related list together with library videos
 that share a creator, title word, tag, topic, playlist or commenter.
-This works even when the video has no saved related list. Choose
-**Show more** to see the next 50 matches.
+This works even when the video has no saved related list. Watch shows
+50 matches at a time.
 
 Watch compares each suggestion with the current video. It can use public
 counts such as total likes. Your watch history, likes, subscriptions,
@@ -28,11 +28,25 @@ Under **Settings → Recommendations**, both switches start on for your account.
   click it. For example, clicking at **1:20** starts the player at 80 seconds.
   Turn this off or click the title to use your usual playback position.
 
+## Infinite scroll
+
+**Settings → Recommendations → Home → Infinite scroll** starts on for
+each account. As you approach the end of a list, MyTube shows more videos
+on Home, in library feeds, on channels, in local search results and beside
+the Watch player. Choose **Off** and **Save preferences** to use
+**Previous** and **Next** on Home and **Show more** elsewhere.
+
+To turn it off for a group or one person, open **Admin panel → Feed policy**.
+Under **Apply to**, choose a category or account and select **Load settings**.
+Set **Infinite scroll** to **Disable** and select **Save policy**.
+Choose **Inherit** to remove that restriction. The member’s saved choice
+applies again once all restrictions are lifted.
+
 ## Home pages
 
 Home ranks videos by points, shuffles the top 200 and shows 50 per page.
-On page 5 it shuffles ranks 201–400, and so on. **Previous** and **Next**
-keep the same order until you reload Home.
+On page 5 it shuffles ranks 201–400, and so on. Pages keep the same
+order until you reload Home.
 
 Under **Settings → Recommendations → Home**, set **Shuffle count** and
 **Videos per page** independently. A page can finish one group and start

@@ -1,6 +1,6 @@
 import { hasHidden, homeSuggestions, restore } from './discovery.js';
 import { videoCard } from './cards.js';
-import { $, data, el, icon, button, menuItem, menu, modal, storage, storagePrefix,
+import { $, data, el, icon, button, feedSettings, menuItem, menu, modal, storage, storagePrefix,
   shortcuts, toast, watchHistory } from './ui.js';
 import { setupTopicScroll, savedItems } from './browse.js';
 import { addChannel, channelStats, discoverChannel, isSubscribed, showProfile, unsubscribe } from './channel.js';
@@ -9,6 +9,7 @@ import { directory } from './sidebar.js';
 import { subscriptionFeed } from './subscriptions.js';
 import { setupTabs } from './search-tabs.js';
 import { channelVideos, uploadSection } from './channel-videos.js';
+import { setupLoadMore } from './pagination.js';
 
 const { videos } = data;
 const params = new URLSearchParams(location.search);
@@ -137,6 +138,7 @@ function newest(a,b) {
 
 const uploads = channelVideos(directory, videos);
 const { labels } = uploads;
+let page = 1;
 let sort = 'Latest';
 let activeSource;
 let requestedSection = params.get('tab');
@@ -151,6 +153,7 @@ for (const control of sectionsBar.children) {
   control.hidden = !!channel && control.dataset.section === 'all';
   control.onclick = () => {
     requestedSection = control.dataset.section;
+    page = 1;
     const url = new URL(location.href);
     url.searchParams.set('tab', requestedSection);
     history.replaceState(null, '', url);
@@ -167,6 +170,7 @@ if (feed === 'channel' && profile) {
   for (const control of controls) {
     control.onclick = () => {
       sort = control.textContent;
+      page = 1;
       for (const option of controls) option.ariaPressed = String(option === control);
       render();
     };
@@ -205,12 +209,13 @@ function selectUploads(grid, items) {
 }
 
 const filters = $('#filters');
+const infinite = feedSettings.infinite_scroll;
+const setNextPage = setupLoadMore($('#show-more'), infinite);
 const presets = ['All', 'Recently uploaded', 'Most viewed', 'Unwatched'];
 const topics = new Set(videos.map(item => item.topic).filter(name => name && !presets.includes(name)));
 const choices = ['All', ...topics, ...presets.slice(1)];
 let selected = choices.includes(params.get('topic')) ? params.get('topic') : 'All';
 let recommendations, rankedWithHistory;
-let page = 1;
 if (videos.length && feed === 'home') {
   for (const name of choices) {
     filters.append(button(name,event => {
@@ -238,7 +243,14 @@ function changePage(number) {
   $('#grid .title')?.focus({preventScroll:true});
 }
 
-function homePage(recent) {
+function offerNextPage(hasMore, append) {
+  setNextPage(hasMore ? manual => {
+    page++;
+    append(manual);
+  } : null);
+}
+
+function renderHome(grid, recent, saved) {
   // Discard cached comparisons when history is cleared in another tab or before navigating back.
   if (!recommendations || (rankedWithHistory && !recent.length)) {
     recommendations = homeSuggestions(videos);
@@ -252,13 +264,25 @@ function homePage(recent) {
     const seen = new Set(recent);
     filter = item => !seen.has(item.id);
   }
-  const result = recommendations(page, filter, compare);
-  page = result.page;
-  $('#home-pages').hidden = result.pages < 2;
-  $('#previous-page').disabled = page === 1;
-  $('#next-page').disabled = page >= result.pages;
-  $('#home-pages [role=status]').textContent = 'Page ' + page + ' of ' + result.pages;
-  return result.items;
+  grid.replaceChildren();
+  function showPage(manual) {
+    // A redraw (e.g. hiding a suggestion) must restore all pages already visible.
+    const result = recommendations(page, filter, compare, infinite && !grid.childElementCount);
+    page = result.page;
+    const size = feedSettings.weights.page_size;
+    for (let i = 0; i < result.items.length; i += size) {
+      appendHome(grid, result.items.slice(i, i + size), saved, manual);
+    }
+    if (infinite) {
+      offerNextPage(page < result.pages, showPage);
+    } else {
+      $('#home-pages').hidden = result.pages < 2;
+      $('#previous-page').disabled = page === 1;
+      $('#next-page').disabled = page >= result.pages;
+      $('#home-pages [role=status]').textContent = 'Page ' + page + ' of ' + result.pages;
+    }
+  }
+  showPage();
 }
 
 function render() {
@@ -306,7 +330,6 @@ function render() {
       break;
     default:
       heading = '';
-      items = homePage(recent);
       if (selected === 'All') hint = 'Review your hidden suggestions in Settings or search the library.';
   }
   $('#topics').hidden = feed !== 'home';
@@ -317,7 +340,7 @@ function render() {
   document.title = title ? title + ' - MyTube' : 'MyTube';
   const grid = $('#grid');
   let emptyTitle = 'No videos here yet';
-  if (feed === 'home') renderHome(grid, items, saved);
+  if (feed === 'home') renderHome(grid, recent, saved);
   else {
     const result = selectUploads(grid, items);
     items = result.items;
@@ -327,13 +350,13 @@ function render() {
     }
     renderLibrary(grid, items, saved);
   }
-  $('#no-results').hidden = !!items.length;
+  $('#no-results').hidden = !!grid.childElementCount;
   $('#no-results h2').textContent = feed === 'home' ? 'No matching suggestions' : emptyTitle;
   if (feed === 'history') renderHistoryPause();
   else $('#no-results p').textContent = hint;
 }
 
-function renderHome(grid, items, saved) {
+function appendHome(grid, items, saved, manual) {
   const cards = [];
   const shorts = el('div', 'shorts-row');
   for (const item of items) {
@@ -344,22 +367,26 @@ function renderHome(grid, items, saved) {
   if (shorts.childElementCount) {
     const link = el('a', '', icon('shorts'), 'Shorts', icon('chevron'));
     link.href = '/shorts';
-    cards.push(el('section', 'shorts-shelf', el('h2', '', link), shorts));
+    const shelf = el('section', 'shorts-shelf', el('h2', '', link), shorts);
+    if (!grid.childElementCount && cards.length) shelf.classList.add('featured');
+    cards.push(shelf);
   }
-  grid.replaceChildren(...cards);
+  grid.append(...cards);
+  if (manual) cards[0].querySelector('.title').focus({preventScroll:true});
 }
 
 function renderLibrary(grid, items, saved) {
-  const more = $('#show-more');
+  const size = 48;
+  page = Math.max(1, Math.min(page, Math.ceil(items.length / size)));
   let offset = 0;
-  function appendVideos() {
-    const batch = items.slice(offset, offset + 48);
-    grid.append(...batch.map(v => videoCard(v, saved, feed, render, labels.get(sourceKey(v)))));
+  function appendVideos(manual) {
+    const batch = items.slice(offset, page * size).map(v => videoCard(v, saved, feed, render, labels.get(sourceKey(v))));
+    grid.append(...batch);
+    if (manual) batch[0].querySelector('.title').focus({preventScroll:true});
     offset += batch.length;
-    more.hidden = offset >= items.length;
+    offerNextPage(offset < items.length, appendVideos);
   }
   grid.replaceChildren();
-  more.onclick = appendVideos;
   appendVideos();
 }
 
@@ -383,6 +410,7 @@ if (profile?.layout === 'tabs') {
   const initial = labels.has(params.get('source')) ? params.get('source') : uploads.initial;
   setupTabs(tabs, tabs.find(tab => tab.dataset.source === initial), tab => {
     activeSource = tab.dataset.source;
+    page = 1;
     list.scrollLeft += tab.getBoundingClientRect().left - list.getBoundingClientRect().left -
       (list.clientWidth - tab.offsetWidth) / 2;
     grid.setAttribute('aria-labelledby', tab.id);

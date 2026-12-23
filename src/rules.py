@@ -21,7 +21,9 @@ OPTIONS = {
     "likes": Rule("Liked video influence", "How much each liked video counts compared with one recent play.", 2, 0, 10),
     "random": Rule("Randomize Home", "Shuffle all videos together to ignore points and the shuffle count.", 0, 0, 1),
     "shuffle_count": Rule("Shuffle count", "Shuffle this many ranked videos at a time. Use 1 to keep rank order.", 200, 1, 10000),
-    "page_size": Rule("Videos per page", "How many recommendations to show on each Home page.", 50, 1, 500),
+    "page_size": Rule("Videos per page", "How many Home recommendations to show at a time.", 50, 1, 500),
+    "infinite_scroll": Rule("Infinite scroll", "Load more videos automatically as you scroll through feeds, "
+                            "channels, local search results and Watch recommendations.", 1, 0, 1),
 }
 BASIC = {
     "channel": Rule("Same channel", "Videos by the same creator.", 6),

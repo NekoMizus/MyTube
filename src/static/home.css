@@ -21,7 +21,7 @@
 .short-badge,.shorts-shelf h2 a {display:inline-flex;align-items:center;gap:6px}
 .short-badge .icon {width:14px;height:14px}
 .shorts-shelf {grid-column:1/-1;min-width:0}
-.shorts-shelf:not(:only-child) {grid-row:2}
+.shorts-shelf.featured {grid-row:2}
 .shorts-shelf h2 a {margin-bottom:16px}
 .shorts-shelf h2 .icon:first-child {color:var(--accent)}
 .shorts-shelf h2 .icon:last-child {width:18px}

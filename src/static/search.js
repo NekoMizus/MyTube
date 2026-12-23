@@ -1,5 +1,6 @@
-import { $, data, el, button, storage, storagePrefix } from './ui.js';
+import { $, data, el, button, feedSettings, storage, storagePrefix } from './ui.js';
 import { videoCard } from './cards.js';
+import { setupLoadMore } from './pagination.js';
 import { setupSearchTabs } from './search-tabs.js';
 
 const query = $('#query').defaultValue;
@@ -21,7 +22,10 @@ const offer = $('#search-video-id');
 if (offer && /^(?:[a-zA-Z0-9_-]{11}|(?:nv:)?(?:[a-z]{2})?\d{1,18})$/.test(query)) offer.value = query;
 
 const more = $('#more-local');
-if (more) more.onclick = async () => {
+const setNextPage = more && setupLoadMore(more, feedSettings.infinite_scroll);
+if (more) setNextPage(loadLocal);
+
+async function loadLocal(manual) {
   more.disabled = true;
   more.textContent = 'Loading…';
   try {
@@ -32,15 +36,15 @@ if (more) more.onclick = async () => {
     const rows = cards(page.videos);
     data.videos.push(...page.videos);
     $('#results-local .result-list').append(...rows);
-    more.hidden = !page.more;
+    setNextPage(page.more ? loadLocal : null);
     more.textContent = 'Show more local results';
-    rows[0]?.querySelector('.title').focus({preventScroll:true});
+    if (manual) rows[0]?.querySelector('.title').focus({preventScroll:true});
   } catch {
     more.textContent = 'Couldn’t load more. Try again';
   } finally {
     more.disabled = false;
   }
-};
+}
 
 async function showSource(source, label) {
   const panel = $('#results-' + source);

@@ -125,6 +125,49 @@ class RecommendationTest(SignedInTest):
     def weights(self, client):
         return page_data(client.get("/"), "recommendation")["weights"]
 
+    def infinite_scroll(self, client, path="/"):
+        settings = page_data(client.get(path), "recommendation")
+        self.assertNotIn("infinite_scroll", settings["weights"])
+        return settings["infinite_scroll"]
+
+    def test_infinite_scroll_defaults_on_and_follows_the_account(self):
+        self.assertIs(self.infinite_scroll(self.viewer), True)
+        self.assertIn('name="infinite_scroll"', self.viewer.get(self.settings).text)
+        post(self.viewer, self.settings, infinite_scroll=0)
+        post(self.viewer, self.settings, page_size=3)
+        for path in ("/", "/?feed=downloads", "/?channel=@pets", "/?q=Cats", "/watch?v=11111111111"):
+            with self.subTest(path=path):
+                self.assertIs(self.infinite_scroll(self.viewer, path), False)
+        self.assertIs(self.infinite_scroll(self.client), True)
+        post(self.viewer, self.settings, infinite_scroll=2, page_size=10)
+        self.assertEqual(self.weights(self.viewer)["page_size"], 3)
+        post(self.viewer, self.settings, infinite_scroll=1)
+        self.assertIs(self.infinite_scroll(self.viewer), True)
+
+    def test_infinite_scroll_policy_preserves_preferences_and_blocks_changes(self):
+        category = "/settings/algorithm?scope=category:1"
+        account = "/settings/algorithm?scope=user:2"
+        other = self.app.test_client()
+        signup(other, "other", "open")
+        self.assertIn('name="enabled_infinite_scroll"', self.client.get(category).text)
+        self.assertEqual(post(self.viewer, account, enabled_infinite_scroll="deny").status_code, 403)
+        post(self.viewer, self.settings, infinite_scroll=1)
+        post(self.client, category, enabled_infinite_scroll="deny")
+        self.assertIs(self.infinite_scroll(self.viewer), False)
+        self.assertIs(self.infinite_scroll(other), False)
+        self.assertIs(self.infinite_scroll(self.client), True)
+        form = self.viewer.get(self.settings).text
+        self.assertIn("Disabled by admin", form)
+        self.assertNotIn('name="infinite_scroll"', form)
+        post(self.client, account, enabled_infinite_scroll="deny")
+        post(self.client, category, enabled_infinite_scroll="inherit")
+        self.assertIs(self.infinite_scroll(other), True)
+        post(self.viewer, self.settings, infinite_scroll=1)
+        self.assertIs(self.infinite_scroll(self.viewer, "/watch?v=11111111111"), False)
+        post(self.viewer, self.settings, infinite_scroll=0)
+        post(self.client, account, enabled_infinite_scroll="inherit")
+        self.assertIs(self.infinite_scroll(self.viewer), True)
+
     def test_hover_previews_and_click_position_are_personal(self):
         def previews(client, page="/"):
             settings = page_data(client.get(page), "recommendation")

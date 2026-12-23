@@ -94,7 +94,7 @@ export function homePages(ranked, weights, random = Math.random) {
   const {shuffle_count: groupSize, page_size: pageSize} = weights;
   const ordered = ranked.slice();
   let ready = weights.random || groupSize < 2 ? ranked.length : 0;
-  return (page, include, compare) => {
+  return (page, include, compare, fromStart = false) => {
     let items = include ? ranked.filter(include) : ranked;
     const pages = Math.ceil(items.length / pageSize);
     page = Math.max(1, Math.min(page, pages));
@@ -111,7 +111,7 @@ export function homePages(ranked, weights, random = Math.random) {
       }
       items = include ? ordered.filter(include) : ordered;
     }
-    return {page, pages, items:items.slice((page - 1) * pageSize, end)};
+    return {page, pages, items:items.slice(fromStart ? 0 : (page - 1) * pageSize, end)};
   };
 }
 

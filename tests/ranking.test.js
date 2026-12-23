@@ -153,6 +153,8 @@ test('Custom pages cross shuffle boundaries and preserve the order under filters
   assert.deepEqual(page(1).items, [2,3,1,5]);
   assert.deepEqual(page(2).items, [6,4,8,9]);
   assert.deepEqual(page(3).items, [7,10]);
+  assert.deepEqual(page(2, null, null, true).items, [...page(1).items, ...page(2).items]);
+  assert.deepEqual(page(3, odd, null, true), {page:2, pages:2, items:[3,1,5,9,7]});
   assert.deepEqual(page(1, null, (a,b) => b - a).items, [10,9,8,7]);
   assert.deepEqual(page(3, odd), {page:2, pages:2, items:[7]});
   assert.deepEqual(page(2, () => false), {page:1, pages:0, items:[]});

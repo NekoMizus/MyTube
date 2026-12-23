@@ -17,6 +17,7 @@ import { track } from './telemetry.js';
 import { downloadJob } from './jobs.js';
 import { reportDuplicate } from './duplicates.js';
 import { renderMetadata } from './source-metadata.js';
+import { setupLoadMore } from './pagination.js';
 
 const video = $('#video');
 track(video, data, feedSettings, storage);
@@ -143,7 +144,7 @@ renderDetails();
 document.fonts.ready.then(fitSummary);
 new ResizeObserver(fitSummary).observe($('#details'));
 
-function recommendation(item) {
+function recommendation(item, refresh) {
   const thumbnail = el('span','thumb');
   if (item.thumbnail) {
     const img = el('img');
@@ -164,33 +165,35 @@ function recommendation(item) {
   addScore(item, thumbnail, link);
   const actions = button('More options for ' + item.title,() => {
     menu(actions,menuItem('save',saved.includes(item.id) ? 'Remove from Watch later' : 'Save to Watch later',() => save(item)),
-      menuItem('save','Save to playlist',() => addToPlaylist(item)), menuItem('share','Share',() => share({url:videoLink(item)})), ...hideOptions(item, recommendations));
+      menuItem('save','Save to playlist',() => addToPlaylist(item)), menuItem('share','Share',() => share({url:videoLink(item)})),
+      ...hideOptions(item, refresh));
   },'circle',icon('more','vertical'));
   return el('article','recommendation',link,actions);
 }
 
 const filters = $('#filters');
+const more = button('Show more recommendations', null, 'pill', 'Show more');
+const setNextPage = setupLoadMore(more, feedSettings.infinite_scroll);
 const byChannel = () => 'From ' + info.channel;
 const sameChannel = item => !info.unknown_channel && creatorKey(item) === creatorKey(info);
 let topic = 'All';
-function recommendations() {
+function recommendations(initial = 50) {
   const items = suggestions(data.related, info);
   setNext(data.playlist ? data.playlist.items[data.playlist.index + 1] : items[0]);
   const results = items.filter(v => topic === 'All' || v.topic === topic ||
     (topic === byChannel() && sameChannel(v)) || (topic === 'Downloads' && v.local));
   const container = $('#recommendations');
-  container.replaceChildren();
+  container.replaceChildren(more);
   let shown = 0;
-  const more = button('Show more recommendations', showBatch, 'pill', 'Show more');
-  function showBatch() {
-    const batch = results.slice(shown, shown + 50).map(recommendation);
+  const refresh = () => recommendations(shown);
+  function showBatch(manual, size = 50) {
+    const batch = results.slice(shown, shown + size).map(item => recommendation(item, refresh));
     more.before(...batch);
-    if (shown) batch[0].querySelector('a').focus({preventScroll:true});
+    if (manual) batch[0].querySelector('a').focus({preventScroll:true});
     shown += batch.length;
-    if (shown === results.length) more.remove();
+    setNextPage(shown < results.length ? showBatch : null);
   }
-  container.append(more);
-  showBatch();
+  showBatch(false, initial);
   for (const option of filters.children) option.ariaPressed = String(option.textContent === topic);
   if (hasHidden()) {
     container.append(menuItem('settings', 'Manage hidden suggestions', '/settings/recommendations#exclusions'));
