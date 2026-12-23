@@ -1,4 +1,4 @@
-"""Keep the watch suggestions already present in yt-dlp's YouTube response."""
+"""Keep watch suggestions and playback offsets from yt-dlp's YouTube response."""
 
 import re
 import sys
@@ -6,6 +6,11 @@ import sys
 from yt_dlp import YoutubeDL, parse_options
 from yt_dlp.extractor.youtube import YoutubeIE as BaseYoutubeIE, YoutubeTabIE
 from yt_dlp.utils import traverse_obj
+
+if __package__:
+    from .timed_comments import playback_time
+else:
+    from timed_comments import playback_time
 
 
 def lockup(model, tab):
@@ -48,6 +53,20 @@ def suggestions(data, tab):
 
 
 class YoutubeIE(BaseYoutubeIE):
+    def _extract_comment(self, entities, parent=None):
+        comment = super()._extract_comment(entities, parent)
+        properties = traverse_obj(entities, (..., "payload", "commentEntityPayload", "properties", {dict}),
+                                  get_all=False)
+        if comment and properties and (time := playback_time(properties)) is not None:
+            comment["playback_time"] = time
+        return comment
+
+    def _extract_comment_old(self, comment_renderer, parent=None):
+        comment = super()._extract_comment_old(comment_renderer, parent)
+        if comment and (time := playback_time(comment_renderer)) is not None:
+            comment["playback_time"] = time
+        return comment
+
     def _download_initial_data(self, *args, **kwargs):
         data = super()._download_initial_data(*args, **kwargs)
         try:

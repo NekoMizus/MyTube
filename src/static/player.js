@@ -3,6 +3,7 @@ import { closeSettings, setSpeed, setupBookmarks } from './settings.js';
 import { setVolume, toggleMute, captionStyle, toggleCaptions, transcript } from './tracks.js';
 import { scoredLink } from './score-navigation.js';
 import { syncSidebar } from './sidebar.js';
+import { createScrollingComments } from './timed-comments.js';
 
 const video = $('#video');
 const player = $('#player');
@@ -55,6 +56,10 @@ function feedback(text, symbol) {
   clearTimeout(feedbackTimeout);
   feedbackTimeout = setTimeout(() => node.hidden = true, 750);
 }
+
+const scrollToggle = $('#scroll-comments');
+export const updateScrollingComments = scrollToggle &&
+  createScrollingComments(video, $('#scrolling-comments'), scrollToggle, storage, data, feedback);
 
 function savePosition() {
   if (!video.readyState) return;
@@ -466,6 +471,10 @@ document.addEventListener('keydown', event => {
     case 'arrowdown': volumeBy(-.05); break;
     case 'm': toggleMute(); feedback($('#volume').value + '%',Number($('#volume').value) ? 'volume' : 'mute'); break;
     case 'c': toggleCaptions(); break;
+    case 'd':
+      if (!scrollToggle) return;
+      scrollToggle.click();
+      break;
     case 'home': seek(0); break;
     case 'end': seek(duration()); break;
     case ',': case '.':

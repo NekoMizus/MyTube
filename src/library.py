@@ -6,7 +6,7 @@ from threading import Lock
 
 from flask import current_app, url_for
 
-from .accounts import database
+from .accounts import database, transaction
 from .catalog import (AUDIO, CAPTIONS, COMMENT_FLAGS, QUALITY, SUMMARY, import_library,
                       import_video, modified)
 from .features import attach_features, watch_terms
@@ -22,6 +22,11 @@ def init_library(app):
     app.extensions["library_lock"] = Lock()
     with app.app_context():
         database().executescript(Path(__file__).with_suffix(".sql").read_text(encoding="utf-8"))
+        with transaction() as db:
+            if not any(row["name"] == "playback_time" for row in db.execute("PRAGMA table_info(comments)")):
+                db.execute("ALTER TABLE comments ADD COLUMN playback_time REAL")
+            if not any(row["name"] == "live_chat" for row in db.execute("PRAGMA table_info(imports)")):
+                db.execute("ALTER TABLE imports ADD COLUMN live_chat INTEGER DEFAULT -1")
         sync_library(force=True)
 
     @app.cli.command("import-library")
@@ -383,6 +388,8 @@ def watch_data(video_id, *, allow_download, allow_comments, player_only=False):
         current["growth"].append({"recorded": version["recorded"], "views": fields["view_count"],
                                   "likes": fields["like_count"], "comments": fields["comment_count"]})
     comments = read_comments(video_id) if allow_comments else []
+    if allow_comments and db.execute("SELECT 1 FROM chat_replay WHERE video_id = ? LIMIT 1", (video_id,)).fetchone():
+        data["chat_url"] = url_for("chat_replay", video_id=video_id)
     if not current.get("avatar"):
         current["avatar"] = next((c.get("avatar") for c in comments if c.get("author_is_uploader")), None)
     channels = channel_profiles(allow_download)

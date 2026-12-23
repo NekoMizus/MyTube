@@ -186,6 +186,7 @@ export function shortcuts() {
     ['Start or end','Home / End'],['Previous or next frame while paused',', / .'],
     ['Decrease or increase speed','< / >'],['Play at 2×','Hold Space'],
     ['Mute','M'],['Adjust volume','↑ / ↓'],['Toggle captions','C'],
+    ...($('#scroll-comments') ? [['Toggle scrolling comments','D']] : []),
     ['Caption size','− / +'],['Caption opacity','O'],['Caption background','W'],
     ['Theater mode','T'],['Full screen','F'],['Miniplayer','I'],['Exit player mode','Esc'],
     ['Previous or next video','Shift + P / N']

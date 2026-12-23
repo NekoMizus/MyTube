@@ -102,8 +102,18 @@ CREATE TABLE IF NOT EXISTS comments (
     is_pinned INTEGER,
     author_is_verified INTEGER,
     avatar TEXT,
+    playback_time REAL,
     PRIMARY KEY (video_id, position)
 );
+
+-- Chat replays are read in playback order, independently of the discussion.
+CREATE TABLE IF NOT EXISTS chat_replay (
+    video_id TEXT NOT NULL REFERENCES videos ON DELETE CASCADE,
+    playback_time REAL NOT NULL,
+    position INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    PRIMARY KEY (video_id, playback_time, position)
+) WITHOUT ROWID;
 
 CREATE TABLE IF NOT EXISTS related_videos (
     video_id TEXT NOT NULL REFERENCES videos ON DELETE CASCADE,
@@ -136,7 +146,8 @@ CREATE TABLE IF NOT EXISTS imports (
     info INTEGER,
     comments INTEGER,
     chapters INTEGER,
-    related INTEGER
+    related INTEGER,
+    live_chat INTEGER
 );
 
 CREATE VIEW IF NOT EXISTS video_cards AS

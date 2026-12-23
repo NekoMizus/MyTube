@@ -76,6 +76,12 @@ can be saved. Choose **Update comments** beside the comment count to fetch
 comments. These actions require **Add videos** and comments also require
 **View comments**. Reload after an update to see the changes.
 
+**Update comments** saves Nico playback positions and requests chat replay
+for past YouTube streams when available. Use it again for older Nico downloads
+that lack timing. Chat appears only in [scrolling comments](browsing.md#player)
+and stays separate from the discussion below the video. The player loads
+two minutes of chat at a time, up to 64 messages per second.
+
 ## Manual YouTube downloads
 
 To download individual parts manually, run the corresponding command from
@@ -102,6 +108,11 @@ Files go in `src/videos/yt<id>/` with the prefix `yt<id>`.
 - **Comments** prints one JSON array of comments and replies. Move the
   successful output to `src/videos/yt<id>/yt<id>.comments.json` before
   importing. Each reply’s `parent` is the ID of its parent comment.
+  Set `playback_time` in seconds to place a message at a specific moment.
+  The `timestamp` field records when someone posted it.
+- **Chat replay** uses yt-dlp’s line-delimited `live_chat` JSON track.
+  Save it as `src/videos/yt<id>/yt<id>.live_chat.json`. Importing `[]`
+  in this file clears the saved replay.
 
 ## Add playback options
 

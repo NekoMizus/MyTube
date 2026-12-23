@@ -186,6 +186,26 @@ def create_app(config=None):
         return render_template("watch.html", data=data,
                                download_id=video_id if can_download and not complete else None)
 
+    @app.get("/watch/<video_id>/chat")
+    def chat_replay(video_id):
+        if not {"watch", "comments"} <= g.permissions:
+            abort(403)
+        start = request.args.get("start", type=int) if "start" in request.args else 0
+        if start is None or not 0 <= start < 2**31:
+            abort(400)
+        if not database().execute("SELECT 1 FROM videos WHERE id = ? AND original IS NOT NULL", (video_id,)).fetchone():
+            abort(404)
+        # Bound each second separately so a busy moment doesn't cut off the rest of the page.
+        rows = database().execute("""
+            SELECT playback_time, substr(text, 1, 512) FROM (
+                SELECT *, row_number() OVER (
+                    PARTITION BY CAST(playback_time AS INTEGER) ORDER BY playback_time, position
+                ) AS ordinal
+                FROM chat_replay WHERE video_id = ? AND playback_time >= ? AND playback_time < ?
+            ) WHERE ordinal <= 64 ORDER BY playback_time, position
+        """, (video_id, start, start + 120))
+        return {"user": g.user["id"], "messages": [tuple(row) for row in rows]}
+
     @app.post("/watch/download/<video_id>")
     def download_video(video_id):
         if "download" not in g.permissions or request.headers.get("X-MyTube") != "watch":

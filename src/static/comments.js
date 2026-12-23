@@ -1,6 +1,7 @@
 import { $, data, feedSettings, info, el, button, icon, menu, menuItem, copy, storage, ago } from './ui.js';
 import { sampleId } from './telemetry.js';
-import { seek } from './player.js';
+import { seek, updateScrollingComments } from './player.js';
+import { proseTokens } from './timed-comments.js';
 
 function commentChanged(id, text) {
   if (feedSettings.tracking?.sentiment) {
@@ -25,12 +26,10 @@ const lines = new ResizeObserver(entries => {
 
 export function prose(text) {
   const result = document.createDocumentFragment();
-  const regex = /https?:\/\/[^\s\]]+|\b(?:\d+:)?\d{1,2}:\d{2}\b/g;
   let start = 0;
-  for (const match of text.matchAll(regex)) {
-    result.append(text.slice(start, match.index));
-    const token = match[0];
-    if (token.startsWith('http')) {
+  for (const {token, index, time} of proseTokens(text)) {
+    result.append(text.slice(start, index));
+    if (time === null) {
       const link = el('a','',token);
       link.href = token;
       link.target = '_blank';
@@ -38,11 +37,11 @@ export function prose(text) {
       result.append(link);
     } else {
       result.append(button(token, () => {
-        seek(token.split(':').reduce((sum,x) => sum * 60 + Number(x), 0));
+        seek(time);
         window.scrollTo({top:0,behavior:'smooth'});
       },'timestamp'));
     }
-    start = match.index + token.length;
+    start = index + token.length;
   }
   result.append(text.slice(start));
   return result;
@@ -184,6 +183,7 @@ function comment(row, replies, parentId) {
 
 export function renderComments(expandId) {
   const rows = posts.concat(data.comments);
+  updateScrollingComments(rows);
   $('#comment-count').textContent = rows.length.toLocaleString('en-US') + (rows.length === 1 ? ' Comment' : ' Comments');
   const roots = rows.filter(r => !r.parent || r.parent === 'root');
   const replies = new Map();

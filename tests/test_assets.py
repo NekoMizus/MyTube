@@ -87,7 +87,7 @@ class AssetTest(SignedInTest):
             stage.mkdir()
             if opts["writesubtitles"]:
                 self.assertEqual(opts["subtitleslangs"], ["comments"])
-                (stage / "nvsm9.comments.json").write_text('[{"id":"abc","body":"Hello","userId":"bob"}]')
+                (stage / "nvsm9.comments.json").write_text('[{"id":"abc","body":"Hello","userId":"bob","vposMs":1234}]')
             else:
                 (stage / "nvsm9.mp4").write_bytes(b"video")
                 (stage / "nvsm9.info.json").write_text('{"channel_id":"42","title":"Nico video"}')
@@ -100,6 +100,7 @@ class AssetTest(SignedInTest):
         page = page_data(self.client.get("/watch?v=sm9"), "watch")
         self.assertEqual(page["video"]["channel_id"], "nv:42")
         self.assertEqual(page["comments"][0]["text"], "Hello")
+        self.assertEqual(page["comments"][0]["playback_time"], 1.234)
         with self.client.get(page["sources"][0]["url"]) as response:
             self.assertEqual(response.data, b"video")
         with patch.object(NicoVideoIE, "get_param", return_value=None):

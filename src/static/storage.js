@@ -6,7 +6,7 @@ export function accountPrefix(userId) {
 const preferences = new Set([
   'history', 'historyPaused', 'searchHistory', 'searchHistoryPaused', 'subscriptions',
   'saved', 'saved-cards', 'dismissed', 'compact', 'autoplay', 'playbackMode',
-  'playlistPlaybackMode', 'ambient', 'stable', 'volume', 'muted'
+  'playlistPlaybackMode', 'ambient', 'stable', 'volume', 'muted', 'scrollingComments'
 ]);
 
 export function browserData(storage, userId) {

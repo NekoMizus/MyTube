@@ -257,7 +257,8 @@ export function showMetadata(updated) {
   renderDetails();
   updateChapters();
   renderRelated();
-  if ($('#comments') && updated.comments.length !== data.comments.length) {
+  if ($('#comments') && (updated.comments.length || data.comments.length || updated.chat_url !== data.chat_url)) {
+    data.chat_url = updated.chat_url;
     data.comments = updated.comments;
     renderComments();
   }

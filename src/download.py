@@ -1,7 +1,6 @@
 """Stage, validate and publish only the requested playback assets."""
 
 from concurrent.futures import ThreadPoolExecutor, wait
-from datetime import datetime
 import json
 from pathlib import Path
 import re
@@ -11,7 +10,7 @@ import sys
 from flask import current_app
 
 from .accounts import database
-from .catalog import IMAGE_TYPES, normalize_info, number, read_json, text, video_info
+from .catalog import IMAGE_TYPES, nico_comments, normalize_info, read_json, text, video_info
 from .channels import fetch_image, image_url, save_images
 from .downloader import config_args
 from .library import index_download
@@ -27,12 +26,14 @@ def extract(temp, folder, kind, *args, stdout=subprocess.DEVNULL, suffix=""):
     key = folder_key(folder)
     if source(key) == "nv":
         program = [str(Path(__file__).with_name("nico.py"))]
-    elif kind in ("metadata", "watch"):
+    elif kind in ("metadata", "watch", "comments"):
         program = [str(Path(__file__).with_name("youtube.py"))]
     else:
         program = ["-m", "yt_dlp"]
     flags, _ = config_args(kind)
-    if kind != "comments":
+    if kind == "comments":
+        flags.extend(["--write-subs", "--sub-langs", "live_chat", "--sub-format", "json"])
+    else:
         flags.append("--no-write-comments")
     if kind == "watch":
         # before_dl runs after yt-dlp has closed both the thumbnail and info JSON.
@@ -180,18 +181,6 @@ def thumbnail(video_id):
     raise OSError("No thumbnail")
 
 
-def nico_comments(rows):
-    for row in rows:
-        if not isinstance(row, dict) or not row.get("id"):
-            continue
-        try:
-            timestamp = int(datetime.fromisoformat(row["postedAt"].replace("Z", "+00:00")).timestamp())
-        except (KeyError, ValueError, AttributeError, OverflowError, OSError):
-            timestamp = None
-        yield {"id": str(row["id"]), "text": text(row.get("body")), "author": text(row.get("userId")),
-               "like_count": number(row.get("nicoruCount")), "timestamp": timestamp}
-
-
 def comments(video_id):
     folder = video_folder(video_id)
     ensure_folder(folder)
@@ -205,11 +194,21 @@ def comments(video_id):
             rows = list(nico_comments(raw))
             output.write_text(json.dumps(rows), encoding="utf-8")
         else:
-            with output.open("wb") as handle:
-                extract(temp, folder, "comments", stdout=handle)
+            chat = Path(temp) / folder.name / (folder.name + ".live_chat.json")
+            try:
+                with output.open("wb") as handle:
+                    extract(temp, folder, "comments", stdout=handle)
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+                # The video print stage completes before yt-dlp tries the optional replay.
+                if not output.stat().st_size:
+                    raise
+                current_app.logger.warning("Chat replay download failed for %s", video_id)
+                chat = None
             rows = read_json(output, list)
             if rows is None:
                 raise OSError("Invalid comments")
+            if chat and chat.is_file() and chat.stat().st_size:
+                publish(chat, folder)
         publish(output, folder)
     index_download(folder, comment_update=rows)
 

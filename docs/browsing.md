@@ -188,6 +188,17 @@ Press **?** to see the keyboard shortcuts. Click the elapsed time to show the
 remaining time, or click the chapter name to browse chapters. Expand the
 description to open the time-linked transcript.
 
+Press **D** or use the **Scrolling comments** speech bubble to send comments
+across the video from right to left. This starts off. Your browser remembers
+the setting for your account. You need **View comments** to use it.
+
+Nico comments and YouTube chat replays follow their original playback
+positions. Other comments and replies, including your own, can use timestamps.
+For example, `0:12 Opening 1:05 Guitar solo` shows “Opening” at 12 seconds
+and “Guitar solo” at 1 minute 5 seconds. You can also use `1:02:03`.
+The player skips messages when all rows are full and shortens long lines.
+If nothing appears, [update comments](downloads.md#watch-downloads) and reload.
+
 Press **Shift + 0–9** to bookmark the current time. Press the same shortcut
 again to jump back, or **Ctrl + Shift + 0–9** to delete that bookmark.
 **Settings → Bookmarks** lets you add, visit and delete the ten bookmarks

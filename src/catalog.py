@@ -8,6 +8,7 @@ import re
 from .accounts import database, transaction
 from .prepare import VIDEO_TYPES, original
 from .sources import VIDEO_ID, folder_key, folder_name
+from .timed_comments import playback_time, read_chat
 
 CHANNEL_ID = re.compile(r"UC[a-zA-Z0-9_-]{22}")
 IMAGE_TYPES = ("webp", "jpg", "png", "jpeg", "avif")
@@ -166,24 +167,54 @@ def save_chapters(db, video_id, chapters):
                        (video_id, pos, title, start, number(row.get("end_time"))))
 
 
+def nico_comments(rows):
+    for row in rows:
+        if not isinstance(row, dict) or not row.get("id"):
+            continue
+        if "body" not in row:
+            yield row  # Already normalized by a previous download.
+            continue
+        try:
+            timestamp = int(datetime.fromisoformat(row["postedAt"].replace("Z", "+00:00")).timestamp())
+        except (KeyError, ValueError, AttributeError, OverflowError, OSError):
+            timestamp = None
+        yield {"id": str(row["id"]), "text": text(row.get("body")), "author": text(row.get("userId")),
+               "like_count": number(row.get("nicoruCount")), "timestamp": timestamp,
+               "playback_time": playback_time(row)}
+
+
 def save_comments(db, video_id, comments, *, mode="replace"):
     # Manual sidecars replace the list. Explicit updates refresh matching IDs
-    # and append new rows. Incidental metadata can only add missing IDs.
+    # and append new rows. Incidental metadata can fill in missing offsets.
     existing = {}
     if mode == "replace":
         db.execute("DELETE FROM comments WHERE video_id = ?", (video_id,))
     else:
-        existing = dict(db.execute("SELECT id, position FROM comments WHERE video_id = ?", (video_id,)))
-    position = max(existing.values(), default=-1) + 1
+        existing = {row["id"]: row for row in db.execute(
+            "SELECT id, position, playback_time FROM comments WHERE video_id = ?", (video_id,))}
+    position = max((row["position"] for row in existing.values()), default=-1) + 1
     seen = set()
+    if video_id.startswith("nv:"):
+        comments = nico_comments(comments)
     for row in comments:
         if not isinstance(row, dict) or not text(row.get("id")) or row["id"] in seen:
             continue
+        time = playback_time(row)
+        if mode == "timing" and time is None:
+            continue
         seen.add(row["id"])
         if row["id"] in existing:
-            if mode == "append" or not text(row.get("text")):
+            previous = existing[row["id"]]
+            pos = previous["position"]
+            if mode in ("append", "timing") or not text(row.get("text")):
+                if time is not None and previous["playback_time"] is None:
+                    db.execute("UPDATE comments SET playback_time = ? WHERE video_id = ? AND position = ?",
+                               (time, video_id, pos))
                 continue
-            pos = existing[row["id"]]
+            if time is None:
+                time = previous["playback_time"]
+        elif mode == "timing":
+            continue
         else:
             pos = position
             position += 1
@@ -192,11 +223,11 @@ def save_comments(db, video_id, comments, *, mode="replace"):
             avatar = None
         db.execute("""
             INSERT OR REPLACE INTO comments (video_id, position, id, parent, author, text, _time_text,
-                like_count, timestamp, author_is_uploader, is_favorited, is_pinned, author_is_verified, avatar)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                like_count, timestamp, author_is_uploader, is_favorited, is_pinned, author_is_verified, avatar, playback_time)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (video_id, pos, *(text(row.get(k)) for k in COMMENT_TEXT),
               number(row.get("like_count")), number(row.get("timestamp")),
-              *(flag(row.get(k)) for k in COMMENT_FLAGS), avatar))
+              *(flag(row.get(k)) for k in COMMENT_FLAGS), avatar, time))
 
 
 def listing_details(raw):
@@ -259,6 +290,7 @@ def import_video(folder, extras, *, info=None, location=0, comment_update=None):
         "folder": folder,
         "info": folder / (folder.name + ".info.json"),
         "comments": folder / (folder.name + ".comments.json"),
+        "live_chat": folder / (folder.name + ".live_chat.json"),
         "chapters": extra / "chapters.json",
         "related": extra / "related.json",
     }
@@ -271,9 +303,18 @@ def import_video(folder, extras, *, info=None, location=0, comment_update=None):
     if not changed and comment_update is None:
         return
 
+    # Restore offsets once for older catalogs without replacing merged threads or metadata.
+    legacy = []
+    if old and old["live_chat"] == -1:
+        if "comments" not in changed and stamps["comments"]:
+            legacy = read_json(paths["comments"], list) or []
+        if "info" not in changed and stamps["info"] and database().execute(
+                "SELECT 1 FROM comments WHERE video_id = ? LIMIT 1", (video_id,)).fetchone():
+            legacy.extend(video_info(folder).get("comments", []))
     comments = comment_update
     if comments is None and "comments" in changed:
         comments = read_json(paths["comments"], list)
+    chat = read_chat(paths["live_chat"]) if "live_chat" in changed else None
     related = read_json(paths["related"], list) if "related" in changed else None
     chapters = None
     if changed & {"info", "chapters"}:
@@ -304,6 +345,12 @@ def import_video(folder, extras, *, info=None, location=0, comment_update=None):
             save_chapters(db, video_id, chapters)
         if comments is not None:
             save_comments(db, video_id, comments, mode="refresh" if comment_update is not None else "replace")
+        if legacy:
+            save_comments(db, video_id, legacy, mode="timing")
+        if chat is not None:
+            db.execute("DELETE FROM chat_replay WHERE video_id = ?", (video_id,))
+            db.executemany("INSERT INTO chat_replay VALUES (?, ?, ?, ?)",
+                           ((video_id, time, index, body) for index, (time, body) in enumerate(chat)))
         if info:
             if info.get("comments"):
                 save_comments(db, video_id, info["comments"], mode="append")
@@ -313,7 +360,8 @@ def import_video(folder, extras, *, info=None, location=0, comment_update=None):
         if related is not None:
             save_related(db, video_id, related)
         db.execute("""
-            INSERT OR REPLACE INTO imports VALUES (:id, :folder, :info, :comments, :chapters, :related)
+            INSERT OR REPLACE INTO imports (video_id, folder, info, comments, chapters, related, live_chat)
+            VALUES (:id, :folder, :info, :comments, :chapters, :related, :live_chat)
         """, {"id": video_id, **stamps})
 
 

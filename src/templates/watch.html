@@ -21,6 +21,9 @@
         <track src="{{ track.url }}" kind="subtitles" srclang="{{ track.lang }}" label="{{ track.lang }}">
         {% endfor %}
       </video>
+      {% if 'comments' in g.permissions %}
+      <div id="scrolling-comments" aria-hidden="true" hidden></div>
+      {% endif %}
       <div id="captions" dir="auto"></div>
       <div class="osd" id="feedback" role="status" hidden></div>
       <div id="buffering" hidden></div>
@@ -43,6 +46,10 @@
           <button id="time" data-tip="Show remaining time"></button>
           <button id="chapter" data-tip="Chapters"><span></span>{{ icon("chevron") }}</button>
           <div class="grow"></div>
+          {% if 'comments' in g.permissions %}
+          <button id="scroll-comments" aria-label="Scrolling comments" aria-keyshortcuts="D"
+                  aria-pressed="false" data-tip="Scrolling comments (d)">{{ icon("scroll-comments") }}</button>
+          {% endif %}
           <button id="autoplay" aria-label="Autoplay off" data-mode="off">
             {{ icon("pause", "off") }}{{ icon("play", "autoplay") }}{{ icon("loop", "loop") }}
           </button>
