@@ -52,7 +52,7 @@ export function attachPreview(thumbnail, id) {
     stop();
     const preview = { thumbnail };
     active = preview;
-    preview.timer = setTimeout(() => play(preview, id), 400);
+    preview.timer = setTimeout(() => play(preview, id), 2000);
   };
   thumbnail.onpointerleave = thumbnail.onpointercancel = () => {
     if (active?.thumbnail === thumbnail) stop();
