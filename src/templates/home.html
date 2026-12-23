@@ -35,12 +35,18 @@
       <label id="update-source" hidden>Update source <select></select></label>
       <button class="pill" data-update="metadata">Update metadata</button>
       <button class="pill" data-update="videos">Update video list</button>
+      <button class="pill" data-update="shorts" hidden>{{ icon("download") }}Get Shorts</button>
       {% endif %}
       <button id="report-channel" class="pill" hidden>{{ icon("duplicates") }}Report as duplicate</button>
     </div>
     <p role="status"></p>
   </section>
   <div id="channel-tabs" role="tablist" aria-label="Channel sources" hidden></div>
+  <div id="upload-sections" role="group" aria-label="Video type" hidden>
+    <button data-section="all">All</button>
+    <button data-section="videos">Videos</button>
+    <button data-section="shorts">{{ icon("shorts") }}Shorts</button>
+  </div>
   <div id="channel-videos" hidden>
     <h2>Videos</h2>
     <div aria-label="Sort channel videos" role="group">

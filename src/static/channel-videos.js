@@ -31,3 +31,14 @@ export function channelVideos({ channel, channels, owner, sourceKey }, videos) {
   const initial = available && [...sources.keys()].find(id => available.has(id));
   return { labels, total:uploads.length, sorted, initial };
 }
+
+// Keep the order of the active list, including a manual Watch later order.
+export function uploadSection(items, requested, { channel, canGetShorts }) {
+  const hasShorts = items.some(item => item.is_short);
+  if (!hasShorts && !canGetShorts) return { items };
+  const onlyShorts = hasShorts && items.every(item => item.is_short);
+  const fallback = channel ? (onlyShorts ? 'shorts' : 'videos') : 'all';
+  const section = ['videos', 'shorts'].includes(requested) ? requested : fallback;
+  if (section === 'all') return { items, section };
+  return { items:items.filter(item => !!item.is_short === (section === 'shorts')), section };
+}

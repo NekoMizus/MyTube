@@ -8,7 +8,7 @@ import { channelUrl } from './directory.js';
 import { directory } from './sidebar.js';
 import { subscriptionFeed } from './subscriptions.js';
 import { setupTabs } from './search-tabs.js';
-import { channelVideos } from './channel-videos.js';
+import { channelVideos, uploadSection } from './channel-videos.js';
 
 const { videos } = data;
 const params = new URLSearchParams(location.search);
@@ -139,14 +139,30 @@ const uploads = channelVideos(directory, videos);
 const { labels } = uploads;
 let sort = 'Latest';
 let activeSource;
+let requestedSection = params.get('tab');
+const select = $('#update-source select');
+const updateSource = () => activeSource || select?.value || channel;
+const getShorts = $('[data-update="shorts"]');
+const youtubeChannel = id => /^UC[\w-]{22}$/.test(id);
+const firstYouTube = profile?.layout === 'combined' && [...labels.keys()].find(youtubeChannel);
+let previousSource;
+const sectionsBar = $('#upload-sections');
+for (const control of sectionsBar.children) {
+  control.hidden = !!channel && control.dataset.section === 'all';
+  control.onclick = () => {
+    requestedSection = control.dataset.section;
+    const url = new URL(location.href);
+    url.searchParams.set('tab', requestedSection);
+    history.replaceState(null, '', url);
+    render();
+  };
+}
 if (feed === 'channel' && profile) {
-  const select = $('#update-source select');
   if (select && profile.layout === 'combined') {
     $('#update-source').hidden = false;
     for (const [id, label] of labels) select.append(new Option(label, id));
   }
-  showProfile(profile, avatar(profile), uploads.total, () => activeSource || select?.value || channel);
-  $('#channel-videos').hidden = !uploads.total;
+  showProfile(profile, avatar(profile), uploads.total, updateSource);
   const controls = $('#channel-videos').querySelectorAll('button');
   for (const control of controls) {
     control.onclick = () => {
@@ -155,6 +171,37 @@ if (feed === 'channel' && profile) {
       render();
     };
   }
+}
+
+function selectUploads(grid, items) {
+  const canGetShorts = getShorts && profile?.channel_id && (firstYouTube || youtubeChannel(updateSource()));
+  const result = uploadSection(items, requestedSection, { channel, canGetShorts });
+  const shorts = result.section === 'shorts';
+  sectionsBar.hidden = !result.section;
+  for (const control of sectionsBar.children) {
+    control.ariaPressed = String(control.dataset.section === result.section);
+  }
+  // A combined page may default to Nico. Keep that choice for its Videos section.
+  if (select && firstYouTube) {
+    for (const option of select.options) option.disabled = shorts && !youtubeChannel(option.value);
+    if (shorts && !youtubeChannel(select.value)) {
+      previousSource = select.value;
+      select.value = firstYouTube;
+    } else if (!shorts && previousSource) {
+      select.value = previousSource;
+      previousSource = null;
+    }
+  }
+  if (getShorts && profile?.channel_id) {
+    getShorts.hidden = !shorts || !canGetShorts;
+    $('[data-update="videos"]').hidden = !getShorts.hidden;
+  }
+  $('#channel-videos').hidden = !profile || !result.items.length;
+  $('#channel-videos h2').hidden = !!result.section;
+  grid.classList.toggle('shorts-grid', shorts);
+  if (!activeSource) grid.ariaLabel = shorts ? 'Shorts' : 'Videos';
+  $('#show-more').textContent = shorts ? 'Show more Shorts' : 'Show more videos';
+  return result;
 }
 
 const filters = $('#filters');
@@ -269,10 +316,19 @@ function render() {
   const title = feed === 'channel' && profile ? profile.channel : heading;
   document.title = title ? title + ' - MyTube' : 'MyTube';
   const grid = $('#grid');
+  let emptyTitle = 'No videos here yet';
   if (feed === 'home') renderHome(grid, items, saved);
-  else renderLibrary(grid, items, saved);
+  else {
+    const result = selectUploads(grid, items);
+    items = result.items;
+    if (result.section === 'shorts') {
+      emptyTitle = 'No Shorts here yet';
+      if (getShorts && !getShorts.hidden) hint = 'Select Get Shorts to check this channel for new Shorts.';
+    }
+    renderLibrary(grid, items, saved);
+  }
   $('#no-results').hidden = !!items.length;
-  $('#no-results h2').textContent = feed === 'home' ? 'No matching suggestions' : 'No videos here yet';
+  $('#no-results h2').textContent = feed === 'home' ? 'No matching suggestions' : emptyTitle;
   if (feed === 'history') renderHistoryPause();
   else $('#no-results p').textContent = hint;
 }

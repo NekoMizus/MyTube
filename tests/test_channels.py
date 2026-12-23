@@ -120,6 +120,69 @@ class ChannelTest(SignedInTest):
         self.assertEqual(self.client.get("/thumbnails/11111111111").status_code, 404)
         self.assertEqual(len(page_data(self.client.get(PAGE))["videos"]), 1)
 
+    def test_shorts_job_imports_one_tab_and_preserves_full_channel(self):
+        self.add()
+        post(self.client, "/settings/downloader", config="shorts", socket_timeout="42")
+        self.assertIn('id="get-shorts"', self.client.get("/shorts").text)
+        self.assertIn('data-update="shorts"', self.client.get(PAGE).text)
+        with self.db:
+            self.db.execute("UPDATE channels SET videos_updated = '2020-01-01'")
+        self.image.reset_mock()
+        self.image.return_value = None
+        self.extract.return_value = playlist(entry("22222222222", "Quick tour"), name="Tab title")
+        result = post(self.client, UPDATE + "/shorts")
+        self.assertEqual(result.json, {"channel_id": CHANNEL, "missing": 1, "shorts": 1})
+        self.extract.assert_called_with("https://www.youtube.com/channel/" + CHANNEL + "/shorts",
+                                        download=False, ie_key="YoutubeTab")
+        self.assertEqual(self.ydl.call_args.args[0]["socket_timeout"], 42)
+        self.assertIn("· Shorts</strong>", self.client.get("/settings/queue").text)
+        self.assertEqual(self.db.execute("SELECT kind, state FROM jobs ORDER BY id DESC LIMIT 1").fetchone(),
+                         ("shorts", "done"))
+        self.image.assert_called_once_with(THUMB)
+        self.image.return_value = ("image/jpeg", b"poster")
+        self.assertEqual(post(self.client, UPDATE + "/shorts").json["missing"], 0)
+        self.assertEqual(self.client.get("/thumbnails/22222222222").data, b"poster")
+        self.assertEqual(self.client.get("/thumbnails/11111111111").data, b"thumbnail")
+        self.assertEqual(self.db.execute("SELECT name, videos_updated FROM channels").fetchone(),
+                         ("Example", "2020-01-01"))
+        self.assertEqual(len(page_data(self.client.get(PAGE))["videos"]), 2)
+        viewer = self.client.get("/shorts")
+        self.assertIn('id="get-shorts"', viewer.text)
+        short, = page_data(viewer)["videos"]
+        self.assertEqual(short["title"], "Quick tour")
+        self.assertFalse(short["local"])
+        self.assertEqual(list(self.root.iterdir()), [])
+
+    @patch("src.channels.youtube_js")
+    def test_shorts_from_handle_and_failed_refresh(self, node):
+        self.extract.side_effect = DownloadError("private")
+        node.return_value = playlist(entry())
+        response = post(self.client, "/channels", mode="shorts", channel="https://youtube.com/@example/shorts")
+        self.assertEqual(response.json, {"channel_id": CHANNEL, "missing": 0, "shorts": 1})
+        node.assert_called_once_with("channel", "https://www.youtube.com/@example", "shorts")
+        self.assertFalse(page_data(self.client.get(PAGE))["channels"][0]["listed"])
+        node.return_value = dict(playlist(entry("22222222222")), channel_id="UC" + "b" * 22)
+        self.assertEqual(post(self.client, UPDATE + "/shorts").status_code, 502)
+        node.return_value = playlist()
+        self.assertEqual(post(self.client, UPDATE + "/shorts").json["shorts"], 0)
+        short, = page_data(self.client.get("/shorts"))["videos"]
+        self.assertEqual(short["id"], "11111111111")
+
+    def test_shorts_requires_youtube_channel_and_download_access(self):
+        self.assertEqual(self.client.post("/channels", data={"channel": CHANNEL, "mode": "shorts"}).status_code, 403)
+        for address in ("", "nv:42", "https://nicovideo.jp/user/42", "https://evil.test/@demo", "/shorts/11111111111"):
+            self.assertEqual(post(self.client, "/channels", mode="shorts", channel=address).status_code, 400)
+        self.assertEqual(post(self.client, UPDATE + "/shorts").status_code, 404)
+        post(self.client, "/settings/signups", signup="open", category=1)
+        member = self.app.test_client()
+        signup(member, "viewer", "open")
+        self.assertEqual(post(member, "/channels", mode="shorts", channel=CHANNEL).status_code, 403)
+        self.assertEqual(post(member, UPDATE + "/shorts").status_code, 403)
+        self.assertNotIn("Get Shorts", member.get("/shorts").text)
+        self.assertNotIn("Get Shorts", member.get(PAGE).text)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM jobs").fetchone()[0], 0)
+        self.extract.assert_not_called()
+
     def test_incomplete_updates_leave_previous_data_intact_and_release_lock(self):
         self.add()
         self.extract.side_effect = [DownloadError("private"), playlist(None), playlist(entry("bad")),

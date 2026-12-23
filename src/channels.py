@@ -41,7 +41,7 @@ def channel_url(value):
 
 
 def extract_channel(url, *, videos):
-    options = listing_options("channel", videos=videos)
+    options = listing_options("shorts" if url.endswith("/shorts") else "channel", videos=videos)
     with YoutubeDL(options) as ydl:
         return ydl.extract_info(url, download=False, ie_key="YoutubeTab")
 
@@ -166,7 +166,7 @@ def save_profile(db, key, info, avatar, banner):
         save_images(db, [("banner:" + key, *banner)])
 
 
-def record_uploads(db, key):
+def record_uploads(db, key, *, complete=True):
     """Remember each listed video once, in order from oldest to newest."""
     db.execute("""
         INSERT INTO upload_events (channel_id, video_id)
@@ -176,17 +176,22 @@ def record_uploads(db, key):
         )
         ORDER BY list_position DESC
     """, (key,))
+    # Only a full channel check can establish a new subscriber's starting point.
+    if not complete:
+        return
     db.execute("""
         UPDATE channel_bells SET since = (SELECT coalesce(max(id), 0) FROM upload_events)
         WHERE channel_id = ? AND since IS NULL
     """, (key,))
 
 
-def save_uploads(db, key, entries):
-    db.execute("UPDATE videos SET list_position = NULL WHERE channel_id = ?", (key,))
+def save_uploads(db, key, entries, *, shorts_only=False):
+    if not shorts_only:
+        db.execute("UPDATE videos SET list_position = NULL WHERE channel_id = ?", (key,))
+    count = 0
     for position, (video_id, raw) in enumerate(entries.items()):
         # A listing has approximate dates and sometimes abbreviated titles. Keep full watch metadata.
-        db.execute("""
+        saved = db.execute("""
             INSERT INTO videos (id, channel_id, list_position, title, topic, duration, view_count,
                                 timestamp, upload_date, description)
             VALUES (:id, :channel_id, :position, :title, :topic, :duration, :view_count,
@@ -203,7 +208,18 @@ def save_uploads(db, key, entries):
             WHERE channel_id IS NULL OR channel_id = excluded.channel_id
         """, {**summary(raw), "id": video_id, "channel_id": key, "position": position,
               "description": text(raw.get("description"))})
-        save_listing_details(db, video_id, raw)
+        if saved.rowcount:
+            save_listing_details(db, video_id, raw)
+            count += 1
+    if not shorts_only:
+        finish_upload_list(db, key)
+    if db.execute("SELECT 1 FROM channel_bells WHERE channel_id = ?", (key,)).fetchone():
+        record_uploads(db, key, complete=not shorts_only)
+    return count
+
+
+def finish_upload_list(db, key):
+    """Only a full refresh can remove absent listings and reset the daily check."""
     # A merged upload still supplies the thumbnail and metadata for its tab.
     unlisted = """
         channel_id = ? AND list_position IS NULL AND NOT has_info AND original IS NULL
@@ -214,8 +230,6 @@ def save_uploads(db, key, entries):
     db.execute(f"DELETE FROM thumbnails WHERE id IN (SELECT id FROM videos WHERE {unlisted})", (key,))
     db.execute(f"DELETE FROM videos WHERE {unlisted} AND id NOT IN (SELECT video_id FROM imports)", (key,))
     db.execute("UPDATE channels SET videos_updated = CURRENT_TIMESTAMP WHERE id = ?", (key,))
-    if db.execute("SELECT 1 FROM channel_bells WHERE channel_id = ?", (key,)).fetchone():
-        record_uploads(db, key)
 
 
 def channel_data(info, action, expected_id):
@@ -224,14 +238,14 @@ def channel_data(info, action, expected_id):
     key = text(info.get("channel_id")) or text(info.get("id")) or ""
     if not CHANNEL_ID.fullmatch(key) or (expected_id and expected_id != key):
         raise ValueError("Unexpected channel")
-    if action != "videos" and not any(text(info.get(k)) for k in ("channel", "uploader", "title")):
+    if action not in ("videos", "shorts") and not any(text(info.get(k)) for k in ("channel", "uploader", "title")):
         raise ValueError("Missing channel name")
-    entries = {} if action == "metadata" else {v["id"]: v for v in uploads(info)}
+    entries = {} if action == "metadata" else {v["id"]: v for v in uploads(info, shorts=action == "shorts")}
     return key, info, entries
 
 
 def cached_profile(url, expected_id):
-    handle = url.rsplit("/", 1)[-1] if url.startswith(YOUTUBE + "@") else None
+    handle = url.rsplit("/", 1)[-1] if not expected_id and url.startswith(YOUTUBE + "@") else None
     row = database().execute("""
         SELECT id FROM channels WHERE (id = ? OR handle = ?) AND metadata_updated IS NOT NULL
     """, (expected_id, handle)).fetchone()
@@ -244,9 +258,11 @@ def refresh(url, action, expected_id):
         if cached := cached_profile(url, expected_id):
             return cached
         action = "metadata"
+    shorts_only = action == "shorts"
     if url.startswith(YOUTUBE):
+        tab_url = url + "/shorts" if shorts_only else url
         key, info, entries = metadata(
-            lambda: channel_data(extract_channel(url, videos=action != "metadata"), action, expected_id),
+            lambda: channel_data(extract_channel(tab_url, videos=action != "metadata"), action, expected_id),
             lambda: channel_data(youtube_js("channel", url, action), action, expected_id),
         )
     else:
@@ -254,17 +270,21 @@ def refresh(url, action, expected_id):
         if expected_id and key != expected_id:
             raise ValueError("Unexpected channel")
     avatar = banner = None
-    if action != "videos":
+    update_profile = action != "videos" and not (shorts_only and cached_profile(url, key))
+    if update_profile:
         avatar = fetch_image(image_url(info, avatar=True))
         if banner_url := image_url(info, banner=True):
             banner = fetch_image(banner_url)
     with transaction() as db:
-        if action != "videos":
+        if update_profile:
             save_profile(db, key, info, avatar, banner)
         if action != "metadata":
-            save_uploads(db, key, entries)
+            count = save_uploads(db, key, entries, shorts_only=shorts_only)
     missing = cache_thumbnails(key, entries) if entries else 0
-    return {"channel_id": key, "missing": missing + int(action != "videos" and not avatar)}
+    result = {"channel_id": key, "missing": missing + int(update_profile and not avatar)}
+    if shorts_only:
+        result["shorts"] = count
+    return result
 
 
 @channels.post("/channels")
@@ -273,9 +293,11 @@ def update(channel_id=None, action="add"):
     if "download" not in g.permissions:
         abort(403)
     if channel_id is None:
-        if request.form.get("mode") == "discover":
-            action = "discover"
+        if request.form.get("mode") in ("discover", "shorts"):
+            action = request.form["mode"]
         url = channel_url(request.form.get("channel", ""))
+        if action == "shorts" and not (url and url.startswith(YOUTUBE)):
+            return {"error": "Enter a YouTube channel URL, @handle or channel ID."}, 400
         if not url:
             return {"error": "Enter a YouTube or Nico creator URL, @handle or channel ID."}, 400
         if url.startswith(YOUTUBE + "channel/"):
@@ -285,7 +307,9 @@ def update(channel_id=None, action="add"):
         elif url.startswith(nico_channels.CHANNEL) and re.fullmatch(r"ch[0-9]+", url.split("/")[-2]):
             channel_id = "nv:" + url.split("/")[-2]
     else:
-        if action not in ("metadata", "videos") or not database().execute(
+        if action == "shorts" and not CHANNEL_ID.fullmatch(channel_id):
+            abort(404)
+        if action not in ("metadata", "videos", "shorts") or not database().execute(
                 "SELECT 1 FROM channels WHERE id = ?", (channel_id,)).fetchone():
             abort(404)
         url = channel_url(channel_id)
@@ -293,7 +317,8 @@ def update(channel_id=None, action="add"):
         abort(404)
     if action == "discover" and (cached := cached_profile(url, channel_id)):
         return cached
-    return submit("channel", url=url, action=action, expected_id=channel_id)
+    kind = "shorts" if action == "shorts" else "channel"
+    return submit(kind, url=url, action=action, expected_id=channel_id)
 
 
 @channels.get("/thumbnails/<key>")

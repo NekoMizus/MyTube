@@ -105,10 +105,12 @@ CONFIGS = {
                                 choices={"auto": "Automatic", **{str(k): f"{k} kbps" for k in (64, 96, 128, 192, 256, 320)}}),
         **CONNECTION,
     }, TRANSFER),
-    "playlist": Config("Playlists", "Applies to playlist imports and refreshes. Channels also use these defaults.",
+    "playlist": Config("Playlists", "Applies to playlist imports and refreshes. Channels and Shorts use these defaults.",
                        LISTING, NETWORK),
     "channel": Config("Channels", "Imports and refreshes YouTube channels. Empty fields use the playlist defaults.",
                       LISTING, NETWORK, "playlist"),
+    "shorts": Config("Shorts", "Fetches a YouTube channel’s Shorts list. Empty fields use the playlist defaults.",
+                     LISTING, NETWORK, "playlist"),
 }
 
 
@@ -151,7 +153,7 @@ def config_args(kind):
     current, inherited = overrides(kind)
     values = inherited | current
     args = ["--ignore-config", "--no-plugin-dirs", "--config-locations", str(CONFIG / (kind + ".conf"))]
-    if kind not in ("playlist", "channel"):
+    if kind not in ("playlist", "channel", "shorts"):
         values.setdefault("socket_timeout", CONNECTION["socket_timeout"].default)
     for key in ("socket_timeout", "extractor_retries", "sleep_requests", "retries", "fragment_retries",
                 "concurrent_fragments", "sleep_subtitles"):

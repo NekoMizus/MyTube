@@ -63,6 +63,7 @@ async function channel() {
   const header = profile.header?.content;
   const videos = [];
   for (const [present, get] of [['has_videos', 'getVideos'], ['has_shorts', 'getShorts'], ['has_live_streams', 'getLiveStreams']]) {
+    if (mode === 'shorts' && get !== 'getShorts') continue;
     if (mode === 'metadata' || !profile[present]) continue;
     const rows = await entries(await profile[get](), 'videos');
     if (get === 'getShorts') for (const row of rows) row.is_short = true;

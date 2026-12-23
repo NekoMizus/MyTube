@@ -67,7 +67,7 @@ def create_app(config=None):
         else:
             download(folder)
 
-    DownloadQueue(app, {"watch": watch_job, "metadata": watch_job, "channel": refresh,
+    DownloadQueue(app, {"watch": watch_job, "metadata": watch_job, "channel": refresh, "shorts": refresh,
                         "thumbnail": thumbnail, "comments": comments, "playlist": refresh_playlist,
                         "subtitles": track, "dub": track})
 

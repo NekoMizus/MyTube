@@ -3,7 +3,7 @@ import { $, data, feedSettings, button, clamp, clock, compact, el, icon, menu, m
 import { addToPlaylist, setupRating, share, toggleSaved } from './browse.js';
 import { channelUrl } from './directory.js';
 import { directory } from './sidebar.js';
-import { setupSubscription } from './channel.js';
+import { getShorts, setupSubscription } from './channel.js';
 import { setupComments, prose } from './comments.js';
 import { createSleepTimer, maxMinutes } from './sleep-timer.js';
 import { downloadJob } from './jobs.js';
@@ -373,4 +373,5 @@ function setupFeed() {
   select(0);
 }
 
+if ($('#get-shorts')) $('#get-shorts').onclick = () => getShorts(items[index]);
 if (feed) setupFeed();

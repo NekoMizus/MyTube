@@ -44,8 +44,10 @@ yt-dlp requests for everyone. Existing files stay in place.
   can fall back to another format with sound. A resolution limit is strict,
   so a download can fail if no stream fits.
 - **First watch** downloads a video and its details together. It inherits
-  **Video** settings. **Channels** inherits **Playlists** settings.
-  Change a field in the more specific configuration to override it.
+  **Video** settings.
+- **Channels** and **Shorts** each inherit **Playlists** settings. Choose
+  **Shorts** to adjust yt-dlp for [Get Shorts](browsing.md#shorts) without
+  changing full channel imports.
 - Separate configurations control metadata, Nico thumbnails, YouTube
   and Nico comments, subtitles and dubbed audio. Each shows the options
   that apply to that task.
@@ -174,8 +176,8 @@ category limits over the last hour, day, 7 days or 30 days. Blank means
 unlimited. Zero blocks requests. Limits count accepted jobs, including
 failed attempts. Cache hits and joining an active job do not use another
 slot. Members can have five outstanding jobs and submit ten per
-minute. Admins bypass these limits. A channel or playlist refresh counts
-as one request.
+minute. Admins bypass these limits. A channel refresh, playlist refresh
+or **Get Shorts** job counts as one request.
 
 ## YouNiverse batch import
 

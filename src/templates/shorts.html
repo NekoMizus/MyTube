@@ -1,5 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Shorts - MyTube{% endblock %}
+{% macro get_shorts() -%}
+  {% if 'download' in g.permissions %}
+  <button class="pill" id="get-shorts" aria-haspopup="dialog" title="Get Shorts">{{ icon("download") }}Get Shorts</button>
+  {% endif %}
+{%- endmacro %}
 {% block head %}
   <link rel="stylesheet" href="/static/shorts.css">
   <script id="home-data" type="application/json">{{ data|tojson }}</script>
@@ -15,6 +20,7 @@
         <div class="short-controls">
           <button id="short-play" class="circle" aria-label="Play">{{ icon("play") }}</button>
           <button id="short-mute" class="circle" aria-label="Mute">{{ icon("volume") }}</button>
+          {{ get_shorts() }}
           <button id="short-full" class="circle" aria-label="Full screen" hidden>{{ icon("full") }}</button>
         </div>
         <div id="short-status" role="status">Loading…</div>
@@ -58,6 +64,7 @@
         <button class="pill white">Watch</button>
       </div>
     </form>
+    {{ get_shorts() }}
     {% else %}
     <p>Downloaded Shorts will appear here.</p>
     {% endif %}

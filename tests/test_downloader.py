@@ -161,3 +161,18 @@ class DownloaderTest(SignedInTest):
             options = listing_options("channel", videos=True)
             self.assertEqual(options["socket_timeout"], 20)
             self.assertIn("approximate_date", options["extractor_args"]["youtubetab"])
+
+    def test_shorts_inherits_playlist_and_keeps_channel_options_separate(self):
+        self.save("playlist", extractor_retries="2")
+        self.save("channel", socket_timeout="55")
+        self.save("shorts", socket_timeout="45", approximate_date="off")
+        with self.app.app_context():
+            shorts = listing_options("shorts", videos=True)
+            channel = listing_options("channel", videos=True)
+        self.assertTrue(shorts["extract_flat"] and shorts["skip_download"])
+        self.assertFalse(shorts["getcomments"])
+        self.assertEqual(shorts["socket_timeout"], 45)
+        self.assertEqual(shorts["extractor_retries"], 2)
+        self.assertNotIn("approximate_date", shorts["extractor_args"]["youtubetab"])
+        self.assertEqual(channel["socket_timeout"], 55)
+        self.assertIn("approximate_date", channel["extractor_args"]["youtubetab"])

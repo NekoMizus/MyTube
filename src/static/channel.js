@@ -90,9 +90,11 @@ export function setupSubscription(item) {
 
 async function update(container, url, body) {
   const status = container.querySelector('[role=status]');
-  const controls = container.querySelectorAll('input, button[data-update], .channel-form button');
+  const controls = container.querySelectorAll('input, select, button[data-update], .channel-form button');
+  const shorts = url.endsWith('/shorts') || body?.get('mode') === 'shorts';
   for (const control of controls) control.disabled = true;
-  status.textContent = url.endsWith('/metadata') || body?.get('mode') === 'discover' ? 'Updating channel details…' :
+  status.textContent = shorts ? 'Getting Shorts and saving thumbnails…' :
+    url.endsWith('/metadata') || body?.get('mode') === 'discover' ? 'Updating channel details…' :
     'Loading videos and saving thumbnails. Large channels can take a few minutes.';
   try {
     const response = await downloadJob(url, body);
@@ -106,14 +108,20 @@ async function update(container, url, body) {
       return;
     }
     if (container.matches('form') && (!container.isConnected || !$('#dialog').open)) {
-      toast('Channel added. Refresh to see it in your library.');
+      toast(shorts ? 'Shorts check complete. Refresh to see the latest list.' : 'Channel added. Refresh to see it in your library.');
       return;
     }
-    const page = channelUrl(result);
-    if (result.missing) {
-      const link = el('a', '', 'Open channel');
+    if (shorts && !result.shorts) {
+      status.textContent = 'No Shorts found on this channel.';
+      return;
+    }
+    const page = channelUrl(result) + (shorts ? '&tab=shorts' : '');
+    if (result.missing || (shorts && container.matches('form'))) {
+      const link = el('a', '', shorts ? 'View Shorts' : 'Open channel');
       link.href = page;
-      status.replaceChildren('Channel saved. Some thumbnails were unavailable. ', link);
+      const saved = shorts ? result.shorts.toLocaleString() + (result.shorts === 1 ? ' Short saved. ' : ' Shorts saved. ') :
+        'Channel saved. ';
+      status.replaceChildren(saved, result.missing ? 'Some thumbnails were unavailable. ' : '', link);
     } else {
       location.assign(page);
     }
@@ -124,14 +132,32 @@ async function update(container, url, body) {
   }
 }
 
-export function addChannel() {
+function channelForm(mode) {
   const form = $('#add-channel').content.firstElementChild.cloneNode(true);
   form.onsubmit = event => {
     event.preventDefault();
-    update(form, form.action, new FormData(form));
+    const body = new FormData(form);
+    if (mode) body.set('mode', mode);
+    update(form, form.action, body);
   };
+  return form;
+}
+
+export function addChannel() {
+  const form = channelForm();
   modal('Add a channel', form);
   form.querySelector('input').focus();
+}
+
+export function getShorts(item) {
+  const form = channelForm('shorts');
+  const input = form.elements.channel;
+  input.value = item?.uploader_id?.startsWith('@') ? item.uploader_id : item?.channel_id || '';
+  form.querySelector('label').textContent = 'YouTube channel URL, @handle or channel ID';
+  form.querySelector('button').textContent = 'Get Shorts';
+  form.querySelector('[role=status]').textContent = 'Save the Shorts list and thumbnails. Videos download when you watch them.';
+  modal('Get Shorts', form);
+  input.select();
 }
 
 export function channelStats(item, total) {

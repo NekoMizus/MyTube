@@ -27,8 +27,12 @@
 .shorts-shelf h2 .icon:last-child {width:18px}
 .shorts-row {display:flex;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:thin;gap:14px;padding-bottom:12px}
 .shorts-row .video-card {flex:0 0 clamp(150px,40vw,222px);scroll-snap-align:start}
-.shorts-row .thumb {aspect-ratio:9/16}
-.shorts-row .byline>a,.shorts-row .short-badge {display:none}
+#grid.shorts-grid {
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,clamp(136px,17vw,220px)),1fr));
+  gap:26px 12px;
+}
+:is(.shorts-row,.shorts-grid) .thumb {aspect-ratio:9/16}
+:is(.shorts-row,.shorts-grid) :is(.byline>a,.short-badge) {display:none}
 .cover {display:block;border-radius:12px}
 .video-card .thumb {
   display:grid;place-items:center;width:100%;max-width:none;border-radius:12px;
@@ -153,6 +157,17 @@
 .profile-actions {align-self:start;display:flex;gap:8px;flex-wrap:wrap}
 #profile [role=status] {grid-column:2}
 #profile [role=status]:empty {display:none}
+#profile [data-update=shorts] .icon {width:18px;height:18px}
+#upload-sections {
+  display:flex;gap:24px;border-bottom:1px solid #ffffff26;max-width:2200px;margin:auto;
+}
+#upload-sections button {
+  font-size:16px;gap:6px;color:var(--muted);padding:10px 0;border-bottom:2px solid transparent;
+}
+#upload-sections button:hover {color:var(--fg);border-color:var(--muted)}
+#upload-sections button[aria-pressed=true] {color:var(--fg);border-color:currentColor}
+#upload-sections .icon {width:18px;height:18px;color:var(--accent)}
+#upload-sections:not([hidden])+#channel-videos[hidden]+#grid {margin-top:20px}
 #channel-videos h2 {font-size:16px;padding-bottom:10px;border-bottom:1px solid #ffffff26}
 #channel-videos h2::after {content:"";display:block;position:relative;top:11px;width:48px;height:2px;background:var(--fg)}
 #channel-videos div {display:flex;gap:12px;margin:16px 0 24px}
@@ -178,7 +193,7 @@
 #channel-tabs button {flex:none;max-width:100%;white-space:normal;overflow-wrap:anywhere;color:var(--muted);padding:12px 4px;border-bottom:2px solid transparent;font-size:15px}
 #channel-tabs button[aria-selected=true] {border-color:var(--fg);color:var(--fg)}
 #channel-tabs button:focus-visible {outline-offset:-2px}
-#channel-tabs:not([hidden])+#channel-videos h2 {display:none}
+#channel-tabs:not([hidden])~#channel-videos h2 {display:none}
 #home .caption>.upload-source {display:block;color:var(--fg);overflow-wrap:anywhere;font-size:13px}
 #update-source {display:flex;align-items:center;gap:8px;max-width:100%;font-size:13px;color:var(--muted)}
 #update-source select {min-width:0;max-width:240px;flex:1;background:#242424;color:var(--fg);font:inherit;padding:8px;border:1px solid #555;border-radius:10px}

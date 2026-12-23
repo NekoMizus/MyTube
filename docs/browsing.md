@@ -104,8 +104,9 @@ Nico accepts user URLs such as `https://www.nicovideo.jp/user/419948` and
 official channel URLs such as `https://ch.nicovideo.jp/ch2646036/video`.
 
 Open a channel from the sidebar or select its name on Home or Watch.
-Sort by **Latest**, **Popular** or **Oldest**. **Subscribe** adds the channel
-to this browser’s Subscriptions feed.
+On YouTube channels, switch between **Videos** and **[Shorts](#shorts)**.
+Sort either list by **Latest**, **Popular** or **Oldest**. **Subscribe**
+adds the channel to this browser’s Subscriptions feed.
 
 On **Subscriptions**, select the channel pictures or **Manage** at the top
 to see all your channels, including those without videos. Select a name to
@@ -184,9 +185,21 @@ requests the thumbnail from YouTube. Home never runs yt-dlp.
 
 ## Shorts
 
-Open **Shorts** in the sidebar or select a Short on Home. You can also
-paste a YouTube Shorts link into Search or Create. MyTube uses the source’s
-Shorts labels and links when available. For older downloads, it also checks
+Open **Shorts** in the sidebar or select a Short on Home. Subscriptions,
+History, Watch later, Liked videos and Downloads offer **All**, **Videos**
+and **Shorts** when the list includes Shorts.
+
+With **Add videos**, choose **Get Shorts** on a channel’s **Shorts** tab
+to save its Shorts listings and thumbnails. On the sidebar’s **Shorts**
+page, the same button accepts a YouTube channel URL, @handle or channel ID.
+It suggests the current creator when available. Choose **View Shorts** to
+open the channel’s grid. The [queue](downloads.md#queue-and-limits) keeps
+working if you close the page. **Get Shorts** keeps earlier listings.
+Choose **Videos → Update video list** to check all uploads and remove
+listings that disappeared from the channel.
+
+To open one Short, paste its YouTube link into Search or Create. MyTube
+uses the source’s Shorts labels and links when available. For older downloads, it also checks
 for a **#shorts** title or a square or vertical video up to three minutes
 long. These clues can miss Shorts or include other short videos.
 

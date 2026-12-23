@@ -136,6 +136,21 @@ class NotificationTest(SignedInTest):
         self.check()
         self.assertEqual(self.client.get("/notifications").json["unread"], 1)
 
+    def test_shorts_import_preserves_pending_baseline_and_reports_new_shorts_once(self):
+        with self.db:
+            self.db.execute("UPDATE channels SET videos_updated = NULL")
+        self.bell("1")
+        short = entry("22222222222")
+        self.extract.return_value = playlist(short)
+        self.assertEqual(post(self.client, UPDATE + "/shorts").status_code, 200)
+        self.assertIsNone(self.db.execute("SELECT since FROM channel_bells").fetchone()[0])
+        self.refresh(entry(), short, entry("33333333333"))
+        self.assertEqual(self.client.get("/notifications").json["unread"], 0)
+        self.extract.return_value = playlist(entry("44444444444"), short)
+        for _ in range(2):
+            self.assertEqual(post(self.client, UPDATE + "/shorts").status_code, 200)
+        self.assertEqual(self.client.get("/notifications").json["unread"], 1)
+
     def test_limits_and_permission_changes_apply_to_scheduled_requests_and_inbox(self):
         member = self.member()
         self.bell("1", member)
