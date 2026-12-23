@@ -44,7 +44,7 @@ function play(preview, id) {
   video.play().then(() => { layer.hidden = false; }, finish);
 }
 
-export function attachPreview(thumbnail, id) {
+export function attachPreview(thumbnail, id, delayMs) {
   // Keep the Watch link's native title tooltip off the playing video.
   thumbnail.title = '';
   thumbnail.onpointerenter = event => {
@@ -52,7 +52,7 @@ export function attachPreview(thumbnail, id) {
     stop();
     const preview = { thumbnail };
     active = preview;
-    preview.timer = setTimeout(() => play(preview, id), 2000);
+    preview.timer = setTimeout(() => play(preview, id), delayMs);
   };
   thumbnail.onpointerleave = thumbnail.onpointercancel = () => {
     if (active?.thumbnail === thumbnail) stop();

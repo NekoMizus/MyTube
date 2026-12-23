@@ -61,16 +61,27 @@ RULES = OPTIONS | BASIC | TELEMETRY
 COMMENT_RULES = {"sentiment", "audience"}
 SCORE_DETAILS = ("low", "medium", "high")
 PREVIEW_SETTINGS = ("hover_previews", "resume_previews")
+MAX_PREVIEW_DELAY = 60
 
 
 def read_int(value, low, high):
     try:
         parsed = int(value)
     except (TypeError, ValueError):
-        raise FormError("Use whole numbers for all settings.") from None
+        raise FormError("Enter a whole number for this setting.") from None
     if not low <= parsed <= high:
         raise FormError(f"Choose a value between {low} and {high}.")
     return parsed
+
+
+def preview_delay_ms(value):
+    try:
+        seconds = float(value)
+    except ValueError:
+        raise FormError("Enter a preview delay in seconds.") from None
+    if not 0 <= seconds <= MAX_PREVIEW_DELAY or seconds != round(seconds, 2):
+        raise FormError(f"Use a preview delay from 0 to {MAX_PREVIEW_DELAY} seconds with up to two decimal places.")
+    return round(seconds * 1000)
 
 
 def policy_rows(scopes):
@@ -110,6 +121,7 @@ def policy_for(uid, category, permissions):
 def saved_preferences():
     values = dict(database().execute("SELECT rule, points FROM rule_preferences WHERE user_id = ?", (g.user["id"],)))
     values["score_detail"] = SCORE_DETAILS[values.get("score_detail", 1)]
+    values.setdefault("preview_delay_ms", 2000)
     for key in PREVIEW_SETTINGS:
         values[key] = bool(values.get(key, True))
     return values
@@ -220,6 +232,9 @@ def save_preferences(db, form):
     if "preview_settings" in form:
         db.executemany("INSERT OR REPLACE INTO rule_preferences VALUES (?, ?, ?)",
                        [(uid, key, key in form) for key in PREVIEW_SETTINGS])
+    if "preview_delay" in form:
+        db.execute("INSERT OR REPLACE INTO rule_preferences VALUES (?, 'preview_delay_ms', ?)",
+                   (uid, preview_delay_ms(form["preview_delay"])))
     if "score_detail" in form:
         detail = form["score_detail"]
         if detail not in SCORE_DETAILS:

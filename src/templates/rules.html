@@ -54,9 +54,17 @@
   {% else %}
   <input type="hidden" name="preview_settings" value="1">
   <label class="row">
-    <span><strong>Hover previews</strong><small>Hover over a downloaded video’s thumbnail for two seconds to play it without sound.</small></span>
+    <span><strong>Hover previews</strong><small>Hover over a downloaded video’s thumbnail to play it without sound.</small></span>
     <input type="checkbox" name="hover_previews" {% if preferences.hover_previews %}checked{% endif %}>
   </label>
+  <div class="row rule">
+    <div>
+      <label for="preview-delay"><strong>Preview delay (seconds)</strong></label>
+      <small id="preview-delay-hint">Choose 0 to {{ max_preview_delay }} seconds. Set to 0 to start immediately.</small>
+    </div>
+    <input id="preview-delay" name="preview_delay" type="number" min="0" max="{{ max_preview_delay }}" step="0.01"
+           aria-describedby="preview-delay-hint" value="{{ '%g'|format(preferences.preview_delay_ms / 1000) }}" required>
+  </div>
   <label class="row">
     <span><strong>Continue from preview</strong><small>Click a playing preview to start the video at the time shown.</small></span>
     <input type="checkbox" name="resume_previews" {% if preferences.resume_previews %}checked{% endif %}>

@@ -13,15 +13,17 @@ autoplay use the top suggestion unless a playlist supplies the queue.
 
 ## Hover previews
 
-Hover over a downloaded video’s thumbnail for two seconds to play it without sound.
+Hover over a downloaded video’s thumbnail to play it without sound.
 Previews work on Home, in Downloads and other library feeds, on channel
 pages, in search results and beside the Watch player. Move away or press
 **Esc** to stop. Hovering leaves your watch history and saved position
 unchanged. Suggestions without a local video keep their still image.
 
-Both options under **Settings → Recommendations** start on for your account.
+Under **Settings → Recommendations**, both switches start on for your account.
 
 - **Hover previews** turns muted playback on or off.
+- **Preview delay (seconds)** defaults to 2. Enter a value from 0 to 60
+  with up to two decimal places, such as 1.25. Use 0 to start immediately.
 - **Continue from preview** opens the video at the preview time when you
   click it. For example, clicking at **1:20** starts the player at 80 seconds.
   Turn this off or click the title to use your usual playback position.

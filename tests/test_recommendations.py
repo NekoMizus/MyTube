@@ -142,6 +142,31 @@ class RecommendationTest(SignedInTest):
             self.assertEqual(previews(self.viewer, "/watch?v=11111111111"), (hover, resume))
             self.assertEqual(previews(self.client), (True, True))
 
+    def test_preview_delay_is_personal_and_shared_by_video_feeds(self):
+        def delay(client, page="/"):
+            settings = page_data(client.get(page), "recommendation")
+            self.assertNotIn("preview_delay_ms", settings["weights"])
+            return settings["preview_delay_ms"]
+
+        self.assertEqual(delay(self.viewer), 2000)
+        self.assertNotIn('name="preview_delay"', self.client.get("/settings/algorithm").text)
+        for seconds, milliseconds in (("0", 0), ("60", 60000), ("1.25", 1250)):
+            post(self.viewer, self.settings, preview_delay=seconds)
+            self.assertEqual(delay(self.viewer), milliseconds)
+        post(self.viewer, self.settings, preview_settings="1", hover_previews="on")
+        for page in ("/", "/?feed=downloads", "/?q=Piano", "/watch?v=11111111111"):
+            self.assertEqual(delay(self.viewer, page), 1250)
+        self.assertEqual(delay(self.client), 2000)
+
+    def test_invalid_preview_delay_keeps_previous_preferences(self):
+        post(self.viewer, self.settings, preview_delay="0.5")
+        for invalid in ("", "-1", "60.01", "0.001", "NaN", "Infinity", "abc"):
+            with self.subTest(delay=invalid):
+                post(self.viewer, self.settings, preview_settings="1", preview_delay=invalid)
+                settings = page_data(self.viewer.get("/"), "recommendation")
+                self.assertEqual(settings["preview_delay_ms"], 500)
+                self.assertTrue(settings["hover_previews"])
+
     def test_score_details_are_personal_and_do_not_change_ranking(self):
         original = page_data(self.viewer.get("/"), "recommendation")
         self.assertEqual(original["score_detail"], "medium")
