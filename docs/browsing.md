@@ -238,6 +238,6 @@ Watch ranks [related suggestions](recommendations.md) from the current video.
 Search and the library menus still include other downloads. Use **Shift + N**
 for the next video and **Shift + P** for the previous one. In a playlist
 these shortcuts follow your saved order.
-The control beside CC cycles through **Off → Autoplay → Loop video**. It starts off and
-remembers your choice. Autoplay gives you five seconds to cancel before
+Choose **Off**, **Autoplay** or **Loop video** directly beside CC. The player
+remembers your choice separately for playlists. Autoplay gives you five seconds to cancel before
 opening the next video. Loop video repeats the current video.

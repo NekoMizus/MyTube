@@ -67,9 +67,11 @@
           <button id="scroll-comments" aria-label="Scrolling comments" aria-keyshortcuts="D"
                   aria-pressed="false" data-tip="Scrolling comments (d)">{{ icon("scroll-comments") }}</button>
           {% endif %}
-          <button id="autoplay" aria-label="Autoplay off" data-mode="off">
-            {{ icon("pause", "off") }}{{ icon("play", "autoplay") }}{{ icon("loop", "loop") }}
-          </button>
+          <div id="autoplay" role="group" aria-label="Playback mode">
+            {% for mode, symbol, label in [('off', 'pause', 'Autoplay off'), ('autoplay', 'play', 'Autoplay on'), ('loop', 'loop', 'Loop video')] %}
+            <button data-mode="{{ mode }}" aria-label="{{ label }}" data-tip="{{ label }}">{{ icon(symbol) }}</button>
+            {% endfor %}
+          </div>
           {{ tool("cc", "cc", "Subtitles/closed captions (c)") }}
           {{ tool("settings", "settings", "Settings") }}
           {{ tool("mini", "mini", "Miniplayer (i)") }}

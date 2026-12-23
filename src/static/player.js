@@ -350,20 +350,15 @@ $('#theater').onclick = toggleTheater;
 $('#mini').onclick = toggleMini;
 
 const auto = $('#autoplay');
-const modeLabels = {off:'Autoplay off', autoplay:'Autoplay on', loop:'Loop video'};
-const modes = Object.keys(modeLabels);
+const modes = [...auto.querySelectorAll('button')];
 const modeKey = data.playlist ? 'playlistPlaybackMode' : 'playbackMode';
 let playbackMode = storage.get(modeKey, data.playlist || storage.get('autoplay', false) ? 'autoplay' : 'off');
-if (!modes.includes(playbackMode)) playbackMode = 'off';
+if (!modes.some(item => item.dataset.mode === playbackMode)) playbackMode = 'off';
 
-function nextMode() {
-  return modes[(modes.indexOf(playbackMode) + 1) % modes.length];
-}
 function updatePlaybackMode() {
   video.loop = playbackMode === 'loop';
   auto.dataset.mode = playbackMode;
-  auto.ariaLabel = auto.dataset.tip = modeLabels[playbackMode];
-  auto.setAttribute('aria-description', 'Switch to ' + modeLabels[nextMode()]);
+  for (const item of modes) item.ariaPressed = String(item.dataset.mode === playbackMode);
 }
 export function setPlaybackMode(mode) {
   const ended = video.ended;
@@ -372,7 +367,7 @@ export function setPlaybackMode(mode) {
   updatePlaybackMode();
   if (ended) onEnd();
 }
-auto.onclick = () => setPlaybackMode(nextMode());
+for (const item of modes) item.onclick = () => setPlaybackMode(item.dataset.mode);
 updatePlaybackMode();
 
 export function setNext(item) {
