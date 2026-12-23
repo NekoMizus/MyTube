@@ -135,8 +135,14 @@
 #settings-menu {position:absolute;bottom:calc(var(--height) + 18px);right:12px;max-height:calc(100% - var(--height) - 30px);width:316px;max-width:calc(100% - 24px);background:rgba(30,30,30,.97);scrollbar-width:thin;font-size:13px}
 #settings-menu button {gap:12px;font-weight:500;min-height:41px}
 #settings-menu .menu-head {border-bottom:1px solid #fff3;margin-bottom:6px;font-size:14px;position:sticky;top:-8px;background:#232323;z-index:1}
+#settings-menu:has(.menu-head) {scroll-padding-top:52px}
 #settings-menu .menu-value {margin-left:auto;text-align:right;color:#ddd;font-size:12px;font-weight:400}
 #settings-menu .arrow {width:14px}
+.sleep-presets {display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:10px 16px}
+.sleep-custom,.sleep-custom label {display:flex;align-items:center;gap:12px}
+.sleep-custom {padding:6px 16px 8px}
+.sleep-custom label {flex:1}
+.sleep-custom input {width:76px;margin-left:auto;border:1px solid #999;border-radius:8px;padding:7px 8px;font-size:16px}
 .bookmark-row {display:flex;align-items:center;font-variant-numeric:tabular-nums}
 #settings-menu .bookmark-row button {height:36px;min-height:36px;padding-block:6px}
 .bookmark-row kbd {font-size:12px;padding:1px 6px;background:#fff1;border:1px solid #fff2;border-radius:5px}
@@ -158,6 +164,9 @@
 body.mini #stage {position:fixed;width:min(420px,94vw);bottom:20px;right:20px;z-index:9;box-shadow:0 6px 30px #0009;border-radius:14px;left:auto;transform:none;margin:0}
 body.mini #glow {display:none}
 body.mini #details {grid-row:1/3}
+@container player (max-width:830px) {
+  #settings-menu button {min-height:36px;padding-block:7px}
+}
 @container player (max-width:760px) {
   #controls {--control:39px;--height:44px;padding-inline:10px}
   #time,#chapter {margin-inline:4px;font-size:12px}
@@ -168,7 +177,6 @@ body.mini #details {grid-row:1/3}
   #chapter {display:none}
   #controls {--control:36px;--height:40px}
   #captions {bottom:56px}
-  #settings-menu button {min-height:36px;padding-block:7px}
 }
 @container player (max-width:570px) {
   #controls {--control:32px;--height:38px}

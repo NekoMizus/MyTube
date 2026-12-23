@@ -1,5 +1,6 @@
-import { $, data, info, el, icon, button, menuItem, storage, clamp, clock } from './ui.js';
+import { $, data, info, el, icon, button, menuItem, storage, storagePrefix, clamp, clock } from './ui.js';
 import { language, currentTrack, currentAudio, changeAudio, changeCaptions, stableVolume } from './tracks.js';
+import { createSleepTimer, maxMinutes } from './sleep-timer.js';
 import { createSponsorBlock } from './sponsorblock.js';
 
 const video = $('#video');
@@ -7,6 +8,7 @@ const menu = $('#settings-menu');
 const gear = $('#settings');
 const glow = $('#glow');
 let bookmarkSection;
+let sleepSection;
 let sponsorBlock;
 let quality = -1;
 let source = 0;
@@ -74,11 +76,12 @@ function section(image, label, value, click) {
   return item;
 }
 
-function menuHeader(label) {
-  const back = menuItem('back', label, settings);
+function menuHeader(label, onBack = settings) {
+  const back = menuItem('back', label, onBack);
   back.classList.add('menu-head');
   menu.replaceChildren(back);
   menu.scrollTop = 0;
+  return back;
 }
 
 function submenu(label, choices, current, select, extra) {
@@ -115,6 +118,58 @@ function speedMenu() {
   };
   const presets = [.25,.5,.75,1,1.25,1.5,1.75,2].map(rate => [rate, speedName(rate)]);
   submenu('Playback speed', presets, video.playbackRate, setSpeed, el('label','custom-speed','Custom  ', value, input));
+}
+
+export function setupSleepTimer(feedback) {
+  const value = el('span');
+  const countdown = el('span','menu-value');
+  const off = menuItem('close','Turn off', () => set(0));
+  const input = el('input');
+  input.type = 'number';
+  input.inputMode = 'numeric';
+  input.required = true;
+  input.min = 1;
+  input.max = maxMinutes;
+  const form = el('form','sleep-custom', el('label','','Custom minutes',input), el('button','pill white','Set'));
+  form.onsubmit = event => {
+    event.preventDefault();
+    set(input.valueAsNumber);
+  };
+  const presets = el('div','sleep-presets');
+  for (const minutes of [5, 10, 15, 30, 45, 60]) {
+    presets.append(button(minutes + ' minutes', () => set(minutes), 'pill', minutes + ' min'));
+  }
+
+  function set(minutes) {
+    const target = menu.querySelector(':focus-visible') ? gear : $('#player');
+    timer.setMinutes(minutes);
+    closeSettings();
+    target.focus({preventScroll:true});
+    feedback(minutes ? 'Sleep timer · ' + clock(minutes * 60) : 'Sleep timer off', 'moon');
+  }
+
+  sleepSection = section('moon','Sleep timer',value, () => {
+    const back = menuHeader('Sleep timer', () => {
+      settings();
+      sleepSection.focus();
+    });
+    back.append(countdown);
+    back.ariaLabel = 'Sleep timer, back to settings';
+    input.value = '';
+    menu.append(off, presets, form);
+    back.focus({preventScroll:true});
+  });
+  const timer = createSleepTimer(video, {
+    key:storagePrefix + 'sleepTimer',
+    update(seconds) {
+      const text = seconds ? clock(seconds) + ' left' : 'Off';
+      value.textContent = countdown.textContent = text;
+      sleepSection.setAttribute('aria-description', text);
+      off.hidden = !seconds;
+    },
+    onExpire:() => feedback('Sleep timer ended', 'moon')
+  });
+  return timer;
 }
 
 function bookmarkRow(time, slot, useBookmark) {
@@ -207,6 +262,7 @@ function settings() {
       paintGlow();
     }),
     toggle('audio','Stable volume',storage.get('stable',false),stableVolume),
+    sleepSection,
     ...(sponsorBlock ? [toggle('next','SponsorBlock',sponsorBlock.enabled,sponsorBlock.setEnabled)] : []),
     section('volume','Audio track',audio[currentAudio() + 1][1], () => submenu('Audio track', audio, currentAudio(), changeAudio)),
     section('cc','Subtitles/CC',subtitles[currentTrack() + 1][1], () => submenu('Subtitles/CC', subtitles, currentTrack(), changeCaptions, note)),
@@ -214,11 +270,21 @@ function settings() {
     section('speed','Playback speed',speedName(video.playbackRate),speedMenu),
     section('quality','Quality',activeQuality(), () => submenu('Quality', qualityOptions, quality, setQuality))
   );
-  menu.scrollTop = 0;
   gear.setAttribute('aria-expanded', 'true');
   menu.hidden = false;
+  menu.scrollTop = 0;
 }
-gear.onclick = () => menu.hidden ? settings() : closeSettings();
+gear.onclick = event => {
+  if (!menu.hidden) return closeSettings();
+  settings();
+  if (!event.detail) menu.firstElementChild.focus({preventScroll:true});
+};
+menu.addEventListener('keydown', event => {
+  if (event.key !== 'Escape') return;
+  event.preventDefault();
+  closeSettings();
+  gear.focus({preventScroll:true});
+});
 document.addEventListener('pointerdown', event => {
   if (!menu.contains(event.target) && !gear.contains(event.target)) closeSettings();
 });

@@ -188,6 +188,13 @@ Press **?** to see the keyboard shortcuts. Click the elapsed time to show the
 remaining time, or click the chapter name to browse chapters. Expand the
 description to open the time-linked transcript.
 
+**Settings → Sleep timer** starts off. Pick a preset or enter 1 to 1,440
+minutes and select **Set**. The timer counts real time while the video plays
+at any speed. Pausing, buffering and seeking stop the countdown. It continues
+across videos in the same tab, including autoplay. When time runs out, the
+player pauses and the timer turns off. Reopen **Sleep timer** to check the
+time left, set a new duration or choose **Turn off**.
+
 On YouTube videos, a small green tick on the seekbar marks the start of
 each sponsor segment. Reveal the controls during a sponsor and select
 **Skip sponsor** to jump to its end. Skipping is always manual.

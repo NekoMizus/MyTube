@@ -1,5 +1,5 @@
 import { $, data, info, el, icon, button, clock, clamp, storage, storagePrefix, watchHistory, search, shortcuts } from './ui.js';
-import { closeSettings, setSpeed, setupBookmarks, setupSponsorBlock } from './settings.js';
+import { closeSettings, setSpeed, setupBookmarks, setupSleepTimer, setupSponsorBlock } from './settings.js';
 import { setVolume, toggleMute, captionStyle, toggleCaptions, transcript } from './tracks.js';
 import { scoredLink } from './score-navigation.js';
 import { syncSidebar } from './sidebar.js';
@@ -63,6 +63,7 @@ function feedback(text, symbol) {
   feedbackTimeout = setTimeout(() => node.hidden = true, 750);
 }
 
+const sleepTimer = setupSleepTimer(feedback);
 const scrollToggle = $('#scroll-comments');
 export const updateScrollingComments = scrollToggle &&
   createScrollingComments(video, $('#scrolling-comments'), scrollToggle, storage, data, feedback);
@@ -395,7 +396,7 @@ $('#next').onclick = () => goTo(next);
 function onEnd() {
   savePosition();
   clearInterval(countdown);
-  if (video.loop) {
+  if (video.loop && !sleepTimer.expired) {
     seek(0);
     play();
     return;
@@ -404,7 +405,7 @@ function onEnd() {
   control('#play','replay','Replay (k)');
   const replay = button('Replay',play,'pill',icon('replay'),'Replay');
   ending.hidden = false;
-  if (!next || playbackMode !== 'autoplay') {
+  if (sleepTimer.expired || !next || playbackMode !== 'autoplay') {
     ending.replaceChildren(replay);
     return;
   }
