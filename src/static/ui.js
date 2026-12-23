@@ -1,5 +1,5 @@
 import { createSearchHistory, createWatchHistory } from './history.js';
-import { accountPrefix } from './storage.js';
+import { accountPrefix, removeReplays } from './storage.js';
 
 export const $ = selector => document.querySelector(selector);
 export const data = JSON.parse($('#watch-data, #home-data, #playlist-data')?.textContent || '{}');
@@ -43,7 +43,10 @@ export const storage = {
     }
   }
 };
-export const watchHistory = createWatchHistory(storage);
+export const watchHistory = createWatchHistory(storage, id => {
+  try { removeReplays(localStorage, storagePrefix, redirects, id); }
+  catch { toast("Couldn't clear replay counts in your browser"); }
+});
 export const searchHistory = createSearchHistory(storage);
 
 export function clock(value) {

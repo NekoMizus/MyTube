@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createSearchHistory, createWatchHistory } from '../src/static/history.js';
+import { accountPrefix, removeReplays } from '../src/static/storage.js';
 
 function account(values = {}) {
   return {
@@ -48,6 +49,25 @@ test('Clearing removes all history and preserves pause, other preferences and ot
   history.paused = false;
   history.record('three');
   assert.deepEqual(history.recent, ['three']);
+});
+
+test('Removing or clearing watch history also erases the matching local replay counts', () => {
+  const local = {
+    'mytube:replays:one':'[1]', 'mytube:replays:alias':'[1]', 'mytube:replays:nv:sm9':'[2]',
+    'mytube:user:2:replays:one':'[3]', 'mytube:position:one':'13',
+    removeItem(key) { delete this[key]; }
+  };
+  const redirects = new Map([['alias','one']]);
+  const history = createWatchHistory(account({history:['one','nv:sm9']}),
+    id => removeReplays(local, accountPrefix('1'), redirects, id));
+  history.remove('one');
+  assert.equal(local['mytube:replays:one'], undefined);
+  assert.equal(local['mytube:replays:alias'], undefined);
+  assert.equal(local['mytube:replays:nv:sm9'], '[2]');
+  history.clear();
+  assert.equal(local['mytube:replays:nv:sm9'], undefined);
+  assert.equal(local['mytube:user:2:replays:one'], '[3]');
+  assert.equal(local['mytube:position:one'], '13');
 });
 
 test('Search history trims queries, keeps exact repeats once and ignores invalid input', () => {

@@ -4,6 +4,7 @@ import { setVolume, toggleMute, captionStyle, toggleCaptions, transcript } from 
 import { scoredLink } from './score-navigation.js';
 import { syncSidebar } from './sidebar.js';
 import { createScrollingComments } from './timed-comments.js';
+import { trackReplays } from './replays.js';
 
 const video = $('#video');
 const player = $('#player');
@@ -74,6 +75,7 @@ export function seek(time) {
   if (video.ended) control('#play','play','Play (k)');
   ending.hidden = true;
   clearInterval(countdown);
+  replays.beforeSeek();
   video.currentTime = clamp(time, 0, duration());
   updateProgress();
 }
@@ -126,6 +128,22 @@ video.addEventListener('error', () => {
 });
 window.addEventListener('pagehide', savePosition);
 
+const replays = trackReplays(video, {
+  id:info.id, storage, storagePrefix, watchHistory,
+  draw(path, peak, label) {
+    timeline.classList.toggle('has-activity', Boolean(path));
+    timeline.classList.toggle('has-replays', Boolean(peak));
+    $('#heatmap path').setAttribute('d', path);
+    if (!preview.hidden) $('#replay-count').textContent = label(preview.time);
+    updateSeekText(label(video.currentTime));
+  }
+});
+
+function updateSeekText(plays) {
+  const time = clock(video.currentTime) + ' of ' + clock(Math.round(duration()));
+  timeline.setAttribute('aria-valuetext', time + (plays ? ', ' + plays : ''));
+}
+
 function buildTimeline() {
   const length = duration();
   const boundaries = [0,...chapters.map(c => c.start_time).filter(t => t > 0 && t < length),length];
@@ -160,7 +178,7 @@ function updateProgress() {
   const current = remaining ? '−' + clock(Math.ceil(length - time)) : video.ended ? total : clock(time + .002);
   $('#time').textContent = current + ' / ' + total;
   timeline.setAttribute('aria-valuenow', Math.floor(time));
-  timeline.setAttribute('aria-valuetext', clock(time) + ' of ' + total);
+  updateSeekText(replays.label(time));
   const chapter = chapters[chapterAt(time)];
   $('#chapter').hidden = !chapter;
   if (chapter) $('#chapter span').textContent = chapter.title;
@@ -211,9 +229,11 @@ function scrub(event) {
   const time = duration() * offset / box.width;
   if (dragging) seek(time);
   preview.hidden = false;
+  preview.time = time;
   preview.style.left = clamp(offset, 84, box.width - 84) + 'px';
   $('#preview strong').textContent = chapters[chapterAt(time)]?.title || '';
   $('#preview span').textContent = clock(time);
+  $('#replay-count').textContent = replays.label(time);
   tile($('#preview .tile'),time);
 }
 timeline.onpointerdown = event => {

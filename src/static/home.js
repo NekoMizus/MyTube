@@ -125,7 +125,7 @@ if (feed === 'history') {
       pause.focus();
     }, 'pill white');
     modal('Clear watch history?',
-      el('p', '', 'This removes all videos from this account’s history in this browser. Your downloads and playback positions will stay saved.'),
+      el('p', '', 'This clears watch history and replay counts for this account in this browser. Your downloads and playback positions will stay saved.'),
       el('div', 'history-confirm', cancel, clear));
     cancel.focus();
   };
@@ -324,5 +324,5 @@ window.addEventListener('pageshow', event => { if (event.persisted) render(); })
 window.addEventListener('storage', event => {
   if (event.key === storagePrefix + 'historyPaused') {
     if (feed === 'history') renderHistoryPause();
-  } else if (!event.key?.startsWith(storagePrefix + 'position:')) render();
+  } else if (!event.key?.startsWith(storagePrefix + 'position:') && !event.key?.startsWith(storagePrefix + 'replays:')) render();
 });

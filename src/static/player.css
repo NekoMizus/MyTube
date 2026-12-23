@@ -32,9 +32,23 @@
 #player.idle :is(#screen-title,#controls) {opacity:0}
 #timeline,.control-row {pointer-events:auto}
 #player.idle :is(#timeline,.control-row) {pointer-events:none}
-#timeline {position:relative;top:0;height:18px;display:flex;align-items:center;cursor:pointer;touch-action:none;margin:0 1px -6px;z-index:1}
+#timeline {--heat-height:clamp(22px,4.5cqw,48px);position:relative;top:0;height:18px;display:flex;align-items:center;cursor:pointer;touch-action:none;margin:0 1px -6px;z-index:1}
 #track {width:100%;height:4px;position:relative;transition:height .1s}
 #timeline:hover #track,#timeline.seeking #track {height:6px}
+#controls:has(#timeline.has-activity:is(:hover,:focus-visible,.seeking)) {
+  padding-top:clamp(90px,14cqw,160px);
+  background:linear-gradient(transparent,#000a calc(100% - var(--height) - 20px),#000c)
+}
+#heatmap {
+  position:absolute;inset:auto 0 100%;width:100%;height:14px;pointer-events:none;
+  opacity:0;filter:drop-shadow(0 -1px 2px #0008)
+}
+#timeline.has-replays #heatmap {opacity:.75}
+#timeline:is(:hover,:focus-visible,.seeking) #heatmap {opacity:1;height:var(--heat-height)}
+#timeline.has-activity #preview {bottom:calc(20px + var(--heat-height))}
+@media(prefers-reduced-motion:no-preference) {
+  #heatmap {transition:height .15s,opacity .15s}
+}
 #segments {display:flex;height:100%}
 #segments i {display:block;height:100%;background:linear-gradient(to right,var(--accent) var(--played,0%),#ffffff9e var(--played,0%) var(--loaded,0%),#ffffff4a var(--loaded,0%))}
 #segments i:not(:last-child) {clip-path:inset(0 3px 0 0 round 1px)}
@@ -44,6 +58,9 @@
 .tile {background-position:0 0;background-size:1000% auto;border-radius:7px}
 #preview .tile {width:160px;height:90px;outline:2px solid white;margin-bottom:6px}
 #preview strong {font-weight:500}
+#timeline.has-activity #preview strong {max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#replay-count {font-size:12px;font-weight:500;background:#101010d9;border-radius:14px;padding:3px 9px}
+#replay-count:empty {display:none}
 .control-row {height:var(--height);display:flex;align-items:center;margin:0 -6px;filter:drop-shadow(0 1px 2px #0005)}
 .control-row button {height:100%;position:relative;width:var(--control);flex-shrink:0;color:white}
 .control-row .icon {width:24px;height:24px;stroke-width:2}

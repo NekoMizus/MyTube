@@ -188,6 +188,16 @@ Press **?** to see the keyboard shortcuts. Click the elapsed time to show the
 remaining time, or click the chapter name to browse chapters. Expand the
 description to open the time-linked transcript.
 
+Hover over or drag the seekbar to see how often you’ve played each part.
+Taller peaks mark more plays. The preview shows the count and labels the
+highest peaks **Most replayed**. MyTube counts a play when you watch past
+the midpoint of a section. Skipping over it or previewing a thumbnail adds
+nothing. Longer videos use wider sections.
+
+Counts stay in this browser for your account. **Pause history** stops new
+counts. Removing a video from History clears its counts, and **Clear history**
+clears them for all videos.
+
 Press **D** or use the **Scrolling comments** speech bubble to send comments
 across the video from right to left. This starts off. Your browser remembers
 the setting for your account. You need **View comments** to use it.

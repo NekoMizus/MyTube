@@ -3,6 +3,15 @@ export function accountPrefix(userId) {
   return userId === '1' ? 'mytube:' : 'mytube:user:' + userId + ':';
 }
 
+export function removeReplays(storage, account, redirects, id) {
+  const prefix = account + 'replays:';
+  for (const key of Object.keys(storage)) {
+    if (!key.startsWith(prefix)) continue;
+    const video = key.slice(prefix.length);
+    if (id === undefined || (redirects.get(video) || video) === id) storage.removeItem(key);
+  }
+}
+
 const preferences = new Set([
   'history', 'historyPaused', 'searchHistory', 'searchHistoryPaused', 'subscriptions',
   'saved', 'saved-cards', 'dismissed', 'compact', 'autoplay', 'playbackMode',
@@ -17,7 +26,7 @@ export function browserData(storage, userId) {
     if (!key?.startsWith(prefix)) continue;
     const name = key.slice(prefix.length);
     // The admin prefix also matches every member. Only read known MyTube keys.
-    if (!preferences.has(name) && !/^(bookmarks|position|posts|rating|votes):/.test(name)) continue;
+    if (!preferences.has(name) && !/^(bookmarks|position|posts|rating|replays|votes):/.test(name)) continue;
     const value = storage.getItem(key);
     try {
       data[name] = JSON.parse(value);

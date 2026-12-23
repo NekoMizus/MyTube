@@ -16,8 +16,9 @@ settings, recommendation data, download requests and activity log. Keep the
 file private. It excludes credentials, sessions and media files.
 
 Your browser adds its own saved data, including watch and search history,
-likes, subscriptions, Watch later, comments and playback positions. These
-stay on your device during export. Download a copy in each browser you use.
+replay counts, likes, subscriptions, Watch later, comments and playback
+positions. These stay on your device during export. Download a copy in
+each browser you use.
 With JavaScript or browser storage disabled, the file contains only the
 records saved on the server.
 
