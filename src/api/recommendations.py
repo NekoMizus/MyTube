@@ -7,18 +7,20 @@ from flask import abort, request
 from ..accounts import database, transaction
 from ..recommendations import (clear_samples, edit_exclusions, exclusions, managed_scope, personal, sample_counts,
                                scope_options)
-from ..rules import (AVAILABILITY_MODES, HOME_BLOCKS, MAX_PREVIEW_DELAY, PENALTIES, PREVIEW_SETTINGS, RULES,
+from ..rules import (AVAILABILITY_MODES, BASIC, HOME_BLOCKS, MAX_PREVIEW_DELAY, OPTIONS, PENALTIES, PREVIEW_SETTINGS, RULES,
                      SCORE_DETAILS, TELEMETRY, effective, policy_rows, save_policy, save_preferences, saved_preferences)
 from ..telemetry import collect
 from .common import account, admin_only, api, body, require
 
 DISPLAY = ("advanced", "score_detail", "availability", "preview_delay_ms", *PREVIEW_SETTINGS)
+GROUPS = {"options": list(OPTIONS), "blocks": list(HOME_BLOCKS), "basic": list(BASIC), "telemetry": list(TELEMETRY)}
 
 
 def description(key):
     desc = asdict(RULES[key])
     if key in HOME_BLOCKS:
         desc["modes"] = HOME_BLOCKS[key].modes
+        desc["icon"] = HOME_BLOCKS[key].icon
     desc["telemetry"] = key in TELEMETRY
     return desc
 
@@ -36,7 +38,7 @@ def recommendations():
         if key in TELEMETRY:
             rules[key]["samples"] = counts.get(key, 0)
     values["advanced"] = bool(values.get("advanced"))
-    return {"rules": rules, "display": {key: values[key] for key in DISPLAY},
+    return {"rules": rules, "groups": GROUPS, "display": {key: values[key] for key in DISPLAY},
             "choices": {"score_detail": SCORE_DETAILS, "availability": AVAILABILITY_MODES,
                         "max_preview_delay_ms": MAX_PREVIEW_DELAY * 1000}}
 
@@ -122,7 +124,7 @@ def policies():
         if key in rules:
             rules[key]["override"] = {"policy": "allow" if row["enabled"] else "deny",
                                       "minimum": row["minimum"], "maximum": row["maximum"]}
-    return {"scope": scope, "scopes": scope_options(), "rules": rules}
+    return {"scope": scope, "scopes": scope_options(), "rules": rules, "groups": GROUPS}
 
 
 @api.patch("/v1/admin/recommendations")

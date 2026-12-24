@@ -18,13 +18,13 @@ VIDEO_KINDS = ("video", "metadata", "comments", "thumbnail", "subtitles", "dub")
 
 def queue(kind, **params):
     try:
-        job_id, _ = request_job(kind, params)
+        job_id, joined = request_job(kind, params)
     except FormError as exc:
         data, status = error(429, str(exc))
         return data, status, {"Retry-After": "60"}
     worker_for(kind).start()
     location = url_for(".job", job_id=job_id)
-    return {"id": job_id, "url": location}, 202, {"Location": location, "Retry-After": "2"}
+    return {"id": job_id, "url": location, "joined": joined}, 202, {"Location": location, "Retry-After": "2"}
 
 
 @api.post("/v1/downloads")
@@ -90,6 +90,7 @@ def job_data(row):
         item["status"] = row["status"]
         item["error"] = {"code": "download_failed", "message": json.loads(row["result"])["error"]}
     elif row["state"] == "done":
+        item["status"] = row["status"]
         item["result"] = json.loads(row["result"]) or {}
     if row["kind"] == "watch":
         video = database().execute("SELECT original, has_info FROM videos WHERE id = ?", (item["video_id"],)).fetchone()

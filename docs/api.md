@@ -71,6 +71,10 @@ They receive signed media URLs. All frontends share the
 ### Account settings
 
 These operations require a full session. See the explorer for JSON examples.
+With a session, `GET /me` also includes permission descriptions, the site
+CSS switch, whether the account has a stylesheet and the account recovery
+limit. `GET /me/search` supplies layout choices, provider names and feed
+settings. `GET /me/tokens` includes display labels for scopes.
 
 | Endpoint | Use |
 |---|---|
@@ -236,6 +240,11 @@ async function play(server, token, id, video) {
   means the range is out of bounds. To check for changes without fetching
   the same file again, send `If-None-Match` with its `ETag` and expect 304
   when unchanged. API reads never queue missing downloads.
+- A website server using a full session can request `Prefer: media=website`.
+  This replaces signed media links with stable frontend paths under
+  `/media/` and `/thumbnails/`. The website must authenticate every request
+  and stream it from the API's media endpoint. Other clients should use
+  the default signed links.
 
 ### Build a complete viewer
 
@@ -285,7 +294,7 @@ Playlist discovery is the default. Refresh an existing channel or playlist
 using its stored ID and action `metadata` or `videos`.
 
 A cached request returns 200 with `cached: true`. A new or joined job
-returns 202 with `id`, `url`, `Location` and `Retry-After`. Poll that
+returns 202 with `id`, `url`, `joined`, `Location` and `Retry-After`. Poll that
 URL with the same token, waiting the indicated seconds. The status request
 returns 200 with `state` set to `queued`, `running`, `done` or `failed`.
 Stop on either terminal state. Check `error.message` for failures. Video
@@ -312,6 +321,11 @@ send `PUT /playlists/{key}/order` with the current `revision`, a `scope`
 of `mine` or `shared` and a `mode`. For `custom`, include all visible
 entry IDs in an `entries` array in the desired order. On 409, reload
 before editing again. See [playlist rules](playlists.md).
+
+For a full editor, use a session to read `GET /playlists/{key}/snapshot`.
+It returns all visible cards in source order, the revision and two arrays
+of entry IDs, `shared_order` and `playback_order`. Each repeated video has
+its own entry ID. Use `creator_url` for the optional channel link.
 
 ## Clips and channel alerts
 

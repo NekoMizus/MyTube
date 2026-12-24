@@ -2,10 +2,11 @@
 
 from flask import abort, g, request, url_for
 
+from ..accounts import database
 from ..features import sort_entries
 from ..library import sync_library
-from ..playlists import (can_edit, create_playlist, directory, edit_playlist, get_playlist, mine, order_for,
-                         playlist_items, save_order)
+from ..playlists import (can_edit, create_playlist, creator_link, directory, edit_playlist, get_playlist, mine,
+                         order_for, playlist_items, save_order)
 from .catalog import summary
 from .common import api, body, error, page, require
 
@@ -27,9 +28,7 @@ def playlists():
     return page(directory(), lambda row: dict(metadata(row), total=row["total"], cover=row["cover"] or None))
 
 
-@api.get("/v1/playlists/<key>")
-def playlist(key):
-    sync_library()
+def contents(key):
     row = get_playlist(key)
     if not row:
         abort(404)
@@ -38,6 +37,13 @@ def playlist(key):
         abort(404)
     personal = order_for(key, g.user["id"])
     shared = order_for(key, 0)
+    return row, items, personal, shared
+
+
+@api.get("/v1/playlists/<key>")
+def playlist(key):
+    sync_library()
+    row, items, personal, shared = contents(key)
     order = request.args.get("order", "mine")
     if order not in ("source", "shared", "mine"):
         abort(400)
@@ -45,6 +51,23 @@ def playlist(key):
         items = sort_entries(items, personal if order == "mine" and personal else shared)
     return dict(metadata(row), total=len(items), mine=personal["mode"] if personal else "inherit",
                 shared=shared["mode"] if shared else "source", **page(items, summary))
+
+
+@api.get("/v1/playlists/<key>/snapshot")
+def snapshot(key):
+    """An editor needs the whole order and the revision from the same read."""
+    require("session")
+    sync_library()
+    with database() as db:
+        db.execute("BEGIN")
+        row, items, personal, shared = contents(key)
+        shared_items = sort_entries(items, shared)
+        playback = sort_entries(items, personal) if personal else shared_items
+        return dict(metadata(row), creator_url=creator_link(row), items=items,
+                    mine=personal["mode"] if personal else "inherit",
+                    shared=shared["mode"] if shared else "source",
+                    shared_order=[item["entry_id"] for item in shared_items],
+                    playback_order=[item["entry_id"] for item in playback])
 
 
 def values(*fields):

@@ -2,11 +2,12 @@
 
 from flask import g, url_for
 
-from ..accounts import signup_mode
+from ..accounts import PERMISSIONS, signup_mode
+from ..auth import MAX_RECOVERY_DAYS
 from .access import SCOPES
 from .common import api
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 
 @api.get("/v1/info")
@@ -21,7 +22,10 @@ def me():
               "permissions": sorted(g.permissions & {"watch", "comments", "download"})}
     if "session" in g.scopes:
         result.update(admin=g.admin, category=g.user["category"], category_id=g.user["category_id"],
-                      permissions=sorted(g.permissions))
+                      permissions=sorted(g.permissions), css_enabled=bool(g.user["css_enabled"]),
+                      has_css=bool(g.user["has_css"]), max_recovery_days=MAX_RECOVERY_DAYS,
+                      permission_info={key: {"label": label, "description": desc}
+                                       for key, (label, desc) in PERMISSIONS.items()})
     return result
 
 
@@ -93,6 +97,11 @@ schemas = {
     "Playback": record(id=string, downloaded=boolean, has_info=boolean, poster=nullable, previews=nullable,
                        preview_url=nullable, expires_in=integer, tracks=array(captions), audio=array(track),
                        sources=array(source)),
+    "FeedSettings": obj(weights=mapping(number), rule_labels=mapping(string), tracking=mapping(string),
+                        availability=string, infinite_scroll=boolean, personal=boolean, score_detail=string,
+                        hover_previews=boolean, resume_previews=boolean, preview_delay_ms=integer, pending=boolean,
+                        blocks=mapping(record(label=string, icon=string, mode=string)),
+                        rule_descriptions=mapping(string), lexicon=mapping(array(string))),
     "Error": record(code=string, message=string),
     "JobResult": obj(video_id=string, channel_id=string, id=string, missing=integer, shorts=integer,
                      processed=integer, inserted=integer, invalid=integer),
@@ -191,6 +200,12 @@ def document():
                   for part in path.split("/") if part.startswith("{")]
         for name, schema in (query or {}).items():
             params.append({"in": "query", "name": name, "required": name == "q", "schema": schema})
+        if (method == "get" and path.startswith(("/videos", "/channels", "/home", "/navigation", "/watch/",
+                                                 "/playlists", "/shorts", "/library/", "/search", "/clips",
+                                                 "/notifications/inbox", "/admin/duplicates"))
+                or path in ("/library/resolve", "/search/{provider}", "/notifications/read")):
+            params.append({"name": "Prefer", "in": "header", "schema": choice("media=website"),
+                           "description": "Sessions only. Use stable frontend media paths through a website proxy."})
         operation = {"operationId": operation_id(path, method), "tags": [path.split("/")[1]],
                      "summary": summary, "parameters": params, "description": note,
                      "security": [{"Bearer": []}] if scope else [], "x-scope": scope,
@@ -241,6 +256,11 @@ def document():
     base = "/playlists/{key}"
     route(base, "Get ordered playlist entries", {"allOf": [ref("Playlist"), collection(ref("Video"))]},
           query=dict(paging, order=choice("mine", "shared", "source")))
+    route(base + "/snapshot", "Load all visible playlist entries and playback orders",
+          {"allOf": [ref("Playlist"), record(items=array(ref("Card")), creator_url=nullable,
+                                            shared_order=array(integer), playback_order=array(integer),
+                                            mine=string, shared=string)]}, scope="session",
+          note="Items are in source order. Match the ordering arrays by entry_id, including repeated videos.")
     write = "playlists:write"
     route("/playlists", "Create a shared local playlist", ref("Playlist"), method="post", scope=write,
           status=201, payload=dict(obj(**schemas["PlaylistInput"]["properties"], video_id=string), required=["title"]),
@@ -261,7 +281,7 @@ def document():
                     payload=ref("Download"), example={"kind": "video", "video_id": "nv:sm9"}, scope="downloads:write",
                     note="Video assets use video_id. Subtitles and dub also need language. Comments require comments:read. "
                          "Use channel for channel imports and playlist_id for playlists. Poll the returned URL on 202.")
-    replies["202"] = response(record(id=integer, url=string), "Queued or joined an active job")
+    replies["202"] = response(record(id=integer, url=string, joined=boolean), "Queued or joined an active job")
     replies["202"]["headers"] = {"Location": {"schema": string}, "Retry-After": {"schema": integer}}
     route("/jobs", "Browse visible jobs", collection(ref("Job")), query=paging, scope="downloads:write")
     route("/jobs/availability", "Check availability of recent and active video downloads",
@@ -319,7 +339,9 @@ def identity_routes(route):
     route("/me/sessions/{device_id}", "Sign another device out", None, method="delete", scope="session", status=204,
           note="Use the ID from /me/sessions. For the current session use /auth/logout.")
     route("/me", "Check access", obj(id=integer, username=string, permissions=array(string), scopes=array(string),
-          category=nullable, category_id=nullable_integer, admin=boolean), scope="session or library:read")
+          category=nullable, category_id=nullable_integer, admin=boolean, has_css=boolean, css_enabled=boolean,
+          max_recovery_days=integer, permission_info=mapping(record(label=string, description=string))),
+          scope="session or library:read")
     route("/me/password", "Change a member password and revoke existing credentials", None, method="put",
           scope="session", status=204, payload=dict(obj(current=password, password=password, confirm=password),
           required=["current", "password", "confirm"]), example={"current": "", "password": "", "confirm": ""})
@@ -332,12 +354,14 @@ def identity_routes(route):
     route("/me/appearance", "Replace your stylesheet", None, method="put", status=204, scope="session",
           payload=dict(obj(css=string), required=["css"]), example={"css": ""})
     layout = record(layout=search_layout)
-    route("/me/search", "Get search layout", layout, scope="session")
+    route("/me/search", "Get search layout", record(layout=search_layout, layouts=mapping(
+          record(label=string, description=string)), sources=mapping(string), settings=ref("FeedSettings")), scope="session")
     route("/me/search", "Save search layout", None, method="put", status=204, scope="session",
           payload=layout, example={"layout": "tabbed"})
     app = obj(id=integer, name=string, scopes=array(string), created=string, expires=nullable, expired=boolean)
     tokens = collection(app)
     tokens["properties"]["available"] = array(string)
+    tokens["properties"]["labels"] = mapping(string)
     route("/me/tokens", "List connected apps and available scopes", tokens, query=paging, scope="session")
     route("/me/tokens", "Issue an app token", obj(**app["properties"], token=string), method="post", status=201,
           scope="session", payload=dict(obj(name=string, scopes=array(choice(*SCOPES)),
@@ -355,11 +379,7 @@ def view_routes(route):
     profiles = array(obj(**creator["properties"], banner=nullable, description=nullable,
                          layout=choice("tabs", "combined"), sources=array(creator), profile_loaded=boolean,
                          channel_follower_count=count, channel_is_verified=boolean))
-    settings = obj(weights=mapping(number), rule_labels=mapping(string), tracking=mapping(string),
-                   availability=string, infinite_scroll=boolean, personal=boolean, score_detail=string,
-                   hover_previews=boolean, resume_previews=boolean, preview_delay_ms=integer, pending=boolean,
-                   blocks=mapping(record(label=string, icon=string, mode=string)),
-                   rule_descriptions=mapping(string), lexicon=mapping(array(string)))
+    settings = ref("FeedSettings")
     route("/navigation", "Get sidebar creators, video aliases and the first local ID",
           record(channels=profiles, creators=array(creator), redirects=mapping(string), first=nullable), scope="session")
     route("/library/choices", "List compact video choices for menus", record(videos=cards))
@@ -432,14 +452,15 @@ def recommendation_routes(route):
                   preview_delay_ms=dict(integer, minimum=0, maximum=60000, multipleOf=10),
                   hover_previews=boolean, resume_previews=boolean)
     setting = obj(label=string, description=string, default=number, minimum=number, maximum=number, step=number,
-                  telemetry=boolean, modes=mapping(string))
+                  telemetry=boolean, modes=mapping(string), icon=string)
+    groups = record(options=array(string), basic=array(string), blocks=array(string), telemetry=array(string))
     override = dict(obj(policy=choice("allow", "deny", "inherit"), minimum=number, maximum=number), required=["policy"])
     rule = obj(**setting["properties"], value=number, enabled=boolean, mode=string, points=number,
                revision=string, samples=integer, tracking=string)
     choices = record(score_detail=array(display["properties"]["score_detail"]),
                      availability=array(display["properties"]["availability"]), max_preview_delay_ms=integer)
     route("/me/recommendations", "Inspect personal settings, limits and consent",
-          record(rules=mapping(rule), display=display, choices=choices), scope=session)
+          record(rules=mapping(rule), display=display, choices=choices, groups=groups), scope=session)
     route("/me/recommendations", "Update recommendations and Home blocks", None, scope=session,
           method="patch", status=204, payload=obj(display=display,
           rules=mapping(obj(value=number, mode=string, revision=string))),
@@ -447,7 +468,7 @@ def recommendation_routes(route):
           note="Include the current revision for any telemetry change. Use mode use, record, keep, erase or off.")
     scope = {"scope": string}
     base = "/admin/recommendations"
-    route(base, "Get policy for all, category:ID or user:ID", obj(scope=string, scopes=mapping(string),
+    route(base, "Get policy for all, category:ID or user:ID", obj(scope=string, scopes=mapping(string), groups=groups,
           rules=mapping(obj(**setting["properties"], override=override))), scope=admin, query=scope)
     route(base, "Replace selected rule overrides", None, scope=admin, method="patch", status=204, query=scope,
           payload=dict(obj(rules=mapping(override)), required=["rules"]),
@@ -486,14 +507,16 @@ def admin_routes(route):
     user = obj(id=integer, username=string, admin=boolean, category_id=nullable_integer, category=nullable, overrides=overrides)
     policy = dict(obj(signup=choice("closed", "open", "invite", "approval"), default_category=integer),
                   required=["signup", "default_category"])
-    admin("signups", "Get signup policy", obj(**policy["properties"], modes=mapping(obj(name=string, description=string))))
+    admin("signups", "Get signup policy", obj(**policy["properties"], modes=mapping(obj(name=string, description=string, icon=string))))
     admin("signups", "Set signup policy", method="put", status=204, payload=policy,
           example={"signup": "invite", "default_category": 1})
     admin("invites", "List active invitations", collection(obj(id=integer, expires=string)), query=paging)
     admin("invites", "Create a single-use invitation", obj(id=integer, code=string, expires=string),
           method="post", status=201, note="Requires invite mode. Save the code now.")
     admin("invites/{invite_id}", "Revoke an invitation", method="delete", status=204)
-    admin("requests", "List pending registrations", collection(obj(id=integer, username=string, created=string)), query=paging)
+    pending = collection(obj(id=integer, username=string, created=string))
+    pending["properties"]["total"] = integer
+    admin("requests", "List pending registrations", pending, query=paging)
     admin("requests/{request_id}", "Review a pending signup", method="post", status=204,
           payload=dict(obj(decision=choice("approve", "reject")), required=["decision"]), example={"decision": "approve"})
     admin("users", "List accounts", collection(user), query=paging)
@@ -560,7 +583,7 @@ def configuration_routes(admin):
           payload=dict(mapping(nullable), minProperties=1), example={"socket_timeout": "45", "retries": None},
           note="Use a key from configs. Send values as strings or null to restore inheritance.")
     command = obj(dataset=dataset, limit=dict(integer, minimum=0, maximum=100000000), entire=boolean)
-    replies = admin("youniverse", "Queue a historical metadata import", obj(id=integer, url=string),
+    replies = admin("youniverse", "Queue a historical metadata import", obj(id=integer, url=string, joined=boolean),
                     method="post", status=202, payload=dict(command, required=["dataset", "limit"]),
                     example={"dataset": "channels", "limit": 1000},
                     note="A zero limit requires entire=true. Poll the returned URL with your admin session.")

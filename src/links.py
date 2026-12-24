@@ -19,3 +19,10 @@ def playlist_link(key):
 
 def channel_link(key):
     return _link("/", channel=key)
+
+
+def website_asset(key, asset):
+    """Relative to the frontend that authenticates and streams each request."""
+    if asset == "artwork":
+        return "/thumbnails/" + quote(key, safe=":")
+    return "/media/" + quote(key, safe=":") + "/" + quote(asset, safe=":")

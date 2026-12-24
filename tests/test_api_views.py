@@ -201,6 +201,39 @@ class ViewsTest(SessionTest):
         self.assertEqual(self.get(WATCH).json["comments"], [])
         self.assertEqual(self.get(missing).status_code, 404)
 
+    def test_website_presentation_data_and_stable_links(self):
+        result = self.remote.get(ROOT + WATCH, headers={**self.owner, "Prefer": "media=website"})
+        link = result.json["sources"][0]["url"]
+        self.assertTrue(link.startswith("/media/"))
+        self.assertNotIn("ticket", result.text)
+        self.assertEqual(self.remote.get(link).status_code, 404)
+        account = self.get("/me").json
+        self.assertTrue(account["css_enabled"])
+        self.assertFalse(account["has_css"])
+        self.assertEqual(account["permission_info"]["watch"]["label"], "Watch videos")
+        settings = self.get("/me/recommendations").json
+        self.assertIn("block_shorts", settings["groups"]["blocks"])
+        self.assertEqual(settings["rules"]["block_shorts"]["icon"], "shorts")
+        self.assertIn("side-by-side", self.get("/me/search").json["layouts"])
+        self.assertNotIn("has_css", self.get("/me", self.token()).json)
+
+    def test_editor_snapshot_uses_entry_ids_and_visible_order(self):
+        result = self.send("/playlists", {"title": "Mine", "video_id": VIDEO}).json
+        path = "/playlists/" + result["id"]
+        self.send(path + "/items", {"video_id": VIDEO})
+        view = self.get(path + "/snapshot").json
+        entries = [item["entry_id"] for item in view["items"]]
+        self.assertEqual(len(set(entries)), 2)
+        self.assertEqual(view["shared_order"], entries)
+        self.assertEqual(view["playback_order"], entries)
+        self.send(path + "/order", {"scope": "mine", "mode": "custom", "revision": view["revision"],
+                                    "entries": entries[::-1]}, "PUT")
+        updated = self.get(path + "/snapshot").json
+        self.assertEqual(updated["playback_order"], entries[::-1])
+        self.assertEqual(updated["shared_order"], entries)
+        self.assertEqual(self.get(path + "/snapshot", self.token()).status_code, 403)
+        self.assertFalse(self.get(path + "/snapshot", self.member()).json["editable"])
+
     def test_personal_lists_queue_and_availability(self):
         self.send("/playlists", {"title": "Mine", "video_id": VIDEO})
         self.assertEqual(self.get("/me/playlists").json["playlists"][0]["title"], "Mine")

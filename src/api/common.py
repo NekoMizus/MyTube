@@ -9,6 +9,7 @@ from flask import Blueprint, abort, current_app, g, request, url_for
 from itsdangerous import BadData, URLSafeTimedSerializer
 
 from ..accounts import FormError, check_csrf, database, digest, load_account
+from ..links import website_asset
 from .access import available_scopes
 
 api = Blueprint("api", __name__, url_prefix="/api")
@@ -136,7 +137,8 @@ def authenticate():
     # The website uses its session cookie for subsequent ranges, even hours into a video.
     # External clients need signed links that work without a cookie or a bearer header.
     if auth is not None:
-        g.media_link = media_link
+        g.media_link = website_asset if (request.headers.get("Prefer") == "media=website"
+                                         and "session" in g.scopes) else media_link
 
 
 def cors(response):

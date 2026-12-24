@@ -3,7 +3,7 @@
 from flask import abort, request, url_for
 
 from .. import administration as manage
-from ..accounts import PERMISSIONS, create_account, settings
+from ..accounts import PERMISSIONS, create_account, database, settings
 from ..events import KINDS
 from .common import admin_only, api, body, number, page, strings
 
@@ -19,7 +19,8 @@ def category_value(value):
 def signups():
     policy = settings()
     return {"signup": policy["signup"], "default_category": policy["default_category"],
-            "modes": {key: {"name": name, "description": desc} for key, (name, desc, _) in manage.MODES.items()}}
+            "modes": {key: {"name": name, "description": desc, "icon": icon}
+                      for key, (name, desc, icon) in manage.MODES.items()}}
 
 
 @api.put("/v1/admin/signups")
@@ -53,7 +54,7 @@ def revoke_invite(invite_id):
 @api.get("/v1/admin/requests")
 @admin_only
 def requests():
-    return page(manage.pending_requests())
+    return {**page(manage.pending_requests()), "total": database().execute("SELECT count(*) FROM requests").fetchone()[0]}
 
 
 @api.post("/v1/admin/requests/<int:request_id>")

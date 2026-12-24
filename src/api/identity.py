@@ -7,8 +7,9 @@ from ..accounts import (FormError, accept_attempt, active_sessions, create_accou
                         revoke_session, sign_in, sign_out, signup_mode)
 from ..auth import (MAX_CSS_LENGTH, MAX_RECOVERY_DAYS, change_password, login_session,
                     personal_css, remove_account, save_css)
-from ..search import search_layout, set_search_layout
-from .access import allowed_origins, app_tokens, available_scopes, issue_token, revoke_token, save_origins
+from ..recommendations import feed_context
+from ..search import LAYOUTS, SOURCES, search_layout, set_search_layout
+from .access import SCOPES, allowed_origins, app_tokens, available_scopes, issue_token, revoke_token, save_origins
 from .common import account, admin_only, api, body, page, require, strings, website_session
 
 
@@ -131,7 +132,9 @@ def update_appearance():
 @api.get("/v1/me/search")
 def layout():
     require("session")
-    return {"layout": search_layout()}
+    return {"layout": search_layout(), "sources": SOURCES,
+            "layouts": {key: {"label": label, "description": desc} for key, (label, desc) in LAYOUTS.items()},
+            "settings": feed_context("home")["recommendation_settings"]}
 
 
 @api.put("/v1/me/search")
@@ -148,7 +151,8 @@ def token_data(row):
 @api.get("/v1/me/tokens")
 @account
 def tokens():
-    return {"available": sorted(available_scopes()), **page(app_tokens(), token_data)}
+    return {"available": sorted(available_scopes()), "labels": {key: pair[0] for key, pair in SCOPES.items()},
+            **page(app_tokens(), token_data)}
 
 
 @api.post("/v1/me/tokens")
