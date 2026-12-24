@@ -86,3 +86,22 @@ if (css) submitWithApi(css, fields => {
     message:enabled ? 'Custom CSS enabled.' : 'Custom CSS disabled for everyone.'
   };
 });
+
+for (const form of document.querySelectorAll('form[data-storage]')) {
+  submitWithApi(form, fields => {
+    const {action, id, ...values} = Object.fromEntries(fields);
+    const path = '/admin/storage';
+    const message = 'Storage settings saved.';
+    if (action === 'add') return {method:'POST', path, message, json:values};
+    if (action === 'remove') return {method:'DELETE', path:path + '/' + id, message};
+    return {method:'PUT', path:path + '/rules', message, json:{...values, id:Number(id)}};
+  });
+}
+
+for (const form of document.querySelectorAll('form.limit-form')) {
+  submitWithApi(form, fields => {
+    const json = {};
+    for (const [key, value] of fields) json[key] = value === '' ? null : Number(value);
+    return {method:'PUT', path:'/admin/limits', message:'Download limits saved.', json};
+  });
+}

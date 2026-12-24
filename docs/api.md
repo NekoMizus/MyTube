@@ -396,3 +396,23 @@ default for comments.
 
 Use `deny` to block a permission. See [accounts](accounts.md) for how
 effective permissions change when a category or a site policy changes.
+
+### Storage and download limits
+
+Read `GET /admin/storage` for additional directories, purposes and
+assignments. Add a `label` and absolute server `path` with
+`POST /admin/storage`. The directory must already exist and be writable.
+Use `PUT /admin/storage/rules` with its numeric `id` and a `purpose`
+of `stage`, `yt`, `nv` or `topic`. For the last one, also send `topic`.
+ID 0 clears a rule. Existing files stay in place.
+`DELETE /admin/storage/{storage_id}` only forgets unused locations.
+
+Use `GET /admin/limits?target=category` or `?target=user` to read rolling
+download limits. The `target` on each item is its numeric ID. Replace
+all four windows with `PUT /admin/limits` and exactly one of `category_id`
+or `user_id`. Zero blocks new requests. Null leaves a window unlimited.
+Category limits are shared by all members.
+
+```json
+{"category_id": 1, "hourly": 5, "daily": 25, "weekly": null, "monthly": null}
+```

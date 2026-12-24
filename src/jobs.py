@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+import sqlite3
 from threading import Event, Lock, Thread
 
 from flask import Blueprint, abort, current_app, g, render_template, request, url_for
@@ -51,6 +52,40 @@ def permitted(db, uid, kind):
     if row and (uid == 1 or (row["watch"] and row["download"] and (kind != "comments" or row["comments"]))):
         return row
     return None
+
+
+def limit_targets(target):
+    if target == "category":
+        return database().execute("""
+            SELECT c.id AS target, c.name, l.hourly, l.daily, l.weekly, l.monthly FROM categories c
+            LEFT JOIN download_limits l ON l.category_id = c.id ORDER BY c.name
+        """)
+    if target == "user":
+        return database().execute("""
+            SELECT u.id AS target, u.username AS name, l.hourly, l.daily, l.weekly, l.monthly FROM users u
+            LEFT JOIN download_limits l ON l.user_id = u.id WHERE u.id != 1 ORDER BY u.username
+        """)
+    abort(400)
+
+
+def set_limits(user_id, category_id, limits):
+    if (user_id is None) == (category_id is None) or user_id == 1:
+        abort(400)
+    key = user_id if user_id is not None else category_id
+    if type(key) is not int or not 0 < key < 2**63:
+        abort(400)
+    values = [limits[window] for window in WINDOWS]
+    if any(v is not None and (type(v) is not int or not 0 <= v <= 10**9) for v in values):
+        raise FormError("Use whole numbers between 0 and 1 billion, or leave the limit blank.")
+    try:
+        with transaction() as db:
+            db.execute("DELETE FROM download_limits WHERE user_id = ? OR category_id = ?", (user_id, category_id))
+            db.execute("""
+                INSERT INTO download_limits (user_id, category_id, hourly, daily, weekly, monthly)
+                VALUES (?, ?, ?, ?, ?, ?)
+            """, (user_id, category_id, *values))
+    except sqlite3.IntegrityError:
+        abort(404)
 
 
 def throttle(db, uid, category):

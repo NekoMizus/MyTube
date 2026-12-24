@@ -1,6 +1,6 @@
 const {chromium} = require('playwright');
 const assert = require('node:assert/strict');
-const [root, ui, backend] = process.argv.slice(2);
+const [root, ui, backend, archive] = process.argv.slice(2);
 
 async function checkWidths(page) {
   for (const width of [320, 1280]) {
@@ -110,6 +110,22 @@ async function run() {
     await settings.selectOption('[name=download]', 'deny');
     await save(settings, 'form[data-member] .primary', '/admin/users/2');
     await settings.waitForSelector('text=Custom permissions');
+    await settings.goto(root + '/settings/limits');
+    const limit = '.limit-form:has(input[name=user_id])';
+    await settings.fill(limit + ' input[name=weekly]', '23');
+    await save(settings, limit + ' .primary', '/admin/limits');
+    assert.equal(await settings.inputValue(limit + ' input[name=weekly]'), '23');
+    await settings.goto(root + '/settings/storage');
+    await settings.fill('[name=label]', 'Test archive');
+    await settings.fill('[name=path]', archive);
+    await save(settings, '[data-storage] .primary', '/admin/storage', 201);
+    const location = 'form[data-storage]:has(input[value=stage])';
+    for (const id of ['1', '0']) {
+      await settings.selectOption(location + ' select', id);
+      await save(settings, location + ' button', '/admin/storage/rules');
+      assert.equal(await settings.inputValue(location + ' select'), id);
+    }
+    await save(settings, '[data-storage] .danger', '/admin/storage/1');
     await settings.goto(root + '/settings/api');
     await settings.fill('[name=origins]', ui);
     await settings.getByText('Save origins').click();

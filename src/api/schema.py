@@ -108,7 +108,8 @@ def response(schema, description="Success"):
 
 def document():
     paths = {}
-    ids = ("job_id", "entry_id", "token_id", "report_id", "request_id", "invite_id", "user_id", "category_id")
+    ids = ("job_id", "entry_id", "token_id", "report_id", "request_id", "invite_id", "user_id", "category_id",
+           "storage_id")
     parameters = dict.fromkeys(ids, integer)
     parameters["provider"] = provider
 
@@ -415,3 +416,29 @@ def admin_routes(route):
     admin("logs", "Read activity events", obj(items=array(event), before=nullable_id, kinds=mapping(string)),
           query=dict(kind=array(string), actor=integer, limit=dict(integer, minimum=1, maximum=100), before=integer),
           note="Repeat kind to select areas. Pass the returned before cursor for older records.")
+    configuration_routes(admin)
+
+
+def configuration_routes(admin):
+    location = obj(id=integer, label=string, path=string, total=integer)
+    admin("storage", "Read directories and storage rules",
+          obj(locations=array(location), rules=mapping(integer), purposes=mapping(string)))
+    admin("storage", "Add a writable directory on the server", obj(id=integer), method="post", status=201,
+          payload=dict(obj(label=string, path=string), required=["label", "path"]),
+          example={"label": "Archive", "path": "/mnt/archive/mytube"})
+    admin("storage/{storage_id}", "Forget an unused directory", method="delete", status=204)
+    rule = obj(id=dict(integer, minimum=0), purpose=choice("stage", "yt", "nv", "topic"), topic=string)
+    admin("storage/rules", "Assign a storage location", method="put", status=204,
+          payload=dict(rule, required=["id", "purpose"]), example={"id": 1, "purpose": "topic", "topic": "Nature"},
+          note="Use ID 0 to clear a rule. Include topic only for the topic purpose.")
+    windows = dict.fromkeys(("hourly", "daily", "weekly", "monthly"),
+                            {"type": ["integer", "null"], "minimum": 0, "maximum": 1000000000})
+    targets = choice("category", "user")
+    listing = collection(obj(target=integer, name=string, **windows))
+    listing["properties"].update(target=targets, windows=mapping(string))
+    admin("limits", "Read rolling download limits", listing, query=dict(paging, target=targets))
+    limits = dict(obj(category_id=integer, user_id=integer, **windows), required=list(windows),
+                  oneOf=[{"required": ["category_id"]}, {"required": ["user_id"]}])
+    admin("limits", "Replace all limits for one category or member", method="put", status=204,
+          payload=limits, example={"category_id": 1, "hourly": 5, "daily": 25, "weekly": None, "monthly": None},
+          note="Null leaves a window unlimited. Zero blocks new downloads.")

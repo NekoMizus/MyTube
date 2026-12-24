@@ -1,11 +1,9 @@
 """Admin-only signup policy, requests, invitations and permissions."""
 
-import sqlite3
-
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
 from . import administration as manage
-from .accounts import PERMISSIONS, FormError, create_account, database, settings, transaction
+from .accounts import PERMISSIONS, FormError, create_account, database, settings
 
 admin = Blueprint("admin", __name__, url_prefix="/settings")
 
@@ -164,86 +162,47 @@ def logs():
 
 @admin.route("/storage", methods=["GET", "POST"])
 def storage():
-    from .storage import PURPOSES, validate_location
+    from .storage import PURPOSES, add_location, assign_location, remove_location, storage_settings
 
     error = None
     if request.method == "POST":
-        action = request.form.get("action")
+        form = request.form
+        action = form.get("action")
         try:
             if action == "add":
-                label = request.form.get("label", "").strip()
-                path = validate_location(label, request.form.get("path", "").strip())
-                with database() as db:
-                    db.execute("INSERT INTO storage (label, path) VALUES (?, ?)", (label, path))
+                add_location(form.get("label", ""), form.get("path", ""))
             elif action == "remove":
-                with database() as db:
-                    if not db.execute("DELETE FROM storage WHERE id = ?", (request.form.get("id"),)).rowcount:
-                        abort(404)
+                remove_location(form.get("id", type=int))
             elif action == "assign":
-                purpose = request.form.get("purpose", "")
-                topic = request.form.get("topic", "").strip().casefold()
-                if purpose == "topic" and topic and len(topic) <= 100:
-                    purpose += ":" + topic
-                elif purpose not in PURPOSES:
-                    raise FormError("Choose a purpose or enter a topic.")
-                with transaction() as db:
-                    db.execute("DELETE FROM storage_rules WHERE purpose = ?", (purpose,))
-                    if request.form.get("id") != "0":
-                        db.execute("INSERT INTO storage_rules VALUES (?, ?)", (purpose, request.form.get("id")))
+                assign_location(form.get("id", type=int), form.get("purpose", ""), form.get("topic", ""))
             else:
                 abort(400)
         except FormError as exc:
             error = str(exc)
-        except sqlite3.IntegrityError:
-            error = ("Use a unique label and directory. You can only remove unused locations."
-                     if action != "assign" else "Choose an available directory.")
         else:
             return saved("storage", "Storage settings saved.")
-    db = database()
-    locations = db.execute("""
-        SELECT s.*, count(l.video_id) AS total FROM storage s
-        LEFT JOIN video_locations l ON l.storage_id = s.id GROUP BY s.id ORDER BY label
-    """).fetchall()
-    rules = dict(db.execute("SELECT purpose, storage_id FROM storage_rules"))
+    locations, rules = storage_settings()
     return render_template("storage.html", error=error, locations=locations, rules=rules, purposes=PURPOSES)
 
 
 @admin.route("/limits", methods=["GET", "POST"])
 def limits():
-    from .jobs import WINDOWS
+    from .jobs import WINDOWS, limit_targets, set_limits
 
     error = None
     if request.method == "POST":
-        user_id = request.form.get("user_id", type=int)
-        category = request.form.get("category_id", type=int)
-        if (user_id is None) == (category is None) or user_id == 1 or not 0 < (user_id or category or 0) < 2**63:
-            abort(400)
+        form = request.form
         try:
-            values = [int(request.form[key]) if request.form.get(key) else None for key in WINDOWS]
-            if any(v is not None and not 0 <= v <= 10**9 for v in values):
-                raise ValueError
-            with transaction() as db:
-                db.execute("DELETE FROM download_limits WHERE user_id = ? OR category_id = ?", (user_id, category))
-                db.execute("""
-                    INSERT INTO download_limits (user_id, category_id, hourly, daily, weekly, monthly)
-                    VALUES (?, ?, ?, ?, ?, ?)
-                """, (user_id, category, *values))
+            values = {key: int(form[key]) if form.get(key) else None for key in WINDOWS}
+            set_limits(form.get("user_id", type=int), form.get("category_id", type=int), values)
+        except FormError as exc:
+            error = str(exc)
         except ValueError:
             error = "Use whole numbers between 0 and 1 billion, or leave the limit blank."
-        except sqlite3.IntegrityError:
-            abort(404)
         else:
             return saved("limits", "Download limits saved.")
-    db = database()
-    groups = db.execute("""
-        SELECT c.id AS target, c.name, l.* FROM categories c
-        LEFT JOIN download_limits l ON l.category_id = c.id ORDER BY c.name
-    """).fetchall()
-    users = db.execute("""
-        SELECT u.id AS target, u.username AS name, l.* FROM users u
-        LEFT JOIN download_limits l ON l.user_id = u.id WHERE u.id != 1 ORDER BY u.username
-    """).fetchall()
-    return render_template("limits.html", error=error, groups=groups, users=users, windows=WINDOWS)
+    return render_template("limits.html", error=error, groups=limit_targets("category").fetchall(),
+                           users=limit_targets("user").fetchall(), windows=WINDOWS)
 
 
 @admin.route("/sources", methods=["GET", "POST"])

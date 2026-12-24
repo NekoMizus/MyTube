@@ -2,7 +2,7 @@
 {% set active = "admin.storage" %}
 {% set heading = "Storage" %}
 {% macro assign(purpose, label, topic="") %}
-<form class="row" method="post">
+<form class="row" method="post" data-storage>
   {{ csrf() }}
   <input type="hidden" name="action" value="assign">
   <input type="hidden" name="purpose" value="{{ 'topic' if topic else purpose }}">
@@ -28,7 +28,7 @@
 <section>
   <h2>Content directories</h2>
   {% for location in locations %}
-  <form method="post" class="row">
+  <form method="post" class="row" data-storage>
     {{ csrf() }}
     <input type="hidden" name="id" value="{{ location.id }}">
     <div><strong>{{ location.label }}</strong><p>{{ location.path }} · {{ location.total }} folders</p></div>
@@ -37,7 +37,7 @@
     {% endif %}
   </form>
   {% endfor %}
-  <form method="post">
+  <form method="post" data-storage>
     {{ csrf() }}
     <input type="hidden" name="action" value="add">
     <label class="field">Label<input required name="label" maxlength="60" placeholder="Archive"></label>

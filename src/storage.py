@@ -3,14 +3,63 @@
 from pathlib import Path
 import os
 import shutil
+import sqlite3
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 
-from flask import current_app
+from flask import abort, current_app
 
-from .accounts import FormError, database
+from .accounts import FormError, database, transaction
 from .sources import VIDEO_ID, folder_name, source
 
 PURPOSES = {"stage": "Working directory", "yt": "YouTube videos", "nv": "Nico videos"}
+
+
+def storage_settings():
+    db = database()
+    locations = db.execute("""
+        SELECT s.id, s.label, s.path, count(l.video_id) AS total FROM storage s
+        LEFT JOIN video_locations l ON l.storage_id = s.id GROUP BY s.id ORDER BY label
+    """).fetchall()
+    rules = dict(db.execute("SELECT purpose, storage_id FROM storage_rules"))
+    return locations, rules
+
+
+def add_location(label, path):
+    label = label.strip()
+    path = validate_location(label, path.strip())
+    try:
+        with database() as db:
+            return db.execute("INSERT INTO storage (label, path) VALUES (?, ?)", (label, path)).lastrowid
+    except sqlite3.IntegrityError:
+        raise FormError("Use a unique label and directory.") from None
+
+
+def remove_location(key):
+    if type(key) is not int or not 0 < key < 2**63:
+        abort(400)
+    try:
+        with database() as db:
+            if not db.execute("DELETE FROM storage WHERE id = ?", (key,)).rowcount:
+                abort(404)
+    except sqlite3.IntegrityError:
+        raise FormError("You can only remove unused locations.") from None
+
+
+def assign_location(key, purpose, topic=""):
+    if type(key) is not int or not 0 <= key < 2**63 or not isinstance(purpose, str) or not isinstance(topic, str):
+        abort(400)
+    topic = topic.strip().casefold()
+    if purpose == "topic" and topic and len(topic) <= 100 and topic.isprintable():
+        purpose += ":" + topic
+    elif purpose not in PURPOSES or topic:
+        raise FormError("Choose a purpose or enter a topic.")
+    try:
+        with transaction() as db:
+            db.execute("DELETE FROM storage_rules WHERE purpose = ?", (purpose,))
+            if key:
+                db.execute("INSERT INTO storage_rules VALUES (?, ?)", (purpose, key))
+    except sqlite3.IntegrityError:
+        raise FormError("Choose an available directory.") from None
 
 
 def storage_paths():

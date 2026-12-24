@@ -36,6 +36,8 @@ def run():
         stack.callback(case.doCleanups)
         case.setUp()
         fixture = case.root.parent / "demo.webm"
+        archive = case.root.parent / "archive"
+        archive.mkdir()
         subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=480x270:rate=15",
                         "-t", "6", "-an", "-c:v", "libvpx", "-threads", "2", "-speed", "8", str(fixture)], check=True)
 
@@ -62,7 +64,8 @@ def run():
         website = stack.enter_context(running(make_server("127.0.0.1", 0, case.app, threaded=True)))
         backend = create_api_app(case.app.config.copy())
         api = stack.enter_context(running(make_server("127.0.0.1", 0, backend, threaded=True)))
-        subprocess.run(["node", str(Path(__file__).with_suffix(".cjs")), website, ui, api], check=True, timeout=60)
+        subprocess.run(["node", str(Path(__file__).with_suffix(".cjs")), website, ui, api, str(archive)],
+                       check=True, timeout=90)
 
 
 if __name__ == "__main__":
