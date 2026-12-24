@@ -122,6 +122,26 @@ class ViewsTest(SessionTest):
                 for key, value in page_data(html, name).items():
                     self.assertEqual(normalize(snapshot[key]), value, key)
 
+    def test_website_can_keep_seeking_after_external_media_tickets_expire(self):
+        login(self.client, "owner")
+        headers = {"X-CSRF-Token": csrf(self.client)}
+        player = self.client.get(ROOT + WATCH + "?mode=player", headers=headers).json
+        link = player["sources"][0]["url"]
+        self.assertEqual(link, page_data(self.client.get("/watch?v=" + VIDEO), "watch")["sources"][0]["url"])
+        preview = self.client.get(ROOT + "/videos", headers=headers).json["items"][0]["preview_url"]
+        self.assertEqual(preview, "/media/" + VIDEO + "/preview")
+        signed = self.client.get(ROOT + WATCH, headers={**headers, **self.owner}).json["sources"][0]["url"]
+        guest = self.app.test_client(use_cookies=False)
+        with patch("src.api.common.MEDIA_LIFETIME", -1):
+            self.assertEqual(self.client.get(signed).status_code, 401)
+            for url in (link, preview):
+                self.assertEqual(guest.get(url).status_code, 401)
+                with self.client.get(url, headers={"Range": "bytes=1-3"}) as media:
+                    self.assertEqual(media.status_code, 206)
+                    self.assertEqual(media.data, b"ide")
+        self.assertEqual(self.client.post(ROOT + "/auth/logout", headers=headers).status_code, 204)
+        self.assertEqual(self.client.get(link).status_code, 401)
+
     def test_complete_snapshots_and_signed_assets(self):
         self.assertEqual(self.get("/navigation").json["first"], VIDEO)
         for path in ("/home", "/home?channel=" + CHANNEL, "/home?feed=saved", "/shorts?v=" + VIDEO,

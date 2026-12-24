@@ -133,7 +133,10 @@ def authenticate():
         require("library:read")
     if any(type(value) is int and value >= 2**63 for value in request.view_args.values()):
         abort(404)
-    g.media_link = media_link
+    # The website uses its session cookie for subsequent ranges, even hours into a video.
+    # External clients need signed links that work without a cookie or a bearer header.
+    if auth is not None:
+        g.media_link = media_link
 
 
 def cors(response):

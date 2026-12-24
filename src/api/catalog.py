@@ -8,7 +8,7 @@ from ..accounts import database
 from ..catalog import COMMENT_FLAGS
 from ..channels import cached_artwork
 from ..library import (WATCH_FIELDS, canonical_id, card, channel_profiles, chapters, library_cards, preview_card,
-                       read_comments, related_listing, search_library, sync_library, watch_card, watch_data,
+                       media_url, read_comments, related_listing, search_library, sync_library, watch_card, watch_data,
                        watch_suggestions)
 from ..playback import chat_messages, serve_media, stream_stats
 from ..search import SOURCES, checked_query, provider_search
@@ -31,7 +31,7 @@ def summary(item):
 
 
 def preview_url(item):
-    return g.media_link(item["id"], "preview") if item["local"] else None
+    return media_url(item["id"]) if item["local"] else None
 
 
 def flag(name):

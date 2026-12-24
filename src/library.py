@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from threading import Lock
 
-from flask import current_app, g, url_for
+from flask import current_app, g, request, url_for
 
 from .accounts import database, transaction
 from .catalog import (AUDIO, CAPTIONS, COMMENT_FLAGS, QUALITY, SUMMARY, import_library,
@@ -57,9 +57,9 @@ def index_download(folder, info=None, *, comment_update=None):
         import_video(folder, EXTRAS, info=info, location=locations[folder.parent], comment_update=comment_update)
 
 
-def media_url(video_id, filename):
+def media_url(video_id, filename=None):
     if g.get("media_link"):
-        return g.media_link(video_id, filename)
+        return g.media_link(video_id, filename or "preview")
     return url_for("media", video_id=video_id, filename=filename)
 
 
@@ -444,7 +444,7 @@ def watch_data(video_id, *, allow_download, allow_comments, player_only=False, s
                                   "likes": fields["like_count"], "comments": fields["comment_count"]})
     comments = read_comments(video_id) if allow_comments else []
     if allow_comments and db.execute("SELECT 1 FROM chat_replay WHERE video_id = ? LIMIT 1", (video_id,)).fetchone():
-        data["chat_url"] = url_for("api.chat" if g.get("media_link") else "chat_replay", video_id=video_id)
+        data["chat_url"] = url_for("api.chat" if request.blueprint == "api" else "chat_replay", video_id=video_id)
     if not current.get("avatar"):
         current["avatar"] = next((c.get("avatar") for c in comments if c.get("author_is_uploader")), None)
     channels = channel_profiles(allow_download)

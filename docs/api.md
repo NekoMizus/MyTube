@@ -62,8 +62,10 @@ The built-in website sends its page's `X-CSRF-Token` header even on reads.
 Only this explicit opt-in with a valid cookie lets login and signup set
 an HttpOnly session cookie and omit the bearer token from the response.
 Cookies alone never authenticate an API request. A bearer header takes
-precedence on protected endpoints. External clients should omit cookies
-and the CSRF header. All frontends share the
+precedence on protected endpoints. The website gets the same cookie-protected
+media paths as its HTML player, so a long video can keep seeking during
+the session. External clients should omit cookies and the CSRF header.
+They receive signed media URLs. All frontends share the
 [password attempt limit](accounts.md#local-data).
 
 ### Account settings
