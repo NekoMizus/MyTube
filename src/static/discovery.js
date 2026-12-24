@@ -11,12 +11,9 @@ export const explanations = new WeakMap();
 export const hasHidden = () => settings.personal || hidden.size > 0 || muted.size > 0;
 const visible = item => !hidden.has(item.id) && !muted.has(creatorKey(item));
 
-async function change(body) {
+async function change(json, path = '/exclusions') {
   try {
-    const response = await fetch('/settings/exclusions', {
-      method:'POST', mode:'same-origin', redirect:'error',
-      headers: {'X-CSRF-Token': document.body.dataset.csrf, 'X-MyTube':'suggestions'}, body
-    });
+    const response = await api(path, {method:json ? 'POST' : 'DELETE', json});
     if (response.status === 204) return true;
   } catch { /* Keep the currently displayed feed intact on failure. */ }
   toast('Couldn’t save your suggestion settings.');
@@ -27,9 +24,7 @@ async function change(body) {
 async function migrate() {
   const ids = [...hidden].filter(id => typeof id === 'string' && /^[\w-]{11}$/.test(id));
   for (let i = 0; i < ids.length; i += 200) {
-    const body = new URLSearchParams({action:'migrate'});
-    for (const id of ids.slice(i, i + 200)) body.append('video', id);
-    if (!await change(body)) return;
+    if (!await change({videos:ids.slice(i, i + 200)}, '/exclusions/import')) return;
   }
   storage.set('dismissed', []);
 }
@@ -39,7 +34,7 @@ export function hideOptions(item, render) {
   async function hide(kind) {
     const video = kind === 'video';
     const target = video ? item.id : channelKey(item);
-    if (await change(new URLSearchParams({kind, target, label:video ? item.title : item.channel}))) {
+    if (await change({kind, target, label:video ? item.title : item.channel})) {
       if (video) hidden.add(target);
       else muted.add(creatorKey(item));
       settings.personal = true;
@@ -54,7 +49,7 @@ export function hideOptions(item, render) {
 
 export async function restore() {
   await migration;
-  if (await change(new URLSearchParams({action:'restore'}))) {
+  if (await change()) {
     storage.set('dismissed', []);
     location.reload();
   }

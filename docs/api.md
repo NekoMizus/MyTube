@@ -308,3 +308,59 @@ An admin can compare the pages via `GET /admin/duplicates` and post a
 `decision` to `/admin/duplicates/{kind}/{report_id}`. Use `dismiss` to
 leave both pages available. To merge, include the ID to `keep` and choose
 `merge` for videos or `tabs` or `combined` for channels.
+
+## Recommendation controls
+
+A full session can use `GET /me/recommendations` to build the settings
+screen. Each rule includes its label, range, step, effective value and
+enabled state. Home blocks include available modes. Send only changed
+fields with `PATCH /me/recommendations`. Invalid changes roll back together.
+
+```json
+{
+  "display": {"availability": "both", "preview_delay_ms": 750},
+  "rules": {"page_size": {"value": 40}, "block_shorts": {"value": 1, "mode": "latest"}}
+}
+```
+
+Admins can read or patch `/admin/recommendations?scope=all`. Choose a
+scope from the returned `scopes` map. Supply a `rules` object with
+`policy` set to `allow`, `deny` or `inherit` per changed rule. Include
+`minimum` and `maximum` to narrow the range. Each change replaces that
+rule's override. See [how the settings combine](recommendations.md).
+
+### Exclusions
+
+Read `GET /exclusions`. Only unlocked rows can be removed with
+`DELETE /exclusions/{entry_id}`. Post a `kind` of `video` or `channel`,
+a `target` and an optional `label` to `/exclusions`. Import up to 200
+video IDs in a `videos` array with `POST /exclusions/import`.
+`DELETE /exclusions` restores all personal exclusions.
+
+Admins can add `?scope=all`, `category:ID` or `user:ID` to manage that
+scope, set `visible` on creation and use
+`POST /exclusions/{entry_id}/visibility?scope=all` to toggle visibility.
+
+### Optional telemetry
+
+Never infer consent from an enabled rule. When a viewer changes a
+telemetry rule, send its current `revision` with the change, even when
+empty. Use `record`, `use`, `keep` or `erase` as described in
+[recommendations](recommendations.md). A `pending` rule needs a new
+decision. Fetch fresh settings before recording.
+
+Only submit signals listed in the viewer's `settings.tracking` map.
+Send `POST /telemetry` with `video`, a random UUID `sample` for the
+play and a `signals` object. Each key maps to an object with `revision`
+from tracking and an integer `value`. Reuse the sample ID to update
+progress. On 403 stop sending and reload settings.
+
+| Signals | Values |
+|---|---|
+| `completion`, `fatigue`, `emerging`, `audience` | Watched percentage from 0 to 100 |
+| `time`, `weekday`, `season` | Local four-hour block 0–5, weekday 0–6 starting Sunday, or quarter 0–3 |
+| `sentiment` | Score from −100 to 100, or null to remove the sample |
+| Other signals | 1 when the event occurs. Include the top-level `playlist` ID for `playlist_frequency`. |
+
+`DELETE /telemetry/{rule}` clears recorded data and rotates its revision.
+Use `all` in place of a rule to clear every sample.

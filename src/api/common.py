@@ -1,5 +1,6 @@
 """Shared HTTP contract for the versioned API."""
 
+import math
 import re
 import secrets
 from http import HTTPStatus
@@ -144,13 +145,29 @@ def http_error(exc):
     return response
 
 
+def check_json(value, depth=0):
+    # SQLite cannot encode unpaired UTF-16 surrogates. Check nested maps and arrays too.
+    if depth > 12 or isinstance(value, str) and re.search(r"[\ud800-\udfff]", value):
+        abort(400)
+    if isinstance(value, float) and not math.isfinite(value):
+        abort(400)
+    if isinstance(value, dict):
+        for key, item in value.items():
+            check_json(key, depth + 1)
+            check_json(item, depth + 1)
+    elif isinstance(value, list):
+        for item in value:
+            check_json(item, depth + 1)
+
+
 def body(*fields, required=()):
-    value = request.get_json()
+    try:
+        value = request.get_json()
+    except RecursionError:
+        abort(400)
     if not isinstance(value, dict) or value.keys() - set(fields) or not set(required) <= value.keys():
         abort(400)
-    # JSON may contain escaped, unpaired UTF-16 surrogates that SQLite cannot store.
-    if any(isinstance(v, str) and re.search(r"[\ud800-\udfff]", v) for v in value.values()):
-        abort(400)
+    check_json(value)
     return value
 
 

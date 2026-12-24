@@ -1,6 +1,6 @@
 {% for key, block in blocks.items() %}
 {% set setting = limits[key] %}
-<div class="block-option">
+<div class="block-option" data-rule="{{ key }}">
   {{ icon(block.icon) }}
   <div>
     <strong>{{ block.label }}</strong>

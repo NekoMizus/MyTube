@@ -1,3 +1,5 @@
+import { api } from './client.js';
+
 export function sampleId() {
   // randomUUID requires a secure context. Some libraries run on a local network over HTTP.
   if (crypto.randomUUID) return crypto.randomUUID();
@@ -51,11 +53,7 @@ export function track(video, data, settings, storage, signal) {
     if (!Object.keys(signals).length) return;
     const payload = {sample, video:id, signals};
     if (signals.playlist_frequency) payload.playlist = playlist;
-    fetch('/settings/telemetry', {
-      method:'POST', mode:'same-origin', redirect:'error', keepalive:true,
-      headers:{'X-CSRF-Token':document.body.dataset.csrf, 'Content-Type':'application/json'},
-      body:JSON.stringify(payload)
-    }).then(response => {
+    api('/telemetry', {method:'POST', json:payload, keepalive:true}).then(response => {
       if ([401, 403].includes(response.status)) stopped = true;
     }).catch(() => {}); // Never interrupt playback or retry an old sample.
   }

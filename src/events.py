@@ -31,7 +31,7 @@ def record(kind, action, *, user_id=None, status=None, detail=None):
 def log_request(response):
     endpoint = request.endpoint
     status = response.status_code
-    if endpoint in ("static", "api.job_availability", "api.notification_count", "recommendations.signals", "notifications.notification_summary", "jobs.availability"):
+    if endpoint in ("static", "api.job_availability", "api.notification_count", "api.signals", "recommendations.signals", "notifications.notification_summary", "jobs.availability"):
         return response
     if status >= 500:
         kind = "error"

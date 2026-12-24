@@ -1,3 +1,4 @@
+import { setupRanking } from './preferences.js';
 import { hasHidden, homeSuggestions, restore } from './discovery.js';
 import { videoCard } from './cards.js';
 import { $, data, el, icon, button, feedSettings, menuItem, menu, modal, storage, storagePrefix,
@@ -220,7 +221,11 @@ const choices = ['All', ...topics, ...presets.slice(1)];
 let selected = choices.includes(params.get('topic')) ? params.get('topic') : 'All';
 let recommendations, rankedWithHistory;
 if (videos.length && feed === 'home') {
-  $('#customize-home').onclick = () => modal('Home blocks', $('#block-settings').content.cloneNode(true));
+  $('#customize-home').onclick = () => {
+    const controls = $('#block-settings').content.cloneNode(true);
+    setupRanking(controls.querySelector('form'));
+    modal('Home blocks', controls);
+  };
   window.addEventListener('bellschange', render);
   for (const name of choices) {
     filters.append(button(name,event => {

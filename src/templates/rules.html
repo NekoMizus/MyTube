@@ -8,7 +8,7 @@
   {% endif %}
   {% for key, rule in group.items() %}
   {% set setting = limits.get(key) %}
-  <div class="row rule">
+  <div class="row rule" data-rule="{{ key }}">
     <div>
       <strong>{{ rule.label }}</strong><small>{{ rule.description }}</small>
       {% if not managed and key in telemetry %}{% include "consent.html" %}{% endif %}
@@ -52,7 +52,7 @@
 {% if not managed %}
 <form method="post" id="clear-data" action="{{ url_for('recommendations.clear_telemetry') }}">{{ csrf() }}</form>
 {% endif %}
-<form method="post" id="ranking">
+<form method="post" id="ranking"{% if managed %} data-scope="{{ scope }}"{% endif %}>
   {{ csrf() }}
   {% if managed %}
   <p>Members inherit the available range from all broader policies. Disable a rule or select Allow to narrow its range. Set equal bounds for a fixed value. Overlapping policies use the most restrictive limits.</p>

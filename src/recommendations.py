@@ -102,31 +102,35 @@ def add_exclusion(db, scope, kind, target, label, visible):
     """, (scope, kind, target, label.strip()[:200] or target, visible))
 
 
+def edit_exclusions(scope, action, values, videos=()):
+    mine = scope == personal()
+    with transaction() as db:
+        if not mine:
+            managed_scope(scope)
+        if action == "add":
+            add_exclusion(db, scope, values.get("kind"), values.get("target", ""),
+                          values.get("label", ""), mine or "visible" in values)
+        elif action == "remove":
+            if not db.execute("DELETE FROM exclusions WHERE scope = ? AND id = ?",
+                              (scope, values.get("id"))).rowcount:
+                abort(404)
+        elif action == "visibility" and not mine:
+            if not db.execute("UPDATE exclusions SET visible = NOT visible WHERE id = ? AND scope = ?",
+                              (values.get("id"), scope)).rowcount:
+                abort(404)
+        elif action == "restore" and mine:
+            db.execute("DELETE FROM exclusions WHERE scope = ?", (scope,))
+        elif action == "migrate" and mine:
+            for key in videos:
+                add_exclusion(db, scope, "video", key, key, True)
+        else:
+            abort(400)
+
+
 def change_exclusions(scope):
     mine = scope == personal()
-    action = request.form.get("action", "add")
     try:
-        with transaction() as db:
-            if not mine:
-                managed_scope(scope)
-            if action == "add":
-                add_exclusion(db, scope, request.form.get("kind"), request.form.get("target", ""),
-                              request.form.get("label", ""), mine or "visible" in request.form)
-            elif action == "remove":
-                if not db.execute("DELETE FROM exclusions WHERE scope = ? AND id = ?",
-                                  (scope, request.form.get("id"))).rowcount:
-                    abort(404)
-            elif action == "visibility" and not mine:
-                if not db.execute("UPDATE exclusions SET visible = NOT visible WHERE id = ? AND scope = ?",
-                                  (request.form.get("id"), scope)).rowcount:
-                    abort(404)
-            elif action == "restore" and mine:
-                db.execute("DELETE FROM exclusions WHERE scope = ?", (scope,))
-            elif action == "migrate" and mine:
-                for key in request.form.getlist("video"):
-                    add_exclusion(db, scope, "video", key, key, True)
-            else:
-                abort(400)
+        edit_exclusions(scope, request.form.get("action", "add"), request.form, request.form.getlist("video"))
     except FormError as error:
         if request.headers.get("X-MyTube") == "suggestions":
             return {"error": str(error)}, 400
@@ -150,6 +154,12 @@ def managed_exclusions():
     return change_exclusions(managed_scope(request.form.get("scope", "")))
 
 
+def sample_counts():
+    return dict(database().execute("""
+        SELECT rule, count(*) FROM signal_samples WHERE user_id = ? GROUP BY rule
+    """, (g.user["id"],)))
+
+
 @recommendations.route("/recommendations", methods=["GET", "POST"])
 def preferences():
     if request.method == "POST":
@@ -162,9 +172,7 @@ def preferences():
             flash("Recommendation settings saved.")
         return redirect(url_for("recommendations.preferences"))
     values = saved_preferences()
-    counts = dict(database().execute("""
-        SELECT rule, count(*) FROM signal_samples WHERE user_id = ? GROUP BY rule
-    """, (g.user["id"],)))
+    counts = sample_counts()
     return render_template("recommendations.html", counts=counts, scope=personal(), limits=effective(values),
                            preferences=values, score_details=SCORE_DETAILS, availability_modes=AVAILABILITY_MODES,
                            max_preview_delay=MAX_PREVIEW_DELAY, blocks=HOME_BLOCKS,
@@ -210,7 +218,12 @@ def signals():
 
 @recommendations.post("/telemetry/clear")
 def clear_telemetry():
-    key = request.form.get("rule", "")
+    clear_samples(request.form.get("rule", ""))
+    flash("Telemetry cleared. Your recording preferences are unchanged.")
+    return redirect(url_for("recommendations.preferences", _anchor="telemetry"))
+
+
+def clear_samples(key):
     if key != "all" and key not in TELEMETRY:
         abort(400)
     args = (g.user["id"], key, key)
@@ -220,8 +233,6 @@ def clear_telemetry():
             UPDATE signal_consent SET revision = hex(randomblob(16))
             WHERE user_id = ? AND (? = 'all' OR rule = ?)
         """, args)
-    flash("Telemetry cleared. Your recording preferences are unchanged.")
-    return redirect(url_for("recommendations.preferences", _anchor="telemetry"))
 
 
 def scoring_settings(rules=None, *, watch=False):

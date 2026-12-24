@@ -1,3 +1,4 @@
+import { setupRanking } from './preferences.js';
 import { api, submitWithApi } from './client.js';
 import { browserData } from './storage.js';
 
@@ -122,6 +123,8 @@ if (appearance) {
   clear.onclick = () => fill('');
   updatePreview();
 }
+
+setupRanking(document.querySelector('#ranking'));
 
 const advanced = document.querySelector('#ranking [name=advanced]');
 if (advanced) {

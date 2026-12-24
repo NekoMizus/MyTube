@@ -133,6 +133,7 @@ def document():
     identity_routes(route)
     view_routes(route)
     community_routes(route)
+    recommendation_routes(route)
     route("/videos", "Browse videos", collection(ref("Video")), query=dict(paging, **filters, channel=string))
     base = "/videos/{video_id}"
     route(base, "Get a video", {"allOf": [ref("Video"), obj(description=string, like_count=integer,
@@ -311,3 +312,56 @@ def community_routes(route):
           method="post", scope="admin session", note="Kind is video or channel. Include keep for any merge.",
           payload=dict(obj(decision=choice("dismiss", "merge", "tabs", "combined"), keep=string),
                        required=["decision"]), example={"decision": "dismiss"})
+
+
+def mapping(schema):
+    return {"type": "object", "additionalProperties": schema}
+
+
+def recommendation_routes(route):
+    session = "session"
+    admin = "admin session"
+    display = obj(advanced=boolean, score_detail=choice("low", "medium", "high"),
+                  availability=choice("undownloaded", "downloaded", "both", "disabled"),
+                  preview_delay_ms=dict(integer, minimum=0, maximum=60000, multipleOf=10),
+                  hover_previews=boolean, resume_previews=boolean)
+    setting = obj(label=string, description=string, default=number, minimum=number, maximum=number, step=number,
+                  telemetry=boolean, modes=mapping(string))
+    override = dict(obj(policy=choice("allow", "deny", "inherit"), minimum=number, maximum=number), required=["policy"])
+    rule = obj(**setting["properties"], value=number, enabled=boolean, mode=string, points=number,
+               revision=string, samples=integer, tracking=string)
+    route("/me/recommendations", "Inspect personal settings, limits and consent",
+          obj(rules=mapping(rule), display=display, choices=obj()), scope=session)
+    route("/me/recommendations", "Update recommendations and Home blocks", None, scope=session,
+          method="patch", status=204, payload=obj(display=display,
+          rules=mapping(obj(value=number, mode=string, revision=string))),
+          example={"rules": {"block_shorts": {"mode": "latest"}, "page_size": {"value": 24}}},
+          note="Include the current revision for any telemetry change. Use mode use, record, keep, erase or off.")
+    scope = {"scope": string}
+    base = "/admin/recommendations"
+    route(base, "Get policy for all, category:ID or user:ID", obj(scope=string, scopes=mapping(string),
+          rules=mapping(obj(**setting["properties"], override=override))), scope=admin, query=scope)
+    route(base, "Replace selected rule overrides", None, scope=admin, method="patch", status=204, query=scope,
+          payload=dict(obj(rules=mapping(override)), required=["rules"]),
+          example={"rules": {"page_size": {"policy": "allow", "minimum": 10, "maximum": 100}}})
+    entry = obj(kind=choice("channel", "video"), label=string, target=string, visible=boolean)
+    note = "Omit scope for personal exclusions. Only admins can specify a managed scope."
+    route("/exclusions", "List personal and visible locked exclusions",
+          obj(items=array(obj(**entry["properties"], id=integer, locked=boolean))), scope=session, query=scope, note=note)
+    route("/exclusions", "Hide suggestions", None, method="post", scope=session, query=scope, status=204, note=note,
+          payload=dict(entry, required=["kind", "target"]), example={"kind": "video", "target": "nv:sm9"})
+    route("/exclusions/import", "Import up to 200 hidden video IDs", None, method="post", status=204,
+          scope=session, payload=dict(obj(videos=array(string)), required=["videos"]), example={"videos": ["nv:sm9"]})
+    route("/exclusions", "Clear your personal exclusions", None, scope=session, method="delete", status=204)
+    route("/exclusions/{entry_id}", "Remove an exclusion", None, method="delete", scope=session,
+          status=204, query=scope, note=note)
+    route("/exclusions/{entry_id}/visibility", "Toggle whether members see a managed exclusion",
+          None, method="post", scope=admin, status=204, query=scope)
+    signal = dict(obj(revision=string, value={"type": ["integer", "null"]}), required=["revision", "value"])
+    route("/telemetry", "Record an opted-in play sample", None, scope=session, method="post", status=204,
+          payload=dict(obj(video=string, sample=string, playlist=string, signals=mapping(signal)),
+                       required=["video", "sample", "signals"]),
+          example={"video": "nv:sm9", "sample": "0123456789abcdef0123456789abcdef",
+                   "signals": {"completion": {"revision": "from tracking", "value": 50}}})
+    route("/telemetry/{rule}", "Clear a rule or all samples and invalidate prior revisions",
+          None, scope=session, method="delete", status=204)
