@@ -218,3 +218,22 @@ class ViewsTest(SessionTest):
             self.assertEqual(self.get("/me/playlists").json["playlists"], [])
             self.assertEqual(self.get("/queue").json["items"], [])
             self.assertEqual(self.get("/jobs/availability").status_code, 403)
+
+    def test_export_contains_my_ordered_list_and_requests_without_playback_credentials(self):
+        playlist = self.send("/playlists", {"title": "Saved", "video_id": VIDEO}).json
+        order = {"scope": "mine", "mode": "latest", "revision": playlist["revision"]}
+        path = f"/playlists/{playlist['id']}/order"
+        self.assertEqual(self.send(path, order, "PUT").status_code, 204)
+        with patch.object(self.app.extensions["downloads"], "start"):
+            task = {"kind": "subtitles", "video_id": VIDEO, "language": "en"}
+            self.assertEqual(self.send("/downloads", task).status_code, 202)
+        response = self.get("/me/export")
+        self.assertIn("attachment", response.headers["Content-Disposition"])
+        self.assertNotIn("ticket=", response.text)
+        data = response.json
+        self.assertEqual(data["playlists"][0]["items"][0]["video_id"], VIDEO)
+        self.assertEqual(data["playlist_orders"][0]["mode"], "latest")
+        self.assertEqual(data["downloads"][0]["request"]["language"], "en")
+        other = self.get("/me/export", self.member()).json
+        for key in ("downloads", "playlists", "playlist_orders"):
+            self.assertEqual(other[key], [])

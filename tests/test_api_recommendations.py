@@ -61,6 +61,10 @@ class RecommendationApiTest(SessionTest):
         payload["signals"]["completion"]["revision"] = revision
         self.assertEqual(self.send("/telemetry", payload).status_code, 204)
         self.assertEqual(self.get(MINE).json["rules"]["completion"]["samples"], 1)
+        exported = self.get("/me/export").json["recommendations"]
+        self.assertEqual(exported["samples"][0]["value"], 70)
+        self.assertEqual(exported["consent"]["completion"], "record")
+        self.assertNotIn(revision, str(exported))
         self.assertEqual(self.send("/telemetry/completion", method="DELETE").status_code, 204)
         self.assertEqual(self.send("/telemetry", payload).status_code, 403)
         self.assertEqual(self.get(MINE).json["rules"]["completion"]["samples"], 0)

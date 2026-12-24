@@ -57,13 +57,17 @@ def choice(*values):
 string = {"type": "string"}
 nullable = {"type": ["string", "null"]}
 integer = {"type": "integer"}
+nullable_integer = {"type": ["integer", "null"]}
 number = {"type": "number"}
 boolean = {"type": "boolean"}
 provider = choice("youtube", "nico")
+search_layout = choice("tabbed", "side-by-side", "sequential")
+windows = dict.fromkeys(("hourly", "daily", "weekly", "monthly"),
+                        dict(nullable_integer, minimum=0, maximum=1000000000))
 count = {"type": ["integer", "string", "null"]}
 track = record(url=string, lang=string)
 captions = record(url=string, lang=string, dub=boolean)
-source = record(url=string, height={"type": ["integer", "null"]})
+source = record(url=string, height=nullable_integer)
 chapter = record(title=string, start_time=number, end_time={"type": ["number", "null"]})
 video = obj(id=string, provider=provider, title=string, downloaded=boolean, is_short=boolean,
             thumbnail=nullable, preview_url=nullable, duration=number, view_count=integer, timestamp=number, unknown_channel=boolean,
@@ -72,7 +76,7 @@ video = obj(id=string, provider=provider, title=string, downloaded=boolean, is_s
 video["required"] = ["id", "title", "provider", "downloaded", "is_short", "channel", "thumbnail", "preview_url"]
 channel = obj(id=string, name=string, handle=nullable, avatar=nullable, banner=nullable, description=nullable,
               layout=choice("tabs", "combined"), sources=array(ref("Channel")),
-              channel_follower_count={"type": ["integer", "null"]}, channel_is_verified=boolean)
+              channel_follower_count=nullable_integer, channel_is_verified=boolean)
 channel["required"] = ["id", "name", "handle", "avatar"]
 playlist = obj(id=string, title=string, description=nullable, creator=nullable, creator_id=nullable,
                source=choice("yt", "nv", "local"), view_count=count, revision=integer, total=integer,
@@ -90,11 +94,13 @@ schemas = {
                        preview_url=nullable, expires_in=integer, tracks=array(captions), audio=array(track),
                        sources=array(source)),
     "Error": record(code=string, message=string),
+    "JobResult": obj(video_id=string, channel_id=string, id=string, missing=integer, shorts=integer,
+                     processed=integer, inserted=integer, invalid=integer),
     "Job": obj(id=integer, kind=choice(*kind["enum"], "youniverse"),
                state=choice("queued", "running", "done", "failed"), created=string,
                dataset=choice("channels", "videos"), limit=integer,
                downloaded=boolean, has_info=boolean, video_id=string, channel=string, playlist_id=string,
-               action=string, language=string, result=obj(), status=integer, error=ref("Error")),
+               action=string, language=string, result=ref("JobResult"), status=integer, error=ref("Error")),
     "Download": obj(kind=kind, video_id=string, language=string, channel=string, playlist_id=string,
                     action=choice("add", "discover", "videos", "metadata", "shorts")),
     "PlaylistInput": obj(title=string, description=string, creator=string, creator_id=string,
@@ -119,6 +125,36 @@ schemas["Download"]["required"] = ["kind"]
 paging = {"limit": dict(integer, minimum=1, maximum=100, default=24),
           "offset": dict(integer, minimum=0, maximum=10000000, default=0)}
 filters = {"provider": provider, "downloaded": boolean, "short": boolean}
+
+
+def account_export():
+    order = dict(mode=string, sequence=array(integer))
+    exclusion = record(kind=choice("video", "channel"), target=string, label=string)
+    request = obj(video_id=string, key=string, action=string, expected_id=nullable, url=string, language=string,
+                  track_type=string, update=boolean, dataset=string, limit=integer)
+    return record(
+        exported_at=string,
+        account=record(id=integer, username=string, admin=boolean, category_id=nullable_integer, category=nullable,
+                       permissions=mapping(boolean), permission_overrides=mapping(boolean), download_limits=obj(**windows)),
+        preferences=record(custom_css=string, search_layout=search_layout),
+        channel_bells=array(record(channel_id=string, since=nullable_integer, seen=integer)),
+        playlists=array(record(id=string, title=string, description=nullable, creator=nullable, creator_id=nullable,
+                               view_count=count, metadata_updated=string, videos_updated=nullable, shared_order=record(**order),
+                               items=array(record(entry_id=integer, video_id=string)))),
+        playlist_orders=array(record(playlist_id=string, **order)),
+        clips=array(record(id=string, name=string, video_id=string, start_ms=integer, end_ms=integer, created=string)),
+        recommendations=record(
+            preferences=mapping({"type": ["string", "boolean", "number"]}),
+            exclusions=array(exclusion), locked_exclusions=array(exclusion), consent=mapping(string),
+            rule_limits=array(record(rule=string, enabled=integer, minimum=number, maximum=number)),
+            samples=array(record(rule=string, sample=string, video_id=string, value=integer, playlist_id=nullable))),
+        downloads=array(record(id=integer, kind=string, created=string, state=string, status=nullable_integer,
+                               requested_by_me=boolean, request=request)),
+        activity=array(record(created=string, kind=string, action=string, status=nullable_integer)),
+    )
+
+
+schemas["AccountExport"] = account_export()
 
 
 def collection(item):
@@ -221,18 +257,18 @@ def document():
                        required=["scope", "mode", "revision"]),
           example={"revision": 0, "scope": "mine", "mode": "latest"},
           note="For custom order send every visible entry ID. Reload the playlist on 409.")
-    replies = route("/downloads", "Queue a viewer download", obj(cached=boolean, result=obj()), method="post",
+    replies = route("/downloads", "Queue a viewer download", record(cached=boolean, result=ref("JobResult")), method="post",
                     payload=ref("Download"), example={"kind": "video", "video_id": "nv:sm9"}, scope="downloads:write",
                     note="Video assets use video_id. Subtitles and dub also need language. Comments require comments:read. "
                          "Use channel for channel imports and playlist_id for playlists. Poll the returned URL on 202.")
-    replies["202"] = response(obj(id=integer, url=string), "Queued or joined an active job")
+    replies["202"] = response(record(id=integer, url=string), "Queued or joined an active job")
     replies["202"]["headers"] = {"Location": {"schema": string}, "Retry-After": {"schema": integer}}
     route("/jobs", "Browse visible jobs", collection(ref("Job")), query=paging, scope="downloads:write")
     route("/jobs/availability", "Check availability of recent and active video downloads",
           obj(user=integer, videos={"type": "object", "additionalProperties": string}), scope="downloads:write")
     route("/queue", "Get the last 100 visible download requests", obj(items=array(obj(
           id=integer, kind=string, state=string, created=string, target=nullable, username=nullable,
-          status={"type": ["integer", "null"]}, language=nullable))), scope="session")
+          status=nullable_integer, language=nullable))), scope="session")
     route("/me/playlists", "List your own playlists by title", obj(playlists=array(obj(id=string, title=string))),
           scope="playlists:write")
     route("/jobs/{job_id}", "Check a job", ref("Job"), scope="downloads:write")
@@ -274,7 +310,7 @@ def identity_routes(route):
     route("/me/sessions/{device_id}", "Sign another device out", None, method="delete", scope="session", status=204,
           note="Use the ID from /me/sessions. For the current session use /auth/logout.")
     route("/me", "Check access", obj(id=integer, username=string, permissions=array(string), scopes=array(string),
-          category=nullable, category_id={"type": ["integer", "null"]}, admin=boolean), scope="session or library:read")
+          category=nullable, category_id=nullable_integer, admin=boolean), scope="session or library:read")
     route("/me/password", "Change a member password and revoke existing credentials", None, method="put",
           scope="session", status=204, payload=dict(obj(current=password, password=password, confirm=password),
           required=["current", "password", "confirm"]), example={"current": "", "password": "", "confirm": ""})
@@ -282,11 +318,11 @@ def identity_routes(route):
           payload=dict(obj(current=password, days=dict(integer, minimum=0, maximum=365), confirm=choice("delete")),
                        required=["current", "days", "confirm"]), example={"current": "", "days": 30, "confirm": "delete"},
           note="Zero days deletes immediately. Sign in before the UTC deadline to cancel scheduled deletion.")
-    route("/me/export", "Download your server data", obj(), scope="session")
+    route("/me/export", "Download your server data", ref("AccountExport"), scope="session")
     route("/me/appearance", "Read your stylesheet", obj(css=string, limit=integer), scope="session")
     route("/me/appearance", "Replace your stylesheet", None, method="put", status=204, scope="session",
           payload=dict(obj(css=string), required=["css"]), example={"css": ""})
-    layout = dict(obj(layout=choice("tabbed", "side-by-side", "sequential")), required=["layout"])
+    layout = record(layout=search_layout)
     route("/me/search", "Get search layout", layout, scope="session")
     route("/me/search", "Save search layout", None, method="put", status=204, scope="session",
           payload=layout, example={"layout": "tabbed"})
@@ -365,8 +401,13 @@ def community_routes(route):
     route("/duplicates", "Report two pages for review", obj(reported=boolean), method="post", scope="session",
           payload=dict(obj(**report), required=list(report)),
           example={"kind": "video", "first_id": "11111111111", "second_id": "nv:sm9"})
-    route("/admin/duplicates", "Compare pending reports", collection(obj(**report, id=integer, created=string,
-          reporter={"type": ["integer", "null"]}, username=nullable, pages=array(obj()))),
+    compared = {"oneOf": [
+        {"allOf": [ref("Card"), record(uploaded=nullable)]},
+        record(id=string, name=string, handle=nullable, subscribers=nullable_integer, avatar=integer,
+               total=integer, title=string, url=string, thumbnail=nullable),
+    ]}
+    route("/admin/duplicates", "Compare pending reports", collection(record(**report, id=integer, created=string,
+          reporter=nullable_integer, username=nullable, pages=dict(array(compared), minItems=2, maxItems=2))),
           scope="admin session", query=paging)
     route("/admin/duplicates/{kind}/{report_id}", "Decide a duplicate report", obj(message=string),
           method="post", scope="admin session", note="Kind is video or channel. Include keep for any merge.",
@@ -386,8 +427,10 @@ def recommendation_routes(route):
     override = dict(obj(policy=choice("allow", "deny", "inherit"), minimum=number, maximum=number), required=["policy"])
     rule = obj(**setting["properties"], value=number, enabled=boolean, mode=string, points=number,
                revision=string, samples=integer, tracking=string)
+    choices = record(score_detail=array(display["properties"]["score_detail"]),
+                     availability=array(display["properties"]["availability"]), max_preview_delay_ms=integer)
     route("/me/recommendations", "Inspect personal settings, limits and consent",
-          obj(rules=mapping(rule), display=display, choices=obj()), scope=session)
+          record(rules=mapping(rule), display=display, choices=choices), scope=session)
     route("/me/recommendations", "Update recommendations and Home blocks", None, scope=session,
           method="patch", status=204, payload=obj(display=display,
           rules=mapping(obj(value=number, mode=string, revision=string))),
@@ -430,9 +473,8 @@ def admin_routes(route):
         return route("/admin/" + path, summary, output, scope="admin session", **options)
 
     permissions = ("watch", "download", "comments", "custom_css")
-    nullable_id = {"type": ["integer", "null"]}
     overrides = obj(**dict.fromkeys(permissions, choice("inherit", "allow", "deny")))
-    user = obj(id=integer, username=string, admin=boolean, category_id=nullable_id, category=nullable, overrides=overrides)
+    user = obj(id=integer, username=string, admin=boolean, category_id=nullable_integer, category=nullable, overrides=overrides)
     policy = dict(obj(signup=choice("closed", "open", "invite", "approval"), default_category=integer),
                   required=["signup", "default_category"])
     admin("signups", "Get signup policy", obj(**policy["properties"], modes=mapping(obj(name=string, description=string))))
@@ -465,9 +507,9 @@ def admin_routes(route):
     admin("categories/{category_id}", "Delete an unused category", method="delete", status=204)
     admin("custom-css", "Set site-wide custom CSS policy", method="put", status=204,
           payload=dict(obj(enabled=boolean), required=["enabled"]), example={"enabled": True})
-    event = obj(id=integer, created=string, kind=string, user_id=nullable_id, username=nullable, action=string,
-                status=nullable_id, detail=nullable)
-    admin("logs", "Read activity events", obj(items=array(event), before=nullable_id, kinds=mapping(string)),
+    event = obj(id=integer, created=string, kind=string, user_id=nullable_integer, username=nullable, action=string,
+                status=nullable_integer, detail=nullable)
+    admin("logs", "Read activity events", obj(items=array(event), before=nullable_integer, kinds=mapping(string)),
           query=dict(kind=array(choice(*KINDS)), actor=integer, limit=dict(integer, minimum=1, maximum=100), before=integer),
           note="Repeat kind to select areas. Pass the returned before cursor for older records.")
     configuration_routes(admin)
@@ -485,8 +527,6 @@ def configuration_routes(admin):
     admin("storage/rules", "Assign a storage location", method="put", status=204,
           payload=dict(rule, required=["id", "purpose"]), example={"id": 1, "purpose": "topic", "topic": "Nature"},
           note="Use ID 0 to clear a rule. Include topic only for the topic purpose.")
-    windows = dict.fromkeys(("hourly", "daily", "weekly", "monthly"),
-                            {"type": ["integer", "null"], "minimum": 0, "maximum": 1000000000})
     targets = choice("category", "user")
     listing = collection(obj(target=integer, name=string, **windows))
     listing["properties"].update(target=targets, windows=mapping(string))

@@ -33,6 +33,7 @@ class CommunityTest(SessionTest):
         clip = response.json
         path = "/clips/" + clip["id"]
         self.assertEqual(self.get("/clips?limit=1").json["items"][0]["video_id"], VIDEO)
+        self.assertEqual(self.get("/me/export").json["clips"][0]["id"], clip["id"])
         self.assertEqual(self.get(path, self.viewer).json, clip)
         self.assertEqual(self.get("/clips", self.viewer).json["items"], [])
         self.assertEqual(self.send(path, method="DELETE", headers=self.viewer).status_code, 404)
@@ -48,6 +49,7 @@ class CommunityTest(SessionTest):
             save_uploads(db, CHANNEL, {VIDEO: entry()})
         self.assertEqual(self.send(path, {"enabled": 1}, "PUT").status_code, 400)
         self.assertEqual(self.send(path, {"enabled": True}, "PUT").json["channels"], [CHANNEL])
+        self.assertEqual(self.get("/me/export").json["channel_bells"][0]["channel_id"], CHANNEL)
         with self.app.app_context(), database() as db:
             save_uploads(db, CHANNEL, {OTHER: entry(OTHER), VIDEO: entry()})
         self.assertEqual(self.get("/notifications").json["unread"], 1)
