@@ -4,7 +4,7 @@ from flask import abort, flash, g, redirect, render_template, request, url_for
 
 from .accounts import FormError, database, transaction
 from .admin import admin, saved
-from .library import VISIBLE_CARDS, card, sync_library
+from .library import VISIBLE_CARDS, cached_image, card, sync_library
 from .sources import VIDEO_ID
 
 PAGE_SIZE = 25
@@ -19,13 +19,21 @@ def report_channel():
 
 
 def submit_report(*, channel):
+    field = "channel_id" if channel else "video_id"
+    try:
+        return file_report(request.form.get(field, ""), request.form.get("other_id", ""), channel=channel)
+    except FormError as exc:
+        return {"error": str(exc)}, 400
+
+
+def file_report(first, second, *, channel):
     if "watch" not in g.permissions:
         abort(403)
     kind = "channel" if channel else "video"
     table = "channel_reports" if channel else "duplicate_reports"
-    pair = sorted(request.form.get(name, "") for name in (kind + "_id", "other_id"))
+    pair = sorted((first, second))
     if not pair[0] or pair[0] == pair[1] or (not channel and not all(VIDEO_ID.fullmatch(key) for key in pair)):
-        return {"error": f"Choose two different {kind}s."}, 400
+        raise FormError(f"Choose two different {kind}s.")
     sync_library()
     with transaction() as db:
         if channel:
@@ -37,7 +45,7 @@ def submit_report(*, channel):
             query = f"SELECT count(*) FROM library_pages WHERE id IN (?, ?) AND ({VISIBLE_CARDS})"
         count = db.execute(query, (*pair, "download" in g.permissions)).fetchone()[0]
         if count != 2:
-            return {"error": f"Both {kind}s must be available in your library. Reload and try again."}, 400
+            raise FormError(f"Both {kind}s must be available in your library. Reload and try again.")
         inserted = db.execute(f"""
             INSERT INTO {table} (first_id, second_id, reporter) VALUES (?, ?, ?)
             ON CONFLICT(first_id, second_id) DO NOTHING
@@ -65,16 +73,21 @@ def comparison_cards(db, reports, kind):
     """, (True, *keys)):
         key = row["id"]
         cards[key] = dict(row, title=row["name"], url=url_for("home", channel=key),
-                          thumbnail=url_for("channels.thumbnail", key=key) if row["avatar"] else None)
+                          thumbnail=cached_image(key) if row["avatar"] else None)
     return cards
 
 
 @admin.get("/duplicates")
 def duplicates():
-    sync_library()
     page = request.args.get("page", 1, type=int)
     if not 1 <= page <= 10**9:
         abort(400)
+    reports, more = pending_reports(PAGE_SIZE, (page - 1) * PAGE_SIZE)
+    return render_template("duplicates.html", reports=reports, page=page, more=more)
+
+
+def pending_reports(limit, offset):
+    sync_library()
     db = database()
     # Use one snapshot for the queue and both sets of comparison cards.
     with db:
@@ -88,13 +101,13 @@ def duplicates():
                 FROM channel_reports WHERE NOT dismissed
             ) r LEFT JOIN users u ON u.id = r.reporter
             ORDER BY r.created, r.kind, r.id LIMIT ? OFFSET ?
-        """, (PAGE_SIZE + 1, (page - 1) * PAGE_SIZE)).fetchall()
-        reports = [dict(row) for row in rows[:PAGE_SIZE]]
+        """, (limit + 1, offset)).fetchall()
+        reports = [dict(row) for row in rows[:limit]]
         cards = {kind: comparison_cards(db, reports, kind) for kind in ("channel", "video")}
         for report in reports:
             group = cards[report["kind"]]
             report["pages"] = [group[report["first_id"]], group[report["second_id"]]]
-    return render_template("duplicates.html", reports=reports, page=page, more=len(rows) > PAGE_SIZE)
+    return reports, len(rows) > limit
 
 
 @admin.post("/duplicates/channels/<int:report_id>")

@@ -1,3 +1,4 @@
+import { api, submitWithApi } from './client.js';
 import { $, info, toast } from './ui.js';
 import { rangeEditor, timestamp } from './range-editor.js';
 import { share } from './browse.js';
@@ -11,7 +12,11 @@ for (const row of document.querySelectorAll('#clips article')) {
     const times = row.querySelector('.clip-times');
     times.textContent = timestamp(times.dataset.start / 1000) + ' – ' + timestamp(times.dataset.end / 1000);
   }
-  row.querySelector('form').onsubmit = () => confirm('Delete this clip? Its shared link will stop working.');
+  submitWithApi(row.querySelector('form'), () => {
+    if (confirm('Delete this clip? Its shared link will stop working.')) {
+      return {path:'/clips/' + encodeURIComponent(row.dataset.id), method:'DELETE'};
+    }
+  });
 }
 
 export function setupClipEditor(video, segment) {
@@ -66,14 +71,13 @@ export function setupClipEditor(video, segment) {
     }
     const range = editor.read();
     if (!range || form.ariaBusy === 'true') return;
-    const body = new URLSearchParams({name:name.value.trim(), video_id:info.id,
-      start_ms:Math.round(range.start * 1000), end_ms:Math.round(range.end * 1000)});
+    const json = {name:name.value.trim(), video_id:info.id,
+      start_ms:Math.round(range.start * 1000), end_ms:Math.round(range.end * 1000)};
     const submitted = editor;
     form.ariaBusy = 'true';
     form.querySelector('.white').disabled = true;
     try {
-      const response = await fetch('/clips', {method:'POST', mode:'same-origin', redirect:'error',
-        body, headers:{'X-CSRF-Token':document.body.dataset.csrf}});
+      const response = await api('/clips', {method:'POST', json});
       if (!response.ok) throw new Error();
       const clip = await response.json();
       if (submitted !== editor || panel.hidden) return toast('Saved to Your clips');

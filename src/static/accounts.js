@@ -1,5 +1,11 @@
-import { api } from './client.js';
+import { api, submitWithApi } from './client.js';
 import { browserData } from './storage.js';
+
+for (const form of document.querySelectorAll('form[data-report]')) {
+  submitWithApi(form, fields => ({
+    path:'/admin/duplicates/' + form.dataset.report, method:'POST', json:Object.fromEntries(fields)
+  }));
+}
 
 const accountExport = document.querySelector('#account-export');
 if (accountExport) {

@@ -284,3 +284,27 @@ With Playwright for Node and its Chromium executable installed, run
 It starts the website, API-only backend and example client on loopback
 with disposable data, generates a silent
 test video with FFmpeg and simulates upstream search and downloads.
+
+## Clips and channel alerts
+
+With a session, list your clips at `GET /clips` or send a JSON object to
+`POST /clips` with `video_id`, `name`, `start_ms` and `end_ms`. The video
+must be local and the interval at least 100 milliseconds long. Share
+the website `url` or the clip ID. Anyone with library access and the ID can
+read `GET /clips/{clip_id}`. Only the owner can delete it with `DELETE` at
+that path. Deletion invalidates the link and keeps the source video.
+
+Read `GET /notifications` for enabled channels and unread count. Use
+`PUT /channels/{channel_id}/notifications` with `{"enabled":true}` or
+`false` to change the bell for that channel and its merged sources.
+`GET /notifications/inbox` previews up to 50 uploads. Open the inbox with
+`POST /notifications/read` to fetch and acknowledge the current alerts.
+
+## Duplicate pages
+
+Send `kind` (`video` or `channel`), `first_id` and `second_id` to
+`POST /duplicates`. Repeated pairs return `reported: false`.
+An admin can compare the pages via `GET /admin/duplicates` and post a
+`decision` to `/admin/duplicates/{kind}/{report_id}`. Use `dismiss` to
+leave both pages available. To merge, include the ID to `keep` and choose
+`merge` for videos or `tabs` or `combined` for channels.

@@ -38,6 +38,10 @@ def set_bell(channel_id):
     values = request.form.getlist("enabled")
     if len(values) != 1 or values[0] not in ("0", "1"):
         abort(400)
+    return update_bell(channel_id, values[0] == "1")
+
+
+def update_bell(channel_id, enabled):
     uid = g.user["id"]
     needs_check = False
     with transaction() as db:
@@ -47,8 +51,8 @@ def set_bell(channel_id):
             SELECT id, videos_updated > datetime('now', '-1 day') AS fresh
             FROM channel_sources c WHERE page_id = (SELECT page_id FROM channel_sources WHERE id = ?)
                 AND (? OR EXISTS (SELECT 1 FROM videos WHERE channel_id = c.id AND original IS NOT NULL))
-        """, (channel_id, values[0] == "0" or "download" in g.permissions)).fetchall()
-        if values[0] == "1":
+        """, (channel_id, not enabled or "download" in g.permissions)).fetchall()
+        if enabled:
             if not sources:
                 abort(404)
             for source in sources:
@@ -71,6 +75,10 @@ def set_bell(channel_id):
 
 @notifications.post("/notifications/read")
 def read_notifications():
+    return inbox(mark_read=True)
+
+
+def inbox(*, mark_read=False):
     """Open the most recent alerts and acknowledge only the current snapshot."""
     uid = g.user["id"]
     with transaction() as db:
@@ -79,7 +87,7 @@ def read_notifications():
                    v.original, v.thumbnail, v.cached_thumbnail,
                    CAST(strftime('%s', e.created) AS INTEGER) AS timestamp
         """ + VISIBLE_UPLOADS + " ORDER BY e.id DESC LIMIT 50", (uid, "download" in g.permissions)).fetchall()
-        if rows:
+        if rows and mark_read:
             db.execute("UPDATE channel_bells SET seen = max(seen, ?) WHERE user_id = ?", (rows[0]["id"], uid))
     videos = [{"id": row["video_id"], "local": bool(row["original"]),
                "url": url_for("watch", v=row["video_id"]), "title": row["title"] or row["video_id"],

@@ -112,7 +112,7 @@ def document():
     def route(path, summary, output, *, method="get", query=None, scope="library:read",
               status=200, payload=None, example=None, note=""):
         params = [{"name": part[1:-1], "in": "path", "required": True,
-                   "schema": integer if part in ("{job_id}", "{entry_id}", "{token_id}") else
+                   "schema": integer if part in ("{job_id}", "{entry_id}", "{token_id}", "{report_id}") else
                    provider if part == "{provider}" else string}
                   for part in path.split("/") if part.startswith("{")]
         for name, schema in (query or {}).items():
@@ -132,6 +132,7 @@ def document():
           signup=choice("setup", "invite", "approval", "closed", "open")), scope=None)
     identity_routes(route)
     view_routes(route)
+    community_routes(route)
     route("/videos", "Browse videos", collection(ref("Video")), query=dict(paging, **filters, channel=string))
     base = "/videos/{video_id}"
     route(base, "Get a video", {"allOf": [ref("Video"), obj(description=string, like_count=integer,
@@ -279,3 +280,34 @@ def view_routes(route):
     route("/videos/{video_id}/sponsors", "Look up SponsorBlock skip ranges",
           obj(segments=array(obj(start=number, end=number, duration=number))),
           note="Optional external lookup for a downloaded YouTube video. Times are in seconds.")
+
+
+def community_routes(route):
+    clip = obj(id=string, video_id=string, name=string, start_ms=integer, end_ms=integer, url=string,
+               title=string, thumbnail=nullable)
+    route("/clips", "List your clips", collection(clip), query=paging, scope="session")
+    fields = dict(video_id=string, name=string, start_ms=integer, end_ms=integer)
+    route("/clips", "Save a clip", clip, method="post", status=201, scope="session",
+          payload=dict(obj(**fields), required=list(fields)),
+          example={"video_id": "nv:sm9", "name": "Opening", "start_ms": 0, "end_ms": 3000})
+    route("/clips/{clip_id}", "Open a shared clip", clip)
+    route("/clips/{clip_id}", "Delete your clip", None, method="delete", status=204, scope="session")
+    summary = obj(user=integer, channels=array(string), unread=integer)
+    inbox = obj(**summary["properties"], videos=array(obj(id=string, local=boolean, title=string,
+                channel=nullable, thumbnail=nullable, timestamp=integer, url=string, unread=boolean)))
+    route("/notifications", "Get enabled bells and unread count", summary, scope="session")
+    route("/channels/{channel_id}/notifications", "Change upload notifications", summary, method="put",
+          scope="session", payload=dict(obj(enabled=boolean), required=["enabled"]), example={"enabled": True})
+    route("/notifications/inbox", "Preview the latest 50 alerts", inbox, scope="session")
+    route("/notifications/read", "Open and acknowledge current alerts", inbox, method="post", scope="session")
+    report = dict(kind=choice("video", "channel"), first_id=string, second_id=string)
+    route("/duplicates", "Report two pages for review", obj(reported=boolean), method="post", scope="session",
+          payload=dict(obj(**report), required=list(report)),
+          example={"kind": "video", "first_id": "11111111111", "second_id": "nv:sm9"})
+    route("/admin/duplicates", "Compare pending reports", collection(obj(**report, id=integer, created=string,
+          reporter={"type": ["integer", "null"]}, username=nullable, pages=array(obj()))),
+          scope="admin session", query=paging)
+    route("/admin/duplicates/{kind}/{report_id}", "Decide a duplicate report", obj(message=string),
+          method="post", scope="admin session", note="Kind is video or channel. Include keep for any merge.",
+          payload=dict(obj(decision=choice("dismiss", "merge", "tabs", "combined"), keep=string),
+                       required=["decision"]), example={"decision": "dismiss"})

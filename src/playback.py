@@ -33,14 +33,19 @@ def shared_clip(video_id, clip_id):
 
 @playback.post("/clips")
 def save_clip():
-    key = request.form.get("video_id", "")
-    name = request.form.get("name", "").strip()
-    if not VIDEO_ID.fullmatch(key) or not 1 <= len(name) <= 100 or not name.isprintable():
-        abort(400)
     times = [request.form.get(field, "") for field in ("start_ms", "end_ms")]
     if not all(re.fullmatch(r"[0-9]{1,12}", value) for value in times):
         abort(400)
-    start, end = map(int, times)
+    clip = create_clip(request.form.get("video_id", ""), request.form.get("name", ""), *map(int, times))
+    return {"url": clip["url"]}, 201
+
+
+def create_clip(key, name, start, end):
+    name = name.strip()
+    if not VIDEO_ID.fullmatch(key) or not 1 <= len(name) <= 100 or not name.isprintable():
+        abort(400)
+    if not 0 <= start < end < 10**12:
+        abort(400)
     with transaction() as db:
         row = db.execute("""
             SELECT duration FROM library_pages WHERE id = ? AND original IS NOT NULL
@@ -55,32 +60,38 @@ def save_clip():
         db.execute("""
             INSERT INTO clips (id, user_id, video_id, name, start_ms, end_ms) VALUES (?, ?, ?, ?, ?, ?)
         """, (token, g.user["id"], key, name, start, end))
-    return {"url": clip_url(key, token)}, 201
+    return {"id": token, "video_id": key, "name": name, "start_ms": start, "end_ms": end, "url": clip_url(key, token)}
 
 
 @playback.get("/clips")
 def clips():
+    return render_template("clips.html", clips=list(owned_clips()), data={})
+
+
+def owned_clips(limit=-1, offset=0):
     sync_library()
-    items = []
     for row in database().execute("""
         SELECT c.*, v.title, v.thumbnail, v.original, v.cached_thumbnail
         FROM clips c JOIN video_cards v ON v.id = c.video_id
-        WHERE c.user_id = ? ORDER BY c.created DESC, c.rowid DESC
-    """, (g.user["id"],)):
+        WHERE c.user_id = ? ORDER BY c.created DESC, c.rowid DESC LIMIT ? OFFSET ?
+    """, (g.user["id"], limit, offset)):
         item = {key: row[key] for key in ("id", "name", "start_ms", "end_ms")}
         if row["original"]:
             key = row["video_id"]
-            item.update(title=row["title"] or key, thumbnail=video_thumbnail(key, row), url=clip_url(key, row["id"]))
-        items.append(item)
-    return render_template("clips.html", clips=items, data={})
+            item.update(video_id=key, title=row["title"] or key, thumbnail=video_thumbnail(key, row), url=clip_url(key, row["id"]))
+        yield item
 
 
 @playback.post("/clips/<token>/delete")
 def delete_clip(token):
+    remove_clip(token)
+    return redirect(url_for("playback.clips"))
+
+
+def remove_clip(token):
     with transaction() as db:
         if not db.execute("DELETE FROM clips WHERE id = ? AND user_id = ?", (token, g.user["id"])).rowcount:
             abort(404)
-    return redirect(url_for("playback.clips"))
 
 
 @playback.get("/shorts")

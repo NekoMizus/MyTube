@@ -8,7 +8,8 @@
 <section class="duplicate-report">
   <h2>{{ report.kind|capitalize }} · Report #{{ report.id }}</h2>
   <small>Reported by {{ report.username or "a former user" }} · {{ report.created }} UTC</small>
-  <form method="post" action="{{ url_for('admin.review_channel' if channel else 'admin.review_duplicate', report_id=report.id) }}">
+  <form method="post" data-report="{{ report.kind }}/{{ report.id }}"
+        action="{{ url_for('admin.review_channel' if channel else 'admin.review_duplicate', report_id=report.id) }}">
     {{ csrf() }}
     {% set mixed = not channel and report.pages[0].local != report.pages[1].local %}
     <fieldset class="comparison">

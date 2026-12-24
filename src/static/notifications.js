@@ -1,3 +1,4 @@
+import { api } from './client.js';
 import { $, ago, el, icon, menuItem, modal, toast } from './ui.js';
 import { addAvailability } from './availability.js';
 
@@ -14,11 +15,9 @@ function badge(unread) {
 
 let revision = 0;
 let changingBell = false;
-async function request(url, body) {
+async function request(url, options) {
   const version = ++revision;
-  const options = {mode:'same-origin', redirect:'error'};
-  if (body) Object.assign(options, {method:'POST', headers:{'X-CSRF-Token':document.body.dataset.csrf}, body});
-  const response = await fetch(url, options);
+  const response = await api(url, options);
   if (!response.ok) throw new Error();
   const result = await response.json();
   if (result.user !== initial.user) throw new Error();
@@ -36,7 +35,7 @@ export async function setBell(id, enabled) {
   changingBell = true;
   try {
     await request('/channels/' + encodeURIComponent(id) + '/notifications',
-      new URLSearchParams({enabled:enabled ? '1' : '0'}));
+      {method:'PUT', json:{enabled}});
   } finally {
     changingBell = false;
   }
@@ -69,7 +68,7 @@ export function setupNotifications(refreshSubscription) {
     if (changingBell || control.ariaBusy === 'true') return;
     control.ariaBusy = 'true';
     try {
-      const {videos} = await request('/notifications/read', new URLSearchParams());
+      const {videos} = await request('/notifications/read', {method:'POST'});
       refreshSubscription();
       const empty = channels.size ? 'No new uploads yet.' : 'Subscribe to a channel and turn on its bell to see new uploads here.';
       modal('Notifications', ...(videos.length ? videos.map(uploadLink) : [el('p','',empty)]),

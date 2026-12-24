@@ -1,3 +1,4 @@
+import { api } from './client.js';
 import { $, data, info, el, button, modal, toast } from './ui.js';
 
 function searchTerm(value, kind) {
@@ -66,18 +67,14 @@ function report(kind, id, title, choices) {
   form.onsubmit = async event => {
     event.preventDefault();
     if (send.disabled) return;
-    const body = new FormData(form);
-    body.set(kind + '_id', id);
+    const json = {kind, first_id:id, second_id:new FormData(form).get('other_id')};
     send.disabled = true;
     form.inert = true;
     try {
-      const response = await fetch(channel ? '/duplicates/channels' : '/duplicates', {
-        method:'POST', mode:'same-origin', redirect:'error', body,
-        headers:{'X-CSRF-Token':document.body.dataset.csrf}
-      });
+      const response = await api('/duplicates', {method:'POST', json});
       const result = await response.json();
       if (!response.ok) {
-        status.textContent = result.error || 'Reload to check your permissions.';
+        status.textContent = result.error?.message || 'Reload to check your permissions.';
         return;
       }
       if (form.isConnected) $('#dialog').close();

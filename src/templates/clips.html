@@ -9,7 +9,7 @@
 <main id="clips">
   <h1>Your clips</h1>
   {% for clip in clips %}
-  <article>
+  <article data-id="{{ clip.id }}">
     {% if clip.url %}
     <a href="{{ clip.url }}">
       <span class="thumb">{% if clip.thumbnail %}<img src="{{ clip.thumbnail }}" alt="" loading="lazy">{% else %}{{ icon("clip") }}{% endif %}</span>

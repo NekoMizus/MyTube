@@ -53,6 +53,19 @@ async function run() {
     assert.equal((await queued).status(), 202);
     await settings.waitForFunction(() => document.querySelector('#video').readyState >= 2 &&
       !document.querySelector('#download'));
+    await settings.click('#clip');
+    await settings.fill('#clip-editor [name=name]', 'Intro');
+    const clip = settings.waitForResponse(root + '/api/v1/clips');
+    await settings.click('#clip-editor .white');
+    assert.equal((await clip).status(), 201);
+    await settings.goto(root + '/clips');
+    await settings.waitForSelector('#clips article');
+    settings.once('dialog', dialog => dialog.accept());
+    await settings.click('#clips [aria-label="Delete clip"]');
+    await settings.waitForSelector('text=Choose Clip under a video');
+    const alerts = settings.waitForResponse(root + '/api/v1/notifications/read');
+    await settings.click('#notifications');
+    assert.equal((await alerts).status(), 200);
     await settings.goto(root + '/settings/api');
     await settings.fill('[name=origins]', ui);
     await settings.getByText('Save origins').click();
