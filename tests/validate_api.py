@@ -62,16 +62,22 @@ class Contract:
             raise AssertionError(f"{key} returned unexpected content on {status}")
 
 
+def check_suite(directory, pattern="test*.py"):
+    suite = unittest.TestLoader().discover(directory, pattern=pattern)
+    result = unittest.TextTestRunner().run(suite)
+    if not result.wasSuccessful():
+        raise SystemExit(1)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--all", action="store_true", help="Include website forms and legacy routes.")
     args = parser.parse_args()
     contract = Contract()
     with request_finished.connected_to(contract.capture):
-        suite = unittest.defaultTestLoader.discover("tests", pattern="test*.py" if args.all else "test_api*.py")
-        result = unittest.TextTestRunner(verbosity=2 if args.all else 1).run(suite)
-    if not result.wasSuccessful():
-        raise SystemExit(1)
-    if contract.pending:
-        raise SystemExit(f"Add successful API-only requests for {sorted(contract.pending)}")
+        check_suite("tests", "test_api*.py")
+        if contract.pending:
+            raise SystemExit(f"Add successful API-only requests for {sorted(contract.pending)}")
+        if args.all:
+            check_suite("tests/integration")
     print(f"Checked {len(contract.operations)} standalone operations and {contract.checked} JSON payloads.")

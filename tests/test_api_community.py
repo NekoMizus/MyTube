@@ -3,8 +3,7 @@ import json
 from backend.accounts import database
 from backend.channels import save_uploads
 from backend.library import sync_library
-from test_api_sessions import SessionTest
-from test_channels import CHANNEL, entry
+from api_support import CHANNEL, SessionTest, entry
 
 VIDEO = "11111111111"
 OTHER = "22222222222"

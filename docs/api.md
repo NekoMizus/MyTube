@@ -4,16 +4,16 @@ Build a client against the same library, providers and download queue as the
 website. Follow the [quick setup](../README.md#setup) or
 [run the services separately](deployment.md).
 
-- [API explorer](http://127.0.0.1:5000/api/docs) sends real requests to your server.
+- The web client’s [API explorer](http://127.0.0.1:5000/api/docs) sends real requests to your server.
 - [OpenAPI 3.1](http://127.0.0.1:5001/api/v1/openapi.json) lists operations, parameters, bodies and responses.
 - [Recommendations, telemetry and admin endpoints](api-settings.md) cover personal and server settings.
 - [Example web client](../examples/client/) demonstrates browsing, search, downloads and playback.
 
 ## Run the backend alone
 
-Run `python -m backend.app` to serve only `/api/v1` on port 5001.
+Run `./start.sh --api-only` to serve `/api/v1` on port 5001.
 Use the [API installation guide](deployment.md#api-only) for dependencies
-and data paths. The website on port 5000 also forwards `/api/v1` requests
+and data paths. The optional website on port 5000 also forwards `/api/v1` requests
 so existing clients can keep using that address.
 
 ### Where to make changes
@@ -22,9 +22,7 @@ so existing clients can keep using that address.
 |---|---|
 | [API server](../backend/app.py) | Start the library, accounts and workers. |
 | [API routes](../backend/api/) | Authenticate requests, validate JSON, check scopes and call library code. |
-| [Website routes](../website/routes/) | Translate page links and form submissions into [HTTP requests](../website/client.py) and render Jinja templates. |
-| [Website gateway](../website/gateway.py) | Manage browser authentication, forward JavaScript requests and stream media. |
-| [Browser client](../website/static/client.js) | Send same-origin API requests and display form errors. |
+| [Web client](https://github.com/NekoMizus/MyTube-client/blob/main/docs/deployment.md#development) | Render pages, handle browser sessions and forward API and media requests. |
 
 Keep business rules in the backend. For example, both the login form and
 a native app send credentials to `POST /auth/login`. Only the API runs
@@ -53,7 +51,7 @@ Use `/api/v1` as the base URL. Send JSON objects with
    administration features. End it with `POST /auth/logout`. Sessions
    expire after 30 days. Sign in again after a 401.
 
-The API accepts bearer credentials and signed media links. The built-in
+The API accepts bearer credentials and signed media links. The official
 website stores the session token in its own signed HttpOnly cookie.
 Its JavaScript sends the page's `X-CSRF-Token` header even on reads.
 The website validates this header, sends the bearer token to the API
@@ -317,7 +315,7 @@ Only local owners and the admin can edit local playlist contents.
 send `PUT /playlists/{key}/order` with the current `revision`, a `scope`
 of `mine` or `shared` and a `mode`. For `custom`, include all visible
 entry IDs in an `entries` array in the desired order. On 409, reload
-before editing again. See [playlist rules](playlists.md).
+before editing again. See [playlist rules](https://github.com/NekoMizus/MyTube-client/blob/main/docs/playlists.md).
 
 For a full editor, use a session to read `GET /playlists/{key}/snapshot`.
 It returns all visible cards in source order, the revision and two arrays
@@ -358,6 +356,10 @@ new response fields. Breaking contract changes will use a new API version.
 
 ## Test a client integration
 
+Use the [manual API environment](deployment.md#api-only) from the project
+root. Run `python -m unittest discover -s tests -v` for the API and launcher
+tests. They use disposable data and run without the website.
+
 The OpenAPI document gives each method and path a stable `operationId`
 for code generation. The [explorer](http://127.0.0.1:5000/api/docs)
 can filter by path, description or method. Use a disposable database
@@ -365,23 +367,37 @@ when testing writes.
 
 ### Validate the contract
 
-The optional validator runs the API tests on disposable libraries.
-It checks the specification, examples, successful request bodies,
-JSON responses and errors. Every documented operation must succeed on
-the standalone API.
+The optional validator checks the specification, examples, successful
+request bodies, JSON responses and errors. Every documented operation
+must succeed on the standalone API.
 
 ```sh
 python -m pip install openapi-spec-validator jsonschema
 PYTHONPATH=. python tests/validate_api.py
 ```
 
-Add `--all` to check the API traffic from the full Python suite, including
-the website's HTML pages, form submissions and older links.
+### Test both repositories
+
+Install the pinned client with `./start.sh --client` and stop it with Ctrl+C.
+For development you can also clone MyTube-client directly into `client/`.
+Run these commands in the backend environment. The last checks the API
+contract before validating traffic from HTML pages, forms and older links.
+
+```sh
+python -m pip install -r client/requirements.txt
+PYTHONPATH=.:tests:client python -m unittest discover -s tests/integration -v
+PYTHONPATH=.:client python tests/validate_api.py --all
+```
+
+Run the [client tests](https://github.com/NekoMizus/MyTube-client/blob/main/docs/deployment.md#development)
+in the client checkout. To release a new client version with MyTube, test
+that revision in both suites, push it to MyTube-client, then record its
+full commit ID in `client.version` and verify `./start.sh --client`.
 
 ### Browser integration test
 
 With Playwright for Node and its Chromium executable installed, run
-`PYTHONPATH=. python tests/api_browser.py` from the project root.
-It starts the website, API-only backend and example client on loopback
-with disposable data, generates a silent
-test video with FFmpeg and simulates upstream search and downloads.
+`PYTHONPATH=.:tests:client python tests/integration/api_browser.py`
+from the project root. It starts the website, API and example client
+on loopback with disposable data, generates a silent test video with
+FFmpeg and simulates upstream search and downloads.

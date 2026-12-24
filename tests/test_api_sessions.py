@@ -1,67 +1,34 @@
-from functools import cached_property
 from unittest.mock import patch
 
 from backend.app import create_api_app
 from backend.accounts import database, digest
 from backend.api.common import media_signer
-from support import AppTest, PASSWORD, credentials, csrf, login
-
-ROOT = "/api/v1"
-
-
-class SessionTest(AppTest):
-    @cached_property
-    def browser(self):
-        """Only mixed-client tests need the website. Both servers use the same disposable library."""
-        return self.web.test_client()
-
-    def setUp(self):
-        super().setUp()
-        self.remote = self.app.test_client(use_cookies=False)
-        self.headers = {}
-        self.owner = self.register("owner", "setup")
-        self.headers = self.owner
-
-    def send(self, path, data=None, method="POST", headers=None):
-        return self.remote.open(ROOT + path, method=method, json=data,
-                                headers=self.headers if headers is None else headers)
-
-    def get(self, path, headers=None):
-        return self.send(path, method="GET", headers=headers)
-
-    def register(self, name, mode, **fields):
-        response = self.send("/auth/signup", {**credentials(name), "mode": mode, **fields}, headers={})
-        self.assertEqual(response.status_code, 201, response.text)
-        self.assertNotIn("Set-Cookie", response.headers)
-        return {"Authorization": "Bearer " + response.json["token"]}
-
-    def member(self):
-        with self.app.app_context(), database() as db:
-            db.execute("UPDATE settings SET signup = 'open'")
-        return self.register("member", "open")
-
-    def login(self, name, password=PASSWORD):
-        return self.send("/auth/login", {"username": name, "password": password}, headers={})
-
-    def token(self, scopes=()):
-        result = self.send("/me/tokens", {"name": "TV", "days": 1, "scopes": list(scopes)})
-        self.assertEqual(result.status_code, 201)
-        return {"Authorization": "Bearer " + result.json["token"]}
+from api_support import PASSWORD, ROOT, SessionTest, credentials
 
 
 class IdentityTest(SessionTest):
+    def test_search_layout_is_private_to_the_account(self):
+        path = "/me/search"
+        member = self.member()
+        self.assertEqual(self.send(path, {"layout": "tabbed"}, "PUT").status_code, 204)
+        self.assertEqual(self.send(path, {"layout": "unknown"}, "PUT").status_code, 400)
+        self.assertEqual(self.get(path).json["layout"], "tabbed")
+        self.assertEqual(self.get(path, member).json["layout"], "side-by-side")
+        self.assertEqual(self.send(path, {"layout": "sequential"}, "PUT", self.token()).status_code, 403)
+
     def test_manage_other_devices_and_revoke_only_their_media_access(self):
         other_account = self.member()
         app = self.token()
         name = "Living room TV"
         signed_in = self.send("/auth/login", {"username": "owner", "password": PASSWORD, "device": name}, headers={})
         phone = {"Authorization": "Bearer " + signed_in.json["token"]}
-        login(self.browser, "owner")
+        other = self.send("/auth/login", {"username": "owner", "password": PASSWORD, "device": "Desktop"}, headers={})
+        desktop = {"Authorization": "Bearer " + other.json["token"]}
         devices = self.get("/me/sessions").json["items"]
         self.assertEqual(len(devices), 3)
         self.assertTrue(devices[0]["current"])
         self.assertEqual(devices[1]["kind"], "app")
-        self.assertEqual(devices[1]["name"], "MyTube website")
+        self.assertEqual(devices[1]["name"], "Desktop")
         self.assertEqual(devices[2]["kind"], "app")
         self.assertEqual(devices[2]["name"], name)
         self.assertEqual(set(devices[2]), {"id", "name", "kind", "created", "expires", "current"})
@@ -82,7 +49,7 @@ class IdentityTest(SessionTest):
         self.assertEqual(self.get("/me", phone).status_code, 401)
         self.assertEqual(self.remote.get(url).status_code, 401)
         self.assertEqual(self.get("/me", app).status_code, 200)
-        self.assertEqual(self.browser.get("/settings").status_code, 200)
+        self.assertEqual(self.get("/me", desktop).status_code, 200)
         self.assertEqual(len(self.get("/me/sessions").json["items"]), 2)
 
     def test_older_sessions_survive_device_migration(self):
@@ -106,55 +73,6 @@ class IdentityTest(SessionTest):
             self.assertEqual(self.send("/auth/signup", data, headers={}).status_code, 400)
         user = self.register("device", "open", device="Tablet")
         self.assertEqual(self.get("/me/sessions", user).json["items"][0]["name"], "Tablet")
-
-    def test_website_login_requires_csrf_and_never_returns_a_bearer_secret(self):
-        login_url = ROOT + "/auth/login"
-        data = {"username": "owner", "password": PASSWORD}
-        guest = csrf(self.browser, "/login")
-        for headers in ({"X-CSRF-Token": ""}, {"X-CSRF-Token": "bad"}, {**self.owner, "X-CSRF-Token": guest}):
-            result = self.browser.post(login_url, json=data, headers=headers)
-            self.assertEqual(result.status_code, 403)
-            self.assertNotIn("token", result.json)
-        login_result = self.browser.post(login_url, json=data, headers={"X-CSRF-Token": guest})
-        self.assertEqual(login_result.status_code, 200)
-        self.assertIn("HttpOnly", login_result.headers["Set-Cookie"])
-        self.assertEqual(set(login_result.json), {"expires", "restored"})
-        self.assertEqual(self.browser.get("/settings").status_code, 200)
-        self.assertEqual(self.browser.get(ROOT + "/me", headers={"X-CSRF-Token": guest}).status_code, 403)
-        header = {"X-CSRF-Token": csrf(self.browser)}
-        self.assertEqual(self.browser.get(ROOT + "/me", headers=header).json["username"], "owner")
-        self.assertEqual(self.browser.post(ROOT + "/auth/logout", headers=header).status_code, 204)
-        self.assertEqual(self.browser.get("/settings").status_code, 302)
-
-    def test_website_signup_and_password_change_rotate_cookies_and_revoke_mobile_sessions(self):
-        with self.app.app_context(), database() as db:
-            db.execute("UPDATE settings SET signup = 'open'")
-        headers = {"X-CSRF-Token": csrf(self.browser, "/signup")}
-        result = self.browser.post(ROOT + "/auth/signup", json=dict(credentials("browser"), mode="open"),
-                                  headers=headers)
-        self.assertEqual(result.status_code, 201)
-        self.assertNotIn("token", result.json)
-        mobile = {"Authorization": "Bearer " + self.login("browser").json["token"]}
-        old = csrf(self.browser)
-        data = {"current": PASSWORD, "password": "new password 123", "confirm": "new password 123"}
-        changed = self.browser.put(ROOT + "/me/password", json=data, headers={"X-CSRF-Token": old})
-        self.assertEqual(changed.status_code, 204)
-        self.assertEqual(self.browser.get("/settings").status_code, 302)
-        self.assertNotEqual(csrf(self.browser, "/login"), old)
-        self.assertEqual(login(self.browser, "browser", data["password"]).status_code, 302)
-        self.assertEqual(self.get("/me", mobile).status_code, 401)
-        self.assertEqual(self.browser.get("/settings").status_code, 200)
-
-    def test_credentials_do_not_cross_requests_in_one_app_context(self):
-        member = self.member()
-        login(self.browser, "owner")
-        header = {"X-CSRF-Token": csrf(self.browser)}
-        self.remote = self.browser.application.test_client(use_cookies=False)
-        with self.browser.application.app_context():
-            self.assertEqual(self.get("/me", member).json["username"], "member")
-            self.assertEqual(self.browser.get(ROOT + "/me", headers=header).json["username"], "owner")
-            self.assertEqual(self.remote.get("/settings").status_code, 302)
-            self.assertEqual(self.get("/me", {}).status_code, 401)
 
     def test_setup_login_logout_and_media(self):
         self.assertEqual(self.get("/info", {}).json["signup"], "closed")
@@ -191,26 +109,6 @@ class IdentityTest(SessionTest):
         self.assertEqual(self.remote.get(old_link).status_code, 401)
         self.assertEqual(self.get("/me").status_code, 401)
         self.assertEqual(self.get("/me", self.owner).status_code, 200)
-
-    def test_cookie_requires_explicit_csrf_and_never_overrides_bearer(self):
-        login(self.browser, "owner")
-        member = self.member()
-        csrf_header = {"X-CSRF-Token": csrf(self.browser)}
-        for headers, code in (({}, 401), ({"X-CSRF-Token": "wrong"}, 403),
-                              ({**csrf_header, "Authorization": "bad"}, 401)):
-            response = self.browser.put(ROOT + "/me/search", json={"layout": "tabbed"}, headers=headers)
-            self.assertEqual(response.status_code, code)
-        self.assertEqual(self.get("/me/search").json["layout"], "side-by-side")
-        self.assertEqual(self.browser.put(ROOT + "/me/search", json={"layout": "tabbed"},
-                                         headers=csrf_header).status_code, 204)
-        self.assertEqual(self.get("/me/search").json["layout"], "tabbed")
-        self.assertEqual(self.send("/me/search", {"layout": "sequential"}, "PUT").status_code, 204)
-        self.assertEqual(self.browser.get(ROOT + "/me/search", headers=csrf_header).json["layout"], "sequential")
-        result = self.browser.get(ROOT + "/me", headers={**csrf_header, **member})
-        self.assertEqual(result.json["username"], "member")
-        self.assertEqual(self.browser.post(ROOT + "/auth/logout", headers=member).status_code, 204)
-        self.assertEqual(self.browser.get("/settings").status_code, 200)
-        self.assertEqual(self.get("/me", member).status_code, 401)
 
     def test_account_changes_revoke_sessions_and_apps(self):
         self.assertEqual(self.send("/me/password", credentials("owner") | {"current": PASSWORD},

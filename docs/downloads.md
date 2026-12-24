@@ -30,7 +30,7 @@ YouTube.js for YouTube searches and video, channel and playlist metadata. The ot
 provider takes over if the first fails. An event records the fallback.
 Only yt-dlp fetches playback files. Both metadata providers keep the
 watch page’s related videos when available. You can also
-[supply suggestions manually](browsing.md#where-the-feed-comes-from).
+[supply suggestions manually](https://github.com/NekoMizus/MyTube-client/blob/main/docs/browsing.md#where-the-feed-comes-from).
 Nico uses yt-dlp for videos and Nico’s own pages and APIs for searches and creator data.
 
 ## Downloader settings
@@ -46,7 +46,7 @@ yt-dlp requests for everyone. Existing files stay in place.
 - **First watch** downloads a video and its details together. It inherits
   **Video** settings.
 - **Channels** and **Shorts** each inherit **Playlists** settings. Choose
-  **Shorts** to adjust yt-dlp for [Get Shorts](browsing.md#shorts) without
+  **Shorts** to adjust yt-dlp for [Get Shorts](https://github.com/NekoMizus/MyTube-client/blob/main/docs/browsing.md#shorts) without
   changing full channel imports.
 - Separate configurations control metadata, Nico thumbnails, YouTube
   and Nico comments, subtitles and dubbed audio. Each shows the options
@@ -80,7 +80,7 @@ comments. These actions require **Add videos** and comments also require
 
 **Update comments** saves Nico playback positions and requests chat replay
 for past YouTube streams when available. Use it again for older Nico downloads
-that lack timing. Chat appears only in [scrolling comments](browsing.md#player)
+that lack timing. Chat appears only in [scrolling comments](https://github.com/NekoMizus/MyTube-client/blob/main/docs/browsing.md#player)
 and stays separate from the discussion below the video. The player loads
 two minutes of chat at a time, up to 64 messages per second.
 

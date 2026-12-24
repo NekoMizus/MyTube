@@ -22,7 +22,7 @@ Admins can read or patch `/admin/recommendations?scope=all`. Choose a
 scope from the returned `scopes` map. Supply a `rules` object with
 `policy` set to `allow`, `deny` or `inherit` per changed rule. Include
 `minimum` and `maximum` to narrow the range. Each change replaces that
-rule's override. See [how the settings combine](recommendations.md).
+rule's override. See [how the settings combine](https://github.com/NekoMizus/MyTube-client/blob/main/docs/recommendations.md).
 
 ### Exclusions
 
@@ -41,7 +41,7 @@ scope, set `visible` on creation and use
 Never infer consent from an enabled rule. When a viewer changes a
 telemetry rule, send its current `revision` with the change, even when
 empty. Use `record`, `use`, `keep` or `erase` as described in
-[recommendations](recommendations.md). A `pending` rule needs a new
+[recommendations](https://github.com/NekoMizus/MyTube-client/blob/main/docs/recommendations.md). A `pending` rule needs a new
 decision. Fetch fresh settings before recording.
 
 Only submit signals listed in the viewer's `settings.tracking` map.

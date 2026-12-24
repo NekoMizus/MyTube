@@ -1,8 +1,7 @@
 import re
 
 from backend.accounts import PERMISSIONS
-from support import PASSWORD, credentials
-from test_api_sessions import ROOT, SessionTest
+from api_support import PASSWORD, ROOT, SessionTest, credentials
 
 
 class AdministrationTest(SessionTest):

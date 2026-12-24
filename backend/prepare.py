@@ -77,12 +77,12 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if not VIDEO_ID.fullmatch(args.id):
         parser.error("Invalid video ID")
-    from app import create_app
+    from .app import create_api_app
     from .accounts import database
     from .library import index_download
     from .storage import video_folder
 
-    with create_app().app_context():
+    with create_api_app().app_context():
         folder = video_folder(args.id)
         row = database().execute("SELECT duration, height FROM videos WHERE id = ?", (args.id,)).fetchone()
         prepare(folder, args.heights, dict(row) if row else {})

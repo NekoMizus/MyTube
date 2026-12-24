@@ -1,36 +1,53 @@
 # Running MyTube
 
-Use the [quick setup](../README.md#setup) to run everything locally with
-`python app.py`. It starts both Flask servers and stops them together on
-Ctrl+C. The launcher always connects the website to the local API.
+## Local launcher
 
-For separate processes, follow the steps below from the project root in
-each terminal. You can use one checkout or put each service on a different
-machine. Use the same MyTube release on both.
+Install the [prerequisites](../README.md#setup) first. Run the launcher
+from the MyTube repository. It checks for system tools, creates Python
+environments under `.mytube/` and runs `npm ci --ignore-scripts` for
+backend metadata providers. It reuses installed dependencies while their
+manifests stay the same.
 
-| Service | Default address | Owns |
-|---|---|---|
-| API | [127.0.0.1:5001/api/v1](http://127.0.0.1:5001/api/v1/info) | Accounts, SQLite, media files, providers and background jobs |
-| Website | [127.0.0.1:5000](http://127.0.0.1:5000/) | HTML, static files, forms and the browser session cookie |
+| Command | What starts |
+|---|---|
+| `./start.sh` | The API and an installed client. If the client is missing, choose whether to download it. |
+| `./start.sh --client` | The API and the pinned client, downloading it if necessary. |
+| `./start.sh --api-only` | Just the API. This skips all client checks and downloads. |
+
+The API starts on [port 5001](http://127.0.0.1:5001/api/v1/info).
+Once the API is ready, the launcher starts the selected website on
+[port 5000](http://127.0.0.1:5000/). It connects the website to this local
+API. Ctrl+C stops both processes. If one exits, the launcher stops the other.
+
+[client.version](../client.version) records the tested commit from
+[MyTube-client](https://github.com/NekoMizus/MyTube-client). The launcher
+downloads it into the ignored `client/` directory. An unchanged installation
+can restart offline. Updating MyTube can change the pin. The next client
+start then needs access to GitHub and any new dependencies.
+
+If a download fails, check connectivity and retry or start with
+`--api-only`. If the launcher reports local edits, inspect them with
+`git -C client status`. Save your work in a separate checkout before
+updating the managed copy. Keep the website signing key private.
 
 ## API only
 
-Install Python 3.10+, FFmpeg, Deno and Node.js 22+. Keep `backend/`,
-`config/`, `package.json` and `package-lock.json` in the project root.
-The API works without a website.
+For manual setup, install Python 3.10+, FFmpeg, Deno and Node.js 22+ with
+npm. From the MyTube root, run these commands.
 
 ```sh
 python3 -m venv venv
 source venv/bin/activate
-python -m pip install -r backend/requirements.txt
+python -m pip install -r requirements.txt
 npm ci --ignore-scripts
-python -m backend.app
+python app.py
 ```
 
+Both `python app.py` and `python -m backend.app` now start only the API.
 Check [server info](http://127.0.0.1:5001/api/v1/info) and
 [OpenAPI](http://127.0.0.1:5001/api/v1/openapi.json). Set up the first
 account locally through [the API](api.md#sign-in-from-a-trusted-frontend)
-or connect the website. The first account is the permanent admin.
+or connect the website. Only expose setup to the intended administrator.
 
 Run one API process per library. It starts the download queues,
 notification checks and database upgrades. Keep `instance/`, `src/videos/`,
@@ -40,54 +57,35 @@ Run [library commands](downloads.md) here too.
 
 ## Website only
 
-The website needs Python 3.10+ and the `website/` directory. A separate
-installation needs no Node.js, download tools, database or media mount.
+Follow the [client setup](https://github.com/NekoMizus/MyTube-client#setup)
+in a separate checkout to develop the website or run it on another host.
+The client needs Python, Flask and Requests. To connect it to a remote
+server, set `MYTUBE_API_URL` on the website host.
 
 ```sh
-python3 -m venv venv
-source venv/bin/activate
-python -m pip install -r website/requirements.txt
-python -m website.app
+MYTUBE_API_URL=https://api.example.com python app.py
 ```
 
-This connects to `http://127.0.0.1:5001`. To use another API, set the
-address on the **website server** before starting it.
-
-```sh
-MYTUBE_API_URL=https://api.example.com python -m website.app
-```
-
-Use the origin or its `/api/v1` URL. Plain HTTP works on loopback.
-The browser only needs access to the website. Pages, forms and media
-use the same API as other clients. JavaScript calls `/api/v1` on the
-website, which forwards requests to the configured API. This works
-without adding the website to the browser origin allowlist.
-
-The website creates a private signing key in `website/instance/website.key`
-on first start. Keep it across restarts or supply a long random
-`MYTUBE_WEB_SECRET` through the environment. Use the same secret for all
-workers of one website. Changing it signs out that website's browsers.
-Keep the website secret separate from the API's database and signing key.
+The browser only needs access to the website. Its gateway handles forms,
+API requests and media. See [client settings](https://github.com/NekoMizus/MyTube-client/blob/main/docs/deployment.md)
+for the signing key, secure cookies and troubleshooting.
 
 ## Upgrades and hosting
 
 Stop the old server first. Back up [the library](downloads.md#library-storage)
 and start the new API at the same project root. Existing accounts, app
-tokens, playlists and downloads stay in place. Sign in to the website once
-after upgrading. Keep the website origin unchanged to retain browser
-history, likes and playback positions. Changing a password ends all
-sessions and requires signing in again.
+tokens, playlists and downloads stay in place.
 
-The commands above use local development servers. For hosting, serve the
-WSGI factories `backend.app:create_api_app()` and `website.app:create_app()`
-at their respective origins. Allow concurrent requests for streams and
-controls. Use HTTPS and set `MYTUBE_SECURE_COOKIES=1` on the HTTPS website.
-Forward range and conditional headers and allow long streaming responses.
-Keep authorization headers, cookies and signed media queries out of logs.
-Only expose a setup screen to people who should be able to claim the admin
-account.
+When upgrading from the combined repository, use `./start.sh --client`
+to install the website. To preserve sessions, keep using the same
+`MYTUBE_WEB_SECRET` if you set one. If you used the generated key, stop the
+launcher before opening the website. Copy the old `website/instance/website.key`
+over the newly generated `client/website/instance/website.key` with owner-only
+permissions, then restart. Without the key, sign in again. Keep the website
+origin unchanged to retain browser history, likes and playback positions.
 
-If the API is offline, the website can still serve static files and the
-explorer. Account and library requests return 503. Check the API URL from
-the website host. After an interrupted write, check the result before
-submitting it again.
+The launcher uses development servers. For hosting, serve
+`backend.app:create_api_app()` and `website.app:create_app()` from their
+respective repositories. Use HTTPS and allow concurrent requests for streams
+and controls. Forward range and conditional headers and allow long streaming
+responses. Keep authorization headers, cookies and signed queries out of logs.

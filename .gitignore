@@ -3,6 +3,8 @@
 .mytube-stage-*/
 .mytube-check-*/
 node_modules/
+/client/
+/.mytube/
 
 # Downloaded
 src/videos/

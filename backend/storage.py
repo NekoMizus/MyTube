@@ -78,8 +78,10 @@ def validate_location(label, value):
         location = path.resolve(strict=True)
         if not location.is_dir() or location in storage_paths().values():
             raise FormError("Choose a different directory.")
-        public = Path(current_app.root_path) / "website" / "static"
-        if location.is_relative_to(public) or location == Path(location.anchor):
+        root = Path(current_app.root_path)
+        # Protect the downloaded client and the old combined checkout during upgrades.
+        public = (root / "client/website/static", root / "website/static")
+        if location == Path(location.anchor) or any(location.is_relative_to(folder.resolve()) for folder in public):
             raise FormError("Use a dedicated directory outside the public site.")
         with TemporaryDirectory(dir=location, prefix=".mytube-check-"):
             pass

@@ -92,7 +92,7 @@ priority even after a category change. Changes apply on the next request.
 Refresh an open page to update its controls.
 
 Use [Download limits](downloads.md#queue-and-limits) to cap new requests and
-[Feed policy](recommendations.md) to set recommendation rules. Both support
+[Feed policy](https://github.com/NekoMizus/MyTube-client/blob/main/docs/recommendations.md) to set recommendation rules. Both support
 categories and individual members.
 
 ## Customize the appearance
@@ -119,7 +119,7 @@ requests, invitations, permissions, sessions, the signing key and the
 [shared library](downloads.md#library-storage). It also stores playlists,
 personal stylesheets, recommendation settings, exclusions, optional telemetry and activity logs.
 Deleting it loses these records and reopens first-account setup.
-[History, likes and Watch later](browsing.md#home) stay on each device.
+[History, likes and Watch later](https://github.com/NekoMizus/MyTube-client/blob/main/docs/browsing.md#home) stay on each device.
 
 Sign out from the avatar menu to end a session. Sessions expire after
 30 days at most. MyTube accepts up to 20 sign-in, signup, password change

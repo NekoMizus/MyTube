@@ -1,9 +1,0 @@
-<form class="watch-form" action="{{ url_for('watch') }}">
-  <label for="{{ form_id|default('video-id') }}">Enter a YouTube or Nico video ID or a YouTube Shorts link.</label>
-  <div class="copy-row">
-    <input id="{{ form_id|default('video-id') }}" name="v" required maxlength="512"
-           pattern="[a-zA-Z0-9_\-]{11}|(nv:)?([a-z]{2})?[0-9]{1,18}|((https?://)?((www|m)\.)?youtube\.com)?/shorts/[a-zA-Z0-9_\-]{11}/?([?#].*)?"
-           title="YouTube ID, Shorts link or Nico ID such as sm9" placeholder="DHqoavjUulU">
-    <button class="pill white">Watch</button>
-  </div>
-</form>

@@ -1,5 +1,5 @@
 from backend.accounts import database
-from test_api_sessions import SessionTest
+from api_support import SessionTest
 
 MINE = "/me/recommendations"
 ADMIN = "/admin/recommendations"

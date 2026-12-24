@@ -1,8 +1,0 @@
-{% extends "base.html" %}
-{% block main %}
-<main class="empty">
-  <h1>No local videos yet</h1>
-  {% if 'download' in g.permissions %}{% include "video-form.html" %}{% endif %}
-  <a href="{{ url_for('watch') }}">Refresh</a>
-</main>
-{% endblock %}

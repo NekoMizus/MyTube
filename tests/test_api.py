@@ -2,35 +2,25 @@ import json
 import re
 from unittest.mock import patch
 
-from backend.accounts import database, digest
-from support import PASSWORD, SignedInTest, credentials, login, post, signup
-from test_channels import CHANNEL, entry
+from backend.accounts import PERMISSIONS, database, digest
+from api_support import CHANNEL, PASSWORD, ROOT, SessionTest, entry
 
-ROOT = "/api/v1"
 VIDEO = "Abc-d_12345"
 PATH = "/videos/" + VIDEO
 
 
-class ApiTest(SignedInTest):
+class ApiTest(SessionTest):
     def setUp(self):
         super().setUp()
-        self.backend = self.app
-        self.remote = self.backend.test_client(use_cookies=False)
-        self.headers = self.issue(self.client)
+        self.headers = self.token()
 
-    def issue(self, client, *scopes):
-        result = post(client, "/settings/api", name="Example", scope=list(scopes), days=1)
-        self.assertEqual(result.status_code, 200)
-        token = re.search('value="(mt_[a-zA-Z0-9_-]+)"', result.text)[1]
-        return {"Authorization": "Bearer " + token}
+    def permissions(self, *enabled):
+        data = {"name": "Members", "permissions": {key: key in enabled for key in PERMISSIONS}}
+        self.assertEqual(self.send("/admin/categories/1", data, "PUT", self.owner).status_code, 204)
 
-    def member(self, download=False):
-        post(self.client, "/settings/signups", signup="open", category=1)
-        if download:
-            post(self.client, "/settings/categories/1", name="Members", watch="on", comments="on", download="on")
-        client = self.web.test_client()
-        signup(client, "member", "open")
-        return client
+    def downloader(self):
+        self.permissions("watch", "comments", "download")
+        return self.member()
 
     def local(self):
         folder = self.root / ("yt" + VIDEO)
@@ -49,15 +39,7 @@ class ApiTest(SignedInTest):
         base.with_suffix(".jpg").write_bytes(b"image")
         self.assertEqual(self.get(PATH).status_code, 200)
 
-    def get(self, path):
-        return self.remote.get(ROOT + path, headers=self.headers)
-
-    def send(self, path, data, method="POST"):
-        return self.remote.open(ROOT + path, method=method, headers=self.headers, json=data)
-
     def test_openapi_covers_routes_and_json_errors_are_isolated(self):
-        guest = self.web.test_client(use_cookies=False)
-        self.assertEqual(guest.get("/api/docs").status_code, 200)
         spec = self.remote.get(ROOT + "/openapi.json").json
         self.assertEqual(spec["servers"], [{"url": ROOT}])
         self.assertEqual(self.remote.get(ROOT + "/info").json["api_version"], "v1")
@@ -75,23 +57,17 @@ class ApiTest(SignedInTest):
         self.assertEqual(response.status_code, 405)
         self.assertIn("GET", response.headers["Allow"])
         self.assertTrue(response.is_json)
-        self.assertFalse(guest.get("/missing").is_json)
-        self.assertEqual(guest.get("/watch").status_code, 302)
 
-    def test_tokens_never_use_session_fallback_or_authorize_website(self):
+    def test_tokens_are_hashed_scoped_and_expire(self):
         token = self.headers["Authorization"].split()[1]
         with self.app.app_context():
             row = database().execute("SELECT * FROM api_tokens").fetchone()
             self.assertEqual(row["digest"], digest(token))
             self.assertEqual(row["scopes"], "library:read")
-        self.assertNotIn(token, self.client.get("/settings/api").text)
-        self.assertNotIn(token, post(self.client, "/settings/export").text)
-        self.assertEqual(self.client.post("/settings/api", data={"name": "x"}).status_code, 403)
-        self.assertEqual(post(self.client, "/settings/api", name="test", scope="admin").status_code, 403)
-        guest = self.web.test_client(use_cookies=False)
-        self.assertEqual(guest.get("/settings", headers=self.headers).status_code, 302)
+        self.assertNotIn(token, self.get("/me/tokens", self.owner).text)
+        self.assertNotIn(token, self.get("/me/export", self.owner).text)
         for headers in ({}, {"Authorization": "Bearer bad"}):
-            response = self.client.get(ROOT + "/me", headers=headers)
+            response = self.remote.get(ROOT + "/me", headers=headers)
             self.assertEqual(response.status_code, 401)
             self.assertEqual(response.headers["WWW-Authenticate"], "Bearer")
         self.assertEqual(self.get("/me").json["scopes"], ["library:read"])
@@ -104,21 +80,24 @@ class ApiTest(SignedInTest):
 
     def test_member_permissions_password_and_deletion(self):
         member = self.member()
-        self.assertEqual(post(member, "/settings/api/1/revoke").status_code, 404)
-        self.assertEqual(post(member, "/settings/api", name="bad", scope="downloads:write").status_code, 403)
-        self.headers = self.issue(member, "comments:read")
+        self.assertEqual(self.send("/me/tokens/1", method="DELETE", headers=member).status_code, 404)
+        request = {"name": "bad", "scopes": ["downloads:write"]}
+        self.assertEqual(self.send("/me/tokens", request, headers=member).status_code, 403)
+        self.headers = self.token(["comments:read"], member)
         self.assertEqual(self.get("/me").json["username"], "member")
-        post(self.client, "/settings/categories/1", name="Members", watch="on")
+        self.permissions("watch")
         self.assertEqual(self.get("/me").json["scopes"], ["library:read"])
-        post(self.client, "/settings/categories/1", name="Members")
+        self.permissions()
         self.assertEqual(self.get("/videos").status_code, 403)
-        post(self.client, "/settings/categories/1", name="Members", watch="on")
+        self.permissions("watch")
         new = "different password"
-        self.assertEqual(post(member, "/settings", current=PASSWORD, **credentials("member", new)).status_code, 302)
+        change = {"current": PASSWORD, "password": new, "confirm": new}
+        self.assertEqual(self.send("/me/password", change, "PUT", member).status_code, 204)
         self.assertEqual(self.get("/videos").status_code, 401)
-        self.assertEqual(login(member, "member", new).status_code, 302)
-        self.headers = self.issue(member)
-        post(member, "/settings/delete", timing="later", days="2", confirm="delete", current=new)
+        member = {"Authorization": "Bearer " + self.login("member", new).json["token"]}
+        self.headers = self.token(headers=member)
+        delete = {"days": 2, "confirm": "delete", "current": new}
+        self.assertEqual(self.send("/me", delete, "DELETE", member).status_code, 200)
         self.assertEqual(self.get("/me").status_code, 401)
 
     def test_cors_is_opt_in_and_limited_to_api(self):
@@ -128,9 +107,10 @@ class ApiTest(SignedInTest):
                    "Access-Control-Request-Headers": "Authorization,Content-Type"}
         allowed = "Access-Control-Allow-Origin"
         self.assertNotIn(allowed, self.remote.options(path, headers=headers).headers)
-        self.assertEqual(post(self.member(), "/settings/api/origins", origins=site).status_code, 403)
-        post(self.client, "/settings/api/origins", origins=site + "\nhttps://trusted.example")
-        post(self.client, "/settings/api/origins", origins="*")
+        origins = {"origins": [site, "https://trusted.example"]}
+        self.assertEqual(self.send("/admin/origins", origins, "PUT", self.member()).status_code, 403)
+        self.assertEqual(self.send("/admin/origins", origins, "PUT", self.owner).status_code, 204)
+        self.assertEqual(self.send("/admin/origins", {"origins": ["*"]}, "PUT", self.owner).status_code, 400)
         response = self.remote.options(path, headers=headers)
         self.assertEqual(response.headers[allowed], site)
         self.assertIn("Authorization", response.headers["Access-Control-Allow-Headers"])
@@ -139,9 +119,9 @@ class ApiTest(SignedInTest):
         self.assertNotIn("Access-Control-Allow-Credentials", response.headers)
         self.assertIn("Origin", response.vary)
         self.assertEqual(self.remote.get(path, headers=headers).headers[allowed], site)
-        self.assertNotIn(allowed, self.client.get("/settings", headers=headers).headers)
+        self.assertNotIn(allowed, self.remote.get("/", headers=headers).headers)
         self.assertNotIn(allowed, self.remote.get(path, headers={"Origin": site + ".example"}).headers)
-        post(self.client, "/settings/api/origins", origins="")
+        self.assertEqual(self.send("/admin/origins", {"origins": []}, "PUT", self.owner).status_code, 204)
         self.assertNotIn(allowed, self.remote.options(path, headers=headers).headers)
 
     def test_catalog_filters_permissions_and_merges(self):
@@ -169,7 +149,7 @@ class ApiTest(SignedInTest):
         self.assertEqual(self.get("/channels/" + CHANNEL + "/videos").json["items"][0]["id"], VIDEO)
         self.assertEqual(self.get(PATH + "/related").status_code, 200)
         self.assertEqual(self.get(PATH + "/history").json["items"][0]["view_count"], 20)
-        self.headers = self.issue(self.member())
+        self.headers = self.token(headers=self.member())
         self.assertEqual(len(self.get("/videos").json["items"]), 1)
         self.assertEqual(self.get("/videos/nv:sm9").status_code, 404)
 
@@ -196,7 +176,7 @@ class ApiTest(SignedInTest):
             self.assertEqual(preview.data, b"123")
         self.assertEqual(self.remote.get(link.replace("/preview?", "/yt" + VIDEO + ".webm?")).status_code, 401)
         self.assertNotIn("private", response.text)
-        self.headers = self.issue(self.member())
+        self.headers = self.token(headers=self.member())
         result = self.send(path, {"ids": ids}).json["items"]
         self.assertIsNone(result[-1]["video"])
         self.assertIsNone(result[2]["video"])
@@ -211,7 +191,7 @@ class ApiTest(SignedInTest):
         self.local()
         self.assertEqual(self.get(PATH + "/comments").status_code, 403)
         self.assertEqual(self.get(PATH + "/chat").status_code, 403)
-        self.headers = self.issue(self.client, "comments:read")
+        self.headers = self.token(["comments:read"], self.owner)
         with self.app.app_context(), database() as db:
             db.execute("INSERT INTO chat_replay VALUES (?,5,0,'hey')", (VIDEO,))
         self.assertEqual(self.get(PATH + "/comments?offset=1").json["items"][0]["parent"], "1")
@@ -223,7 +203,7 @@ class ApiTest(SignedInTest):
         url = data["sources"][0]["url"]
         self.assertNotIn(self.headers["Authorization"].split()[1], url)
         bare = url.split("?")[0]
-        self.assertEqual(self.client.get(bare).status_code, 401)
+        self.assertEqual(self.remote.get(bare).status_code, 401)
         with self.remote.head(bare, headers=self.headers) as response:
             self.assertEqual(response.content_length, 10)
             etag = response.headers["ETag"]
@@ -249,12 +229,12 @@ class ApiTest(SignedInTest):
         self.assertEqual(self.remote.get(bare.replace(".webm", ".info.json"), headers=self.headers).status_code, 404)
         with patch("backend.api.common.MEDIA_LIFETIME", -1):
             self.assertEqual(self.remote.get(url).status_code, 401)
-        post(self.client, "/settings/api/2/revoke")
+        self.assertEqual(self.send("/me/tokens/2", method="DELETE", headers=self.owner).status_code, 204)
         self.assertEqual(self.remote.get(url).status_code, 401)
 
     def test_playlist_entries_scope_ownership_and_revision(self):
         self.local()
-        self.headers = self.issue(self.client, "playlists:write")
+        self.headers = self.token(["playlists:write"], self.owner)
         result = self.send("/playlists", {"title": "Queue", "video_id": VIDEO})
         self.assertEqual(result.status_code, 201)
         path = result.location.removeprefix(ROOT)
@@ -269,7 +249,7 @@ class ApiTest(SignedInTest):
         self.assertEqual(self.send(path + "/order", order, "PUT").status_code, 409)
         self.assertEqual(self.get(path).json["items"][0]["entry_id"], added)
         owner = self.headers
-        self.headers = self.issue(self.member(), "playlists:write")
+        self.headers = self.token(["playlists:write"], self.member())
         self.assertEqual(self.send(path, {}, "DELETE").status_code, 403)
         self.headers = owner
         self.assertEqual(self.send(path + "/items/" + str(added), {}, "DELETE").status_code, 204)
@@ -279,7 +259,7 @@ class ApiTest(SignedInTest):
 
     @patch("backend.search.youtube_search", return_value=[entry()])
     def test_search_and_download_reuse_provider_and_queue(self, search):
-        self.headers = self.issue(self.client, "search:remote", "downloads:write")
+        self.headers = self.token(["search:remote", "downloads:write"], self.owner)
         result = self.send("/search/youtube", {"q": "cats"})
         self.assertEqual(result.json["items"][0]["provider"], "youtube")
         self.assertNotIn("private", result.text)
@@ -291,8 +271,8 @@ class ApiTest(SignedInTest):
         self.assertTrue(self.send("/downloads", {"kind": "video", "video_id": VIDEO}).json["cached"])
         self.assertEqual(self.send("/downloads", {"kind": "youniverse"}).status_code, 400)
         self.assertEqual(self.send("/downloads", {"kind": "subtitles", "video_id": VIDEO, "language": "all"}).status_code, 400)
-        with patch.object(self.backend.extensions["downloads"], "start"):
-            self.headers = self.issue(self.client, "downloads:write", "comments:read")
+        with patch.object(self.app.extensions["downloads"], "start"):
+            self.headers = self.token(["downloads:write", "comments:read"], self.owner)
             for data in ({"kind": "channel", "channel": "@example"},
                          {"kind": "playlist", "playlist_id": "ytPL123"},
                          {"kind": "comments", "video_id": VIDEO},
@@ -304,13 +284,13 @@ class ApiTest(SignedInTest):
                 self.assertEqual(self.send("/downloads", data).location, job.location)
                 self.assertEqual(self.remote.get(job.location, headers=self.headers).json["state"], "queued")
             self.assertEqual(len(self.get("/jobs").json["items"]), 6)
-            self.headers = self.issue(self.member(download=True), "downloads:write")
+            self.headers = self.token(["downloads:write"], self.downloader())
             self.assertEqual(self.remote.get(job.location, headers=self.headers).status_code, 404)
             self.assertEqual(self.send("/downloads", data).location, job.location)
             self.assertEqual(len(self.get("/jobs").json["items"]), 1)
 
     def test_invalid_bodies_and_failed_playlist_edits_leave_no_state(self):
-        self.headers = self.issue(self.client, "playlists:write", "downloads:write")
+        self.headers = self.token(["playlists:write", "downloads:write"], self.owner)
         for data in ([], {"title": "x", "owner_id": 1}, {"title": "x", "video_id": "bad"},
                      {"title": "\ud800"}, {"title": "x", "view_count": False}):
             self.assertEqual(self.send("/playlists", data).status_code, 400)
@@ -326,11 +306,11 @@ class ApiTest(SignedInTest):
         self.assertEqual(self.get("/jobs").json["items"], [])
 
     def test_quota_and_failed_job(self):
-        member = self.member(download=True)
-        self.headers = self.issue(member, "downloads:write")
+        member = self.downloader()
+        self.headers = self.token(["downloads:write"], member)
         with self.app.app_context(), database() as db:
             db.execute("INSERT INTO download_limits(user_id, hourly) VALUES (2, 1)")
-        queue = self.backend.extensions["downloads"]
+        queue = self.app.extensions["downloads"]
         data = {"kind": "video", "video_id": VIDEO}
         with patch("backend.app.download", side_effect=OSError("private")), patch.object(queue, "start", side_effect=queue.drain):
             result = self.send("/downloads", data)

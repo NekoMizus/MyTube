@@ -3,9 +3,7 @@ from unittest.mock import patch
 
 from backend.accounts import database
 from backend.library import sync_library
-from support import AppTest, credentials, csrf, login
-from test_api_sessions import ROOT, SessionTest
-from test_channels import page_data
+from api_support import ROOT, AppTest, SessionTest, credentials
 
 VIDEO = "11111111111"
 WATCH = "/watch/" + VIDEO
@@ -50,7 +48,7 @@ class HeadlessTest(AppTest):
         self.assertEqual(device.get(link).status_code, 401)
 
 
-class ViewsTest(SessionTest):
+class ViewFixture(SessionTest):
     def setUp(self):
         super().setUp()
         folder = self.root / ("yt" + VIDEO)
@@ -66,6 +64,8 @@ class ViewsTest(SessionTest):
         with self.app.app_context():
             sync_library()
 
+
+class ViewsTest(ViewFixture):
     def test_backend_has_no_website_or_cookie_access(self):
         for rule in self.app.url_map.iter_rules():
             self.assertTrue(rule.rule.startswith(ROOT + "/"), rule)
@@ -75,18 +75,9 @@ class ViewsTest(SessionTest):
             self.assertTrue(result.is_json)
         api_spec = self.get("/openapi.json", {})
         self.assertEqual(api_spec.status_code, 200)
-        self.assertEqual(api_spec.json, self.browser.get(ROOT + "/openapi.json").json)
-        login(self.browser, "owner")
         same = self.app.test_client()
-        token = csrf(self.browser)
-        same.set_cookie("mytube", self.browser.get_cookie("mytube").value)
-        self.assertEqual(same.get(ROOT + "/me", headers={"X-CSRF-Token": token}).status_code, 401)
-        browser_login = same.post(ROOT + "/auth/login", headers={"X-CSRF-Token": token},
-                                  json={"username": "owner", "password": "test password 123"})
-        self.assertEqual(browser_login.status_code, 403)
-        self.assertNotIn("Set-Cookie", browser_login.headers)
-        self.assertEqual(self.browser.get("/").status_code, 200)
-        self.assertEqual(self.browser.get("/api/docs").status_code, 200)
+        same.set_cookie("mytube", "ignored")
+        self.assertEqual(same.get(ROOT + "/me", headers={"X-CSRF-Token": "form"}).status_code, 401)
         self.assertEqual(self.login("owner").status_code, 200)
 
     def test_share_links_and_api_assets_respect_the_mount_point(self):
@@ -98,52 +89,6 @@ class ViewsTest(SessionTest):
         self.assertTrue(data["playlist"]["items"][0]["url"].startswith(
             "/mytube/watch?v=" + VIDEO + "&list=" + playlist + "&entry="))
         self.assertTrue(data["sources"][0]["url"].startswith("/mytube" + ROOT + "/media/"))
-
-    def test_website_and_standalone_clients_get_the_same_views(self):
-        def normalize(value):
-            # Browser markup uses cookies. A standalone client gets a signed URL for the same file.
-            if isinstance(value, str) and value.startswith(ROOT + "/media/"):
-                return value.removeprefix(ROOT).partition("?")[0]
-            if isinstance(value, dict):
-                return {key: normalize(item) for key, item in value.items()}
-            if isinstance(value, list):
-                return [normalize(item) for item in value]
-            return value
-
-        login(self.browser, "owner")
-        for path, endpoint, name in (("/", "/home", "home"), ("/watch?v=" + VIDEO, WATCH, "watch"),
-                                     ("/shorts/" + VIDEO, "/shorts?v=" + VIDEO, "home")):
-            with self.subTest(path=path):
-                html = self.browser.get(path)
-                snapshot = self.get(endpoint).json
-                self.assertEqual(snapshot["settings"], page_data(html, "recommendation"))
-                for key, value in page_data(html, name).items():
-                    self.assertEqual(normalize(snapshot[key]), value, key)
-
-    def test_website_can_keep_seeking_after_external_media_tickets_expire(self):
-        with self.app.app_context(), database() as db:
-            db.execute("INSERT INTO chat_replay VALUES (?,5,0,'hello')", (VIDEO,))
-        login(self.browser, "owner")
-        headers = {"X-CSRF-Token": csrf(self.browser)}
-        chat = self.browser.get(ROOT + WATCH, headers=headers).json["chat_url"]
-        self.assertEqual(chat, ROOT + "/videos/" + VIDEO + "/chat")
-        self.assertEqual(self.browser.get(chat, headers=headers).json["items"][0]["text"], "hello")
-        player = self.browser.get(ROOT + WATCH + "?mode=player", headers=headers).json
-        link = player["sources"][0]["url"]
-        self.assertEqual(link, page_data(self.browser.get("/watch?v=" + VIDEO), "watch")["sources"][0]["url"])
-        preview = self.browser.get(ROOT + "/videos", headers=headers).json["items"][0]["preview_url"]
-        self.assertEqual(preview, "/media/" + VIDEO + "/preview")
-        signed = self.browser.get(ROOT + WATCH, headers={**headers, **self.owner}).json["sources"][0]["url"]
-        guest = self.browser.application.test_client(use_cookies=False)
-        with patch("backend.api.common.MEDIA_LIFETIME", -1):
-            self.assertEqual(self.browser.get(signed).status_code, 401)
-            for url in (link, preview):
-                self.assertEqual(guest.get(url).status_code, 401)
-                with self.browser.get(url, headers={"Range": "bytes=1-3"}) as media:
-                    self.assertEqual(media.status_code, 206)
-                    self.assertEqual(media.data, b"ide")
-        self.assertEqual(self.browser.post(ROOT + "/auth/logout", headers=headers).status_code, 204)
-        self.assertEqual(self.browser.get(link).status_code, 401)
 
     def test_complete_snapshots_and_signed_assets(self):
         self.assertEqual(self.get("/navigation").json["first"], VIDEO)
@@ -242,22 +187,6 @@ class ViewsTest(SessionTest):
         self.assertEqual(updated["shared_order"], entries)
         self.assertEqual(self.get(path + "/snapshot", self.token()).status_code, 403)
         self.assertFalse(self.get(path + "/snapshot", self.member()).json["editable"])
-
-    def test_website_keeps_large_directories_and_repeated_playlist_entries(self):
-        # The JSON collection pages stop at 100. The editor needs every entry.
-        keys = [f"local-{index:032x}" for index in range(101)]
-        with self.app.app_context(), database() as db:
-            db.executemany("INSERT INTO playlists (id, source, owner_id, title) VALUES (?, 'local', 1, ?)",
-                           [(key, f"List {index}") for index, key in enumerate(keys)])
-            db.executemany("INSERT INTO playlist_items (playlist_id, video_id, position) VALUES (?, ?, ?)",
-                           [(keys[0], VIDEO, index) for index in range(105)])
-        login(self.browser, "owner")
-        directory = self.browser.get("/playlist")
-        self.assertEqual(directory.text.count('class="list-card"'), len(keys))
-        data = page_data(self.browser.get("/playlist?p=" + keys[0]), "playlist")
-        self.assertEqual(len(data["videos"]), 105)
-        self.assertEqual(len(set(data["source_order"])), 105)
-        self.assertEqual(data["source_order"], [item["entry_id"] for item in data["videos"]])
 
     def test_personal_lists_queue_and_availability(self):
         self.send("/playlists", {"title": "Mine", "video_id": VIDEO})

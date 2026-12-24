@@ -1,7 +1,7 @@
 from unittest.mock import patch
 
 from backend.storage import video_folder
-from test_api_sessions import SessionTest
+from api_support import SessionTest
 
 
 class ServerSettingsTest(SessionTest):
@@ -30,7 +30,15 @@ class ServerSettingsTest(SessionTest):
         self.assertFalse(self.get(path).json["locations"])
 
     def test_storage_path_validation(self):
-        for path in (str(self.root), "/", str(self.web.static_folder), "relative", "bad\0path", 25):
+        public = self.root.parent / "client/website/static"
+        assets = public / "assets"
+        assets.mkdir(parents=True)
+        legacy = self.root.parent / "website/static"
+        legacy.mkdir(parents=True)
+        alias = self.root.parent / "alias"
+        alias.symlink_to(assets, target_is_directory=True)
+        self.app.root_path = str(self.root.parent)
+        for path in (str(self.root), "/", str(public), str(assets), str(legacy), str(alias), "relative", "bad\0path", 25):
             self.assertEqual(self.send("/admin/storage", {"label": "Disk", "path": path}).status_code, 400)
 
     def test_download_limits_are_enforced_for_members_and_categories(self):
