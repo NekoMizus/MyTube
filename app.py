@@ -47,11 +47,7 @@ def create_app(config=None):
         record("system", "Library initialized")
     app.after_request(log_request)
     init_api(app)
-    if api_only:
-        # Return shareable website deep links in resource data without serving those routes.
-        for endpoint, path in (("home", "/"), ("watch", "/watch"), ("playlists.view", "/playlist")):
-            app.add_url_rule(path, endpoint, build_only=True)
-    else:
+    if not api_only:
         from src.web import init_website
         init_website(app)
 

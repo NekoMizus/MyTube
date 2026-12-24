@@ -10,6 +10,7 @@ from .accounts import database, transaction
 from .catalog import (AUDIO, CAPTIONS, COMMENT_FLAGS, QUALITY, SUMMARY, import_library,
                       import_video, modified)
 from .features import attach_features, watch_terms
+from .links import watch_link
 from .recommendations import filter_suggestions
 from .sources import folder_name, remote_thumbnail
 from .storage import storage_paths
@@ -97,7 +98,7 @@ def card(row, *, suggestion=False):
         item["channel_is_verified"] = bool(item["channel_is_verified"])
     key = row["id"]
     local = not suggestion and bool(row["original"])
-    item.update(id=key, url=url_for("watch", v=key), local=local)
+    item.update(id=key, url=watch_link(key), local=local)
     if "is_short" in row.keys() and row["is_short"]:
         item["is_short"] = True
     item["title"] = item.get("title") or key
@@ -144,7 +145,7 @@ def preview_card(db, video_id):
     else:
         item = {"id": video_id, "title": video_id, "unknown_channel": True,
                 "channel": "Nico" if video_id.startswith("nv:") else "YouTube", "thumbnail": ""}
-    return dict(item, url=url_for("watch", v=video_id), local=False)
+    return dict(item, url=watch_link(video_id), local=False)
 
 
 VISIBLE_CARDS = """
@@ -339,7 +340,7 @@ def library_choices(allow_download):
         yield {**{field: row[field] for field in fields if row[field] is not None},
                **({"is_short": True} if row["is_short"] else {}),
                "title": row["title"] or row["id"], "local": bool(row["original"]),
-               "url": url_for("watch", v=row["id"])}
+               "url": watch_link(row["id"])}
 
 
 def canonical_id(db, video_id):

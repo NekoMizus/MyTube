@@ -4,11 +4,10 @@ from urllib.parse import urlencode
 
 from flask import abort, g, redirect, render_template, request, url_for
 
+from .account_pages import api_settings, auth
 from .accounts import FormError, database
 from .admin import admin
-from .api.access import settings
 from .api.views import channel_destination, choices_data, home_comparison, video_redirects, watch_view
-from .auth import auth
 from .channels import channels
 from .download import request_video
 from .duplicates import report_channel, report_duplicate
@@ -24,7 +23,7 @@ from .sponsorblock import sponsor_segments
 
 
 def init_website(app):
-    app.register_blueprint(settings)
+    app.register_blueprint(api_settings)
     app.register_blueprint(recommendations)
     app.register_blueprint(jobs)
     app.register_blueprint(notifications)

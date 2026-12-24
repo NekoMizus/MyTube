@@ -2,12 +2,13 @@
 
 from flask import abort, g, request, session
 
+from ..account_export import export_account
 from ..accounts import (FormError, accept_attempt, active_sessions, create_account, database, digest,
                         revoke_session, sign_in, sign_out, signup_mode)
-from ..auth import (MAX_CSS_LENGTH, MAX_RECOVERY_DAYS, change_password, export_account, login_session,
+from ..auth import (MAX_CSS_LENGTH, MAX_RECOVERY_DAYS, change_password, login_session,
                     personal_css, remove_account, save_css)
 from ..search import search_layout, set_search_layout
-from .access import app_tokens, available_scopes, issue_token, revoke_token, save_origins
+from .access import allowed_origins, app_tokens, available_scopes, issue_token, revoke_token, save_origins
 from .common import account, admin_only, api, body, page, require, strings, website_session
 
 
@@ -173,7 +174,7 @@ def delete_token(token_id):
 @api.get("/v1/admin/origins")
 @admin_only
 def origins():
-    return {"origins": [r[0] for r in database().execute("SELECT origin FROM api_origins ORDER BY origin")]}
+    return {"origins": allowed_origins()}
 
 
 @api.put("/v1/admin/origins")

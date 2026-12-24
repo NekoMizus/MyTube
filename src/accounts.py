@@ -86,6 +86,11 @@ def digest(token):
     return sha256(token.encode()).digest()
 
 
+def check_csrf(token):
+    if not token or not secrets.compare_digest(token.encode(), session.get("csrf", "").encode()):
+        abort(403)
+
+
 def purge_expired_accounts(db):
     db.execute("""
         DELETE FROM users WHERE id IN (

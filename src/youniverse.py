@@ -11,12 +11,13 @@ import random
 import re
 
 import click
-from flask import abort, current_app, url_for
+from flask import abort, current_app
 import requests
 
 from .accounts import FormError, database, transaction
 from .catalog import CHANNEL_ID, number, text
 from .events import record
+from .links import watch_link
 from .sources import YOUTUBE_ID, remote_thumbnail
 
 ZENODO = "https://zenodo.org/records/4650046/files/"
@@ -240,7 +241,7 @@ def seed_cards(channel, query):
             continue
         item = {key: value for key, value in dict(row).items() if value is not None}
         key = item["id"]
-        item.update(url=url_for("watch", v=key), local=False, tags=json.loads(item["tags"]),
+        item.update(url=watch_link(key), local=False, tags=json.loads(item["tags"]),
                     thumbnail=remote_thumbnail(key))
         yield item
 

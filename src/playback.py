@@ -11,6 +11,7 @@ from .accounts import database, transaction
 from .catalog import AUDIO, QUALITY, public_asset
 from .library import (VISIBLE_CARDS, canonical_id, card, channel_profiles, preview_card,
                       preview_filename, resolve_creators, sync_library, video_thumbnail)
+from .links import watch_link
 from .recommendations import filter_suggestions
 from .sources import SHORT_URL, VIDEO_ID, YOUTUBE_ID, folder_name
 from .storage import video_folder
@@ -19,7 +20,7 @@ playback = Blueprint("playback", __name__)
 
 
 def clip_url(video_id, clip_id):
-    return url_for("watch", v=video_id, clip=clip_id)
+    return watch_link(video_id, clip=clip_id)
 
 
 def shared_clip(video_id, clip_id):

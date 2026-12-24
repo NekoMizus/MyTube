@@ -14,6 +14,7 @@ from .channels import MAX_IMAGE, cache_images, save_images
 from .features import sort_entries
 from .jobs import submit
 from .library import canonical_id, card, related_listing, sync_library, video_thumbnail
+from .links import channel_link, playlist_link, watch_link
 from .providers import listing_options, metadata, youtube_js
 from .sources import NICO_ID, VIDEO_ID, YOUTUBE_ID
 from .storage import video_folder
@@ -173,7 +174,7 @@ def playlist_items(key):
     for row in rows:
         item = card(row)
         item["entry_id"] = row["entry_id"]
-        item["url"] = url_for("watch", v=row["id"], list=key, entry=row["entry_id"])
+        item["url"] = watch_link(row["id"], list=key, entry=row["entry_id"])
         items.append(item)
     return items
 
@@ -185,7 +186,7 @@ def playback(key, video_id):
     entry = request.args.get("entry", type=int)
     for i, item in enumerate(items):
         if item["id"] == video_id and (entry is None or entry == item["entry_id"]):
-            return {"title": playlist["title"], "url": url_for("playlists.view", p=key),
+            return {"title": playlist["title"], "url": playlist_link(key),
                     "items": items, "index": i}
     return None
 
@@ -210,7 +211,7 @@ def creator_link(playlist):
     if playlist["source"] == "nv" and not key.startswith("nv:"):
         key = "nv:" + key
     if CREATOR_ID.fullmatch(key):
-        return url_for("home", channel=key)
+        return channel_link(key)
 
 
 @playlists.get("/playlist")

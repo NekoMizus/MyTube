@@ -22,6 +22,21 @@ The default server adds the website to this API. Initial pages and form
 fallbacks use the same operations in process. Interactive controls and
 settings use the JSON API. The website keeps its existing deep links.
 
+### Where to make changes
+
+| Code | Responsibility |
+|---|---|
+| [App factories](../app.py) | Start the library, accounts, workers and v1 routes in both modes. |
+| [API](../src/api/) | Authenticate each request, validate JSON, check scopes and return client data. |
+| [Website](../src/web.py) | Register HTML pages, static UI and older routes for existing links and clients. |
+| [Browser client](../src/static/client.js) | Send same-origin API requests and handle form errors. |
+
+Keep business rules in shared Python functions. For example, the API
+and [account pages](../src/account_pages.py) both call
+[the same password checks](../src/auth.py). Add the v1 operation to
+the [schema](../src/api/schema.py) and cover it with the
+[contract tests](#validate-the-contract) before wiring up a control.
+
 ## Sign in from a trusted frontend
 
 Use `/api/v1` as the base URL. Send JSON objects with

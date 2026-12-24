@@ -34,13 +34,16 @@ def post(client, url, **fields):
 
 
 class AppTest(unittest.TestCase):
+    factory = staticmethod(create_app)
+
     def setUp(self):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name) / "videos"
         self.root.mkdir()
         self.db_path = self.root.parent / "accounts.sqlite3"
-        self.app = create_app({"TESTING": True, "NODE": None, "VIDEOS": self.root, "STAGING": self.root.parent, "DATABASE": self.db_path})
+        self.app = self.factory({"TESTING": True, "NODE": None, "VIDEOS": self.root,
+                                 "STAGING": self.root.parent, "DATABASE": self.db_path})
         self.client = self.app.test_client()
 
 

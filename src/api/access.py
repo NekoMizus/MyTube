@@ -1,14 +1,13 @@
-"""Manage named app credentials in the session-authenticated website."""
+"""Scoped app credentials and the browser origin allowlist."""
 
 import re
 import secrets
 from urllib.parse import urlsplit
 
-from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
+from flask import abort, g
 
 from ..accounts import FormError, database, digest, load_account, transaction
 
-settings = Blueprint("api_settings", __name__)
 SCOPES = {
     "library:read": ("Browse the library and play media", "watch"),
     "comments:read": ("Read comments and chat replay", "comments"),
@@ -53,28 +52,6 @@ def app_tokens(key=None):
     """, (g.user["id"], key, key))
 
 
-@settings.route("/settings/api", methods=["GET", "POST"])
-def access():
-    secret = error = None
-    if request.method == "POST":
-        try:
-            _, secret = issue_token(request.form.get("name", ""), request.form.get("days", ""),
-                                    request.form.getlist("scope"))
-        except FormError as exc:
-            error = str(exc)
-    tokens = app_tokens().fetchall()
-    origins = [row[0] for row in database().execute("SELECT origin FROM api_origins ORDER BY origin")] if g.admin else []
-    return render_template("api-access.html", secret=secret, error=error, tokens=tokens,
-                           scopes=SCOPES, available=available_scopes(), origins=origins)
-
-
-@settings.post("/settings/api/<int:token_id>/revoke")
-def revoke(token_id):
-    revoke_token(token_id)
-    flash("App access revoked.")
-    return redirect(url_for(".access"))
-
-
 def revoke_token(token_id):
     with transaction() as db:
         if token_id >= 2**63 or not db.execute("DELETE FROM api_tokens WHERE id = ? AND user_id = ?",
@@ -97,18 +74,8 @@ def valid_origin(value):
     return value == f"{url.scheme}://{host}" + (f":{port}" if port and port != default else "")
 
 
-@settings.post("/settings/api/origins")
-def origins():
-    if not g.admin:
-        abort(403)
-    sites = {v.strip() for v in request.form.get("origins", "").splitlines() if v.strip()}
-    try:
-        save_origins(sites)
-    except FormError as exc:
-        flash(str(exc), "error")
-    else:
-        flash("Allowed origins saved.")
-    return redirect(url_for(".access"))
+def allowed_origins():
+    return [row[0] for row in database().execute("SELECT origin FROM api_origins ORDER BY origin")]
 
 
 def save_origins(sites):

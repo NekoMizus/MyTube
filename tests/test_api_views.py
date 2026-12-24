@@ -3,12 +3,53 @@ from unittest.mock import patch
 
 from app import create_api_app
 from src.accounts import database
-from support import csrf, login
+from support import AppTest, credentials, csrf, login
 from test_api_sessions import ROOT, SessionTest
+from test_channels import page_data
 
 VIDEO = "11111111111"
 WATCH = "/watch/" + VIDEO
 CHANNEL = "UC" + "b" * 22
+
+
+class HeadlessTest(AppTest):
+    factory = staticmethod(create_api_app)
+
+    def test_first_run_from_setup_to_playback_without_a_website(self):
+        self.assertEqual(set(self.app.blueprints), {"api"})
+        self.assertIsNone(self.app.static_folder)
+        self.assertIsNone(self.app.template_folder)
+        device = self.app.test_client(use_cookies=False)
+        self.assertEqual(device.get(ROOT + "/info").json["signup"], "setup")
+        setup = dict(credentials("admin"), mode="setup", device="Test tablet")
+        session = device.post(ROOT + "/auth/signup", json=setup)
+        self.assertEqual(session.status_code, 201)
+        self.assertNotIn("Set-Cookie", session.headers)
+        headers = {"Authorization": "Bearer " + session.json["token"]}
+        self.assertTrue(device.get(ROOT + "/me", headers=headers).json["admin"])
+        self.assertEqual(device.get(ROOT + "/admin/signups", headers=headers).json["signup"], "closed")
+        self.assertEqual(device.post(ROOT + "/auth/signup", json=setup).status_code, 403)
+        self.assertEqual(device.get(ROOT + "/home", headers=headers).json["videos"], [])
+
+        def download(folder):
+            folder.mkdir()
+            (folder / (folder.name + ".webm")).write_bytes(b"media")
+            (folder / (folder.name + ".info.json")).write_text('{"title":"From API"}')
+
+        worker = self.app.extensions["downloads"]
+        with patch("app.download", download), patch.object(worker, "start", side_effect=worker.drain):
+            queued = device.post(ROOT + "/downloads", headers=headers, json={"kind": "video", "video_id": VIDEO})
+        self.assertEqual(queued.status_code, 202)
+        self.assertEqual(device.get(queued.location, headers=headers).json["state"], "done")
+        detail = device.get(ROOT + WATCH, headers=headers).json
+        self.assertEqual(detail["video"]["title"], "From API")
+        link = detail["sources"][0]["url"]
+        self.assertTrue(link.startswith(ROOT + "/media/"))
+        with device.get(link, headers={"Range": "bytes=0-1"}) as media:
+            self.assertEqual(media.data, b"me")
+        self.assertEqual(device.get(ROOT + "/me/export", headers=headers).json["account"]["username"], "admin")
+        self.assertEqual(device.post(ROOT + "/auth/logout", headers=headers).status_code, 204)
+        self.assertEqual(device.get(link).status_code, 401)
 
 
 class ViewsTest(SessionTest):
@@ -29,12 +70,14 @@ class ViewsTest(SessionTest):
 
     def test_backend_has_no_website_or_cookie_access(self):
         for rule in self.backend.url_map.iter_rules():
-            self.assertTrue(rule.build_only or rule.rule.startswith(ROOT + "/"), rule)
+            self.assertTrue(rule.rule.startswith(ROOT + "/"), rule)
         for path in ("/", "/login", "/watch", "/settings", "/api/docs", "/static/ui.js", "/playlist"):
             result = self.remote.get(path)
             self.assertEqual(result.status_code, 404)
             self.assertTrue(result.is_json)
-        self.assertEqual(self.get("/openapi.json", {}).status_code, 200)
+        api_spec = self.get("/openapi.json", {})
+        self.assertEqual(api_spec.status_code, 200)
+        self.assertEqual(api_spec.json, self.client.get(ROOT + "/openapi.json").json)
         login(self.client, "owner")
         same = self.backend.test_client()
         token = csrf(self.client)
@@ -47,6 +90,37 @@ class ViewsTest(SessionTest):
         self.assertEqual(self.client.get("/").status_code, 200)
         self.assertEqual(self.client.get("/api/docs").status_code, 200)
         self.assertEqual(self.login("owner").status_code, 200)
+
+    def test_share_links_and_api_assets_respect_the_mount_point(self):
+        playlist = self.send("/playlists", {"title": "Mine", "video_id": VIDEO}).json["id"]
+        data = self.remote.get(ROOT + WATCH + "?list=" + playlist, headers=self.headers,
+                               environ_overrides={"SCRIPT_NAME": "/mytube"}).json
+        self.assertEqual(data["video"]["url"], "/mytube/watch?v=" + VIDEO)
+        self.assertEqual(data["playlist"]["url"], "/mytube/playlist?p=" + playlist)
+        self.assertTrue(data["playlist"]["items"][0]["url"].startswith(
+            "/mytube/watch?v=" + VIDEO + "&list=" + playlist + "&entry="))
+        self.assertTrue(data["sources"][0]["url"].startswith("/mytube" + ROOT + "/media/"))
+
+    def test_website_and_standalone_clients_get_the_same_views(self):
+        def normalize(value):
+            # Browser markup uses cookies. A standalone client gets a signed URL for the same file.
+            if isinstance(value, str) and value.startswith(ROOT + "/media/"):
+                return value.removeprefix(ROOT).partition("?")[0]
+            if isinstance(value, dict):
+                return {key: normalize(item) for key, item in value.items()}
+            if isinstance(value, list):
+                return [normalize(item) for item in value]
+            return value
+
+        login(self.client, "owner")
+        for path, endpoint, name in (("/", "/home", "home"), ("/watch?v=" + VIDEO, WATCH, "watch"),
+                                     ("/shorts/" + VIDEO, "/shorts?v=" + VIDEO, "home")):
+            with self.subTest(path=path):
+                html = self.client.get(path)
+                snapshot = self.get(endpoint).json
+                self.assertEqual(snapshot["settings"], page_data(html, "recommendation"))
+                for key, value in page_data(html, name).items():
+                    self.assertEqual(normalize(snapshot[key]), value, key)
 
     def test_complete_snapshots_and_signed_assets(self):
         self.assertEqual(self.get("/navigation").json["first"], VIDEO)

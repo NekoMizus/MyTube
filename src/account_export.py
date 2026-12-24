@@ -3,9 +3,9 @@
 from datetime import datetime, timezone
 import json
 
-from flask import g
+from flask import Response, abort, g
 
-from .accounts import PERMISSIONS
+from .accounts import PERMISSIONS, database, load_account
 from .rules import policy_values, saved_preferences
 from .search import search_layout
 
@@ -93,3 +93,16 @@ def account_data(db):
         "downloads": list(downloads(db, uid)),
         "activity": rows("SELECT created, kind, action, status FROM events WHERE user_id = ? ORDER BY id"),
     }
+
+
+def export_account():
+    # Read a single snapshot, including the session and current permissions.
+    with database() as db:
+        db.execute("BEGIN")
+        load_account()
+        if not g.user:
+            abort(401)
+        data = account_data(db)
+    response = Response(json.dumps(data, ensure_ascii=False, indent=2), mimetype="application/json")
+    response.headers.set("Content-Disposition", "attachment", filename="mytube-account.json")
+    return response

@@ -11,6 +11,7 @@ from .accounts import database
 from .catalog import normalize_info, text
 from .channels import IMAGE_URL
 from .library import card, search_library
+from .links import watch_link
 from .providers import metadata, youtube_js
 from .sources import NICO_ID, YOUTUBE_ID, remote_thumbnail
 
@@ -145,7 +146,7 @@ def source_cards(entries, source):
         item = {field: info[field] for field in ("channel_id", "uploader_id", "channel_is_verified",
                                                  "duration", "timestamp", "view_count") if info.get(field) is not None}
         item.update(id=key, title=info.get("title") or key, channel=channel or SOURCES[source],
-                    unknown_channel=not channel, thumbnail=thumb, local=False, url=url_for("watch", v=key))
+                    unknown_channel=not channel, thumbnail=thumb, local=False, url=watch_link(key))
         if info.get("is_short"):
             item["is_short"] = True
         items[key] = item

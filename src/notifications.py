@@ -2,12 +2,13 @@
 
 from threading import Event, Thread
 
-from flask import Blueprint, abort, current_app, g, request, url_for
+from flask import Blueprint, abort, current_app, g, request
 
 from .accounts import FormError, database, purge_expired_accounts, transaction
 from .channels import channel_url, record_uploads
 from .jobs import enqueue, permitted
 from .library import video_thumbnail
+from .links import watch_link
 
 notifications = Blueprint("notifications", __name__)
 
@@ -90,7 +91,7 @@ def inbox(*, mark_read=False):
         if rows and mark_read:
             db.execute("UPDATE channel_bells SET seen = max(seen, ?) WHERE user_id = ?", (rows[0]["id"], uid))
     videos = [{"id": row["video_id"], "local": bool(row["original"]),
-               "url": url_for("watch", v=row["video_id"]), "title": row["title"] or row["video_id"],
+               "url": watch_link(row["video_id"]), "title": row["title"] or row["video_id"],
                "thumbnail": video_thumbnail(row["video_id"], row),
                "channel": row["channel"], "timestamp": row["timestamp"], "unread": bool(row["unread"])}
               for row in rows]

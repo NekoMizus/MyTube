@@ -6,7 +6,8 @@
 
 MyTube is a local video library and player for YouTube and Nico. Browse
 channels, make playlists and tune your recommendations. MyTube uses
-yt-dlp to download a video when you open it.
+yt-dlp to download a video when you open it. The built-in website and
+other clients share a [versioned API](docs/api.md).
 
 ## Setup
 
@@ -20,6 +21,10 @@ python -m pip install -r requirements.txt
 npm ci --ignore-scripts
 python app.py
 ```
+
+To serve only the API, use `python -m flask --app app:create_api_app run`
+in place of the last command. Follow the [first-party sign-in guide](docs/api.md#sign-in-from-a-trusted-frontend)
+to set up an account without the website.
 
 Open [Home](http://127.0.0.1:5000/) locally and create the first account.
 It is the only admin, and its credentials are locked. Save the password

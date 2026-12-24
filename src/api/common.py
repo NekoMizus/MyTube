@@ -2,14 +2,13 @@
 
 import math
 import re
-import secrets
 from http import HTTPStatus
 from itertools import islice
 
-from flask import Blueprint, abort, current_app, g, request, session, url_for
+from flask import Blueprint, abort, current_app, g, request, url_for
 from itsdangerous import BadData, URLSafeTimedSerializer
 
-from ..accounts import FormError, database, digest, load_account
+from ..accounts import FormError, check_csrf, database, digest, load_account
 from .access import available_scopes
 
 api = Blueprint("api", __name__, url_prefix="/api")
@@ -71,9 +70,9 @@ def website_session():
     token = request.headers.get("X-CSRF-Token")
     if token is None:
         return False
-    if (current_app.config["API_ONLY"] or "Authorization" in request.headers or not token
-            or not secrets.compare_digest(token.encode(), session.get("csrf", "").encode())):
+    if current_app.config["API_ONLY"] or "Authorization" in request.headers:
         abort(403)
+    check_csrf(token)
     return True
 
 

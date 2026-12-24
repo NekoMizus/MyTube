@@ -5,6 +5,7 @@ from flask import abort, flash, g, redirect, render_template, request, url_for
 from .accounts import FormError, database, transaction
 from .admin import admin, saved
 from .library import VISIBLE_CARDS, cached_image, card, sync_library
+from .links import channel_link
 from .sources import VIDEO_ID
 
 PAGE_SIZE = 25
@@ -72,7 +73,7 @@ def comparison_cards(db, reports, kind):
         FROM channels c WHERE c.id IN ({marks})
     """, (True, *keys)):
         key = row["id"]
-        cards[key] = dict(row, title=row["name"], url=url_for("home", channel=key),
+        cards[key] = dict(row, title=row["name"], url=channel_link(key),
                           thumbnail=cached_image(key) if row["avatar"] else None)
     return cards
 
