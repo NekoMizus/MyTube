@@ -1,0 +1,88 @@
+import { submitWithApi } from './client.js';
+
+for (const form of document.querySelectorAll('form[data-report]')) {
+  submitWithApi(form, fields => ({
+    path:'/admin/duplicates/' + form.dataset.report, method:'POST', json:Object.fromEntries(fields)
+  }));
+}
+
+const signup = document.querySelector('#signup-policy');
+if (signup) submitWithApi(signup, fields => ({
+  path:'/admin/signups', method:'PUT', message:'Signup settings saved.',
+  json:{signup:fields.get('signup'), default_category:Number(fields.get('category'))}
+}));
+
+function setupRevoke(form) {
+  submitWithApi(form, () => ({
+    path:'/admin/invites/' + form.dataset.invite, method:'DELETE', message:'Invite revoked.'
+  }));
+}
+for (const form of document.querySelectorAll('form[data-invite]')) setupRevoke(form);
+
+const invite = document.querySelector('#create-invite');
+if (invite) {
+  submitWithApi(invite, () => ({path:'/admin/invites', method:'POST'}), ({id, code, expires}) => {
+    const secret = document.querySelector('#invites .new-code');
+    const row = document.querySelector('#invite-row').content.cloneNode(true);
+    row.querySelector('strong').textContent = 'Invite #' + id;
+    row.querySelector('p').textContent = 'Expires ' + expires + ' UTC';
+    const form = row.querySelector('form');
+    form.dataset.invite = id;
+    setupRevoke(form);
+    secret.after(row);
+    secret.querySelector('label span').textContent = 'Code for invite #' + id;
+    secret.querySelector('[role=status]').textContent = 'Save this code now. You won’t see it again.';
+    const field = secret.querySelector('input');
+    field.value = code;
+    secret.hidden = false;
+    field.focus();
+  });
+}
+
+for (const form of document.querySelectorAll('form[data-request]')) {
+  submitWithApi(form, fields => ({
+    path:'/admin/requests/' + form.dataset.request, method:'POST', json:Object.fromEntries(fields),
+    message:fields.get('decision') === 'approve' ? 'Account created.' : 'Request rejected.'
+  }));
+}
+
+const member = document.querySelector('form[data-member]');
+if (member) submitWithApi(member, fields => {
+  const {category, ...values} = Object.fromEntries(fields);
+  const category_id = Number(category);
+  const next = '/settings/users';
+  const id = member.dataset.member;
+  if (id) return {
+    path:'/admin/users/' + id, method:'PATCH', json:{category_id, overrides:values},
+    next, message:'User permissions saved.'
+  };
+  return {path:'/admin/users', method:'POST', json:{category_id, ...values}, next, message:'Account created.'};
+});
+
+const category = document.querySelector('form[data-category]');
+if (category) submitWithApi(category, fields => {
+  const permissions = {};
+  for (const input of category.querySelectorAll('input[type=checkbox]')) {
+    permissions[input.name] = fields.has(input.name);
+  }
+  const id = category.dataset.category;
+  return {
+    path:'/admin/categories' + (id ? '/' + id : ''), method:id ? 'PUT' : 'POST',
+    json:{name:fields.get('name'), permissions}, next:'/settings/categories', message:'Category saved.'
+  };
+});
+
+const remove = document.querySelector('form[data-delete-category]');
+if (remove) submitWithApi(remove, () => ({
+  path:'/admin/categories/' + remove.dataset.deleteCategory, method:'DELETE',
+  next:'/settings/categories', message:'Category deleted.'
+}));
+
+const css = document.querySelector('#css-policy');
+if (css) submitWithApi(css, fields => {
+  const enabled = fields.get('enabled') === '1';
+  return {
+    path:'/admin/custom-css', method:'PUT', json:{enabled},
+    message:enabled ? 'Custom CSS enabled.' : 'Custom CSS disabled for everyone.'
+  };
+});

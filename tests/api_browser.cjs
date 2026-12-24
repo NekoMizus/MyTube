@@ -9,6 +9,15 @@ async function checkWidths(page) {
   }
 }
 
+async function save(page, button, endpoint, expected = 204) {
+  const [response] = await Promise.all([
+    page.waitForResponse(root + '/api/v1' + endpoint),
+    page.waitForEvent('load'),
+    page.click(button)
+  ]);
+  assert.equal(response.status(), expected);
+}
+
 async function run() {
   const browser = await chromium.launch();
   const errors = [];
@@ -68,19 +77,39 @@ async function run() {
     assert.equal((await alerts).status(), 200);
     await settings.goto(root + '/settings/algorithm?scope=category:1');
     await settings.selectOption('[name=enabled_completion]', 'allow');
-    const policy = settings.waitForResponse(response => response.url().includes('/api/v1/admin/recommendations'));
-    await settings.click('.save-rules button');
-    assert.equal((await policy).status(), 204);
-    await settings.waitForEvent('load');
+    await save(settings, '.save-rules button', '/admin/recommendations?scope=category%3A1');
     await settings.goto(root + '/settings/recommendations');
     await settings.fill('[name=page_size]', '42');
     await settings.selectOption('[name=block_shorts_mode]', 'latest');
-    const preferences = settings.waitForResponse(root + '/api/v1/me/recommendations');
-    await settings.click('.save-rules button');
-    assert.equal((await preferences).status(), 204);
-    await settings.waitForEvent('load');
+    await save(settings, '.save-rules button', '/me/recommendations');
     assert.equal(await settings.inputValue('[name=block_shorts_mode]'), 'latest');
     assert.equal(await settings.inputValue('[name=page_size]'), '42');
+    await settings.goto(root + '/settings/signups');
+    await settings.check('[name=signup][value=invite]');
+    await save(settings, '#signup-policy button', '/admin/signups');
+    await settings.click('#create-invite button');
+    await settings.waitForSelector('#invite-code:visible');
+    assert.ok((await settings.inputValue('#invite-code')).length >= 20);
+    await save(settings, '[data-invite] button', '/admin/invites/1');
+    assert.equal(await settings.locator('[data-invite]').count(), 0);
+    await settings.goto(root + '/settings/categories/new');
+    await settings.fill('input[name=name]', 'Mobile');
+    await settings.check('input[name=watch]');
+    await save(settings, 'form[data-category] .primary', '/admin/categories', 201);
+    await settings.waitForSelector('text=Category saved.');
+    await settings.click('[aria-label="Edit Mobile"]');
+    await settings.check('input[name=download]');
+    await save(settings, 'form[data-category] .primary', '/admin/categories/2');
+    await settings.goto(root + '/settings/users/new');
+    await settings.fill('input[name=username]', 'viewer');
+    await settings.fill('input[name=password]', 'test password 123');
+    await settings.fill('input[name=confirm]', 'test password 123');
+    await settings.selectOption('select[name=category]', {label:'Mobile'});
+    await save(settings, 'form[data-member] .primary', '/admin/users', 201);
+    await settings.click('[aria-label="Edit viewer"]');
+    await settings.selectOption('[name=download]', 'deny');
+    await save(settings, 'form[data-member] .primary', '/admin/users/2');
+    await settings.waitForSelector('text=Custom permissions');
     await settings.goto(root + '/settings/api');
     await settings.fill('[name=origins]', ui);
     await settings.getByText('Save origins').click();

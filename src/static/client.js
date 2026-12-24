@@ -9,7 +9,7 @@ export function api(path, {method = 'GET', json, signal, keepalive} = {}) {
 }
 
 // Keep the form's action for browsers without JavaScript. Build the JSON before disabling controls.
-export function submitWithApi(form, operation, success = () => location.reload()) {
+export function submitWithApi(form, operation, success = saved) {
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (form.ariaBusy === 'true') return;
@@ -42,4 +42,28 @@ export function submitWithApi(form, operation, success = () => location.reload()
     message.dataset.apiError = '';
     form.append(message);
   });
+}
+
+function saved(data, {next, message}) {
+  if (message) {
+    try {
+      sessionStorage.setItem('mytube:notice', JSON.stringify({page:next || location.pathname, message}));
+    } catch { /* Navigation still works with browser storage disabled. */ }
+  }
+  if (next) location.assign(next);
+  else location.reload();
+}
+
+export function showNotice() {
+  let notice;
+  try {
+    notice = JSON.parse(sessionStorage.getItem('mytube:notice'));
+    sessionStorage.removeItem('mytube:notice');
+  } catch { return; }
+  if (notice?.page !== location.pathname) return;
+  const status = document.createElement('p');
+  status.setAttribute('role', 'status');
+  status.className = 'notice';
+  status.textContent = notice.message;
+  document.querySelector('.settings .title-row')?.after(status);
 }

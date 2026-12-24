@@ -364,3 +364,35 @@ progress. On 403 stop sending and reload settings.
 
 `DELETE /telemetry/{rule}` clears recorded data and rotates its revision.
 Use `all` in place of a rule to clear every sample.
+
+## Administer accounts
+
+All `/admin` routes require a full administrator session. A scoped token
+owned by the administrator cannot use them. List endpoints support
+`limit` and `offset` unless noted.
+
+| Endpoint | Use |
+|---|---|
+| `GET` and `PUT /admin/signups` | Read available modes or set both `signup` and `default_category`. |
+| `GET` and `POST /admin/invites` | List active invitations or create one in invite mode. Only creation returns the code. |
+| `DELETE /admin/invites/{invite_id}` | Revoke an invitation. |
+| `GET /admin/requests` | List pending signup requests. |
+| `POST /admin/requests/{request_id}` | Send a `decision` of `approve` or `reject`. Approval requires approval mode. |
+| `GET` and `POST /admin/users` | List accounts or create one with `username`, `password`, `confirm` and `category_id`. |
+| `GET` and `PATCH /admin/users/{user_id}` | Read a member or change their category and individual overrides. User 1 is locked. |
+| `GET` and `POST /admin/categories` | Read the available permissions and categories or create a category. |
+| `PUT` and `DELETE /admin/categories/{category_id}` | Replace a category or remove an unused one. |
+| `PUT /admin/custom-css` | Send an `enabled` boolean to set the site-wide policy. |
+| `GET /admin/logs` | Filter by `actor` ID and repeated `kind`. Pass the returned `before` cursor to load older events. |
+
+Category writes take a `name` and a `permissions` object with a boolean
+for each permission. Member changes can be partial. For example, this
+request gives one member download access and restores the category
+default for comments.
+
+```json
+{"overrides": {"download": "allow", "comments": "inherit"}}
+```
+
+Use `deny` to block a permission. See [accounts](accounts.md) for how
+effective permissions change when a category or a site policy changes.

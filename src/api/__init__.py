@@ -6,7 +6,7 @@ import re
 from werkzeug.exceptions import HTTPException
 
 from .common import api, cors, http_error
-from . import catalog, community, downloads, identity, playlists, recommendations, schema, views
+from . import admin, catalog, community, downloads, identity, playlists, recommendations, schema, views
 
 
 def redact_query(record):

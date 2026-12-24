@@ -31,14 +31,15 @@ def record(kind, action, *, user_id=None, status=None, detail=None):
 def log_request(response):
     endpoint = request.endpoint
     status = response.status_code
-    if endpoint in ("static", "api.job_availability", "api.notification_count", "api.signals", "recommendations.signals", "notifications.notification_summary", "jobs.availability"):
+    if endpoint in ("static", "api.job_availability", "api.notification_count", "api.signals",
+                    "recommendations.signals", "notifications.notification_summary", "jobs.availability"):
         return response
     if status >= 500:
         kind = "error"
     elif status >= 400:
         kind = "access"
-    elif endpoint in ("api.media", "api.job", "api.chat", "media", "chat_replay", "sponsors", "channels.thumbnail", "admin.logs",
-                      "jobs.status", "auth.custom_css"):
+    elif endpoint in ("api.media", "api.logs", "api.sponsors", "api.job", "api.chat", "media", "chat_replay",
+                      "sponsors", "channels.thumbnail", "admin.logs", "jobs.status", "auth.custom_css"):
         return response
     elif request.blueprint == "admin" or request.path.startswith("/api/v1/admin/"):
         kind = "admin"
@@ -53,7 +54,7 @@ def log_request(response):
     detail = None
     if endpoint == "auth.login" and request.method == "POST" and status == 200:
         detail = "Sign-in failed"
-    elif request.blueprint == "admin" and request.view_args:
+    elif kind == "admin" and request.view_args:
         detail = ", ".join(f"{key} {value}" for key, value in request.view_args.items()
                            if type(value) is int)
     record(kind, f"{request.method} {endpoint or 'unknown route'}", user_id=uid, status=status, detail=detail)

@@ -1,21 +1,13 @@
 """Admin-only signup policy, requests, invitations and permissions."""
 
-import secrets
 import sqlite3
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
-from .accounts import (PERMISSIONS, FormError, category_id, create_account, database,
-                       digest, settings, transaction)
-from .rules import pause_unavailable
+from . import administration as manage
+from .accounts import PERMISSIONS, FormError, create_account, database, settings, transaction
 
 admin = Blueprint("admin", __name__, url_prefix="/settings")
-MODES = {
-    "open": ("Open signups", "Anyone can create an account and sign in immediately.", "globe"),
-    "approval": ("Closed signups", "Anyone can apply. You approve each request before an account is created.", "users"),
-    "invite": ("Invite only", "A single-use invite code is required to sign up.", "ticket"),
-    "closed": ("Closed", "Only you can create accounts from the Users page.", "lock"),
-}
 
 
 @admin.before_request
@@ -28,10 +20,7 @@ def require_admin():
 def admin_context():
     return {"permissions": PERMISSIONS, "policy": settings(),
             "request_count": database().execute("SELECT count(*) FROM requests").fetchone()[0],
-            "categories": database().execute("""
-                SELECT c.*, count(u.id) AS members FROM categories c
-                LEFT JOIN users u ON u.category_id = c.id GROUP BY c.id ORDER BY c.name
-            """).fetchall()}
+            "categories": manage.categories().fetchall()}
 
 
 def saved(endpoint, message):
@@ -40,22 +29,15 @@ def saved(endpoint, message):
 
 
 def signup_page(error=None, code=None, invite_id=None):
-    invites = database().execute("""
-        SELECT id, expires FROM invites WHERE expires > CURRENT_TIMESTAMP ORDER BY id DESC
-    """).fetchall()
-    return render_template("signups.html", modes=MODES, invites=invites, code=code, invite_id=invite_id, error=error)
+    invites = manage.active_invites().fetchall()
+    return render_template("signups.html", modes=manage.MODES, invites=invites, code=code, invite_id=invite_id, error=error)
 
 
 @admin.route("/signups", methods=["GET", "POST"])
 def signups():
     if request.method == "POST":
-        mode = request.form.get("signup")
-        if mode not in MODES:
-            abort(400)
         try:
-            with transaction() as db:
-                category = category_id(request.form.get("category"))
-                db.execute("UPDATE settings SET signup = ?, default_category = ?", (mode, category))
+            manage.save_signups(request.form.get("signup"), request.form.get("category"))
         except FormError as exc:
             return signup_page(error=str(exc))
         return saved("signups", "Signup settings saved.")
@@ -64,52 +46,27 @@ def signups():
 
 @admin.post("/invites")
 def invite():
-    code = secrets.token_urlsafe(18)
-    with transaction() as db:
-        if settings()["signup"] != "invite":
-            abort(403)
-        db.execute("DELETE FROM invites WHERE expires <= CURRENT_TIMESTAMP")
-        invite_id = db.execute("INSERT INTO invites (digest) VALUES (?)", (digest(code),)).lastrowid
-    return signup_page(code=code, invite_id=invite_id)
+    result = manage.create_invite()
+    return signup_page(code=result["code"], invite_id=result["id"])
 
 
 @admin.post("/invites/<int:invite_id>/revoke")
 def revoke(invite_id):
-    with database() as db:
-        if not db.execute("DELETE FROM invites WHERE id = ?", (invite_id,)).rowcount:
-            abort(404)
+    manage.revoke_invite(invite_id)
     return saved("signups", "Invite revoked.")
 
 
 @admin.get("/users")
 def users():
-    db = database()
-    members = db.execute("""
-        SELECT u.id, u.username, c.name AS category,
-               u.watch IS NOT NULL OR u.download IS NOT NULL OR u.comments IS NOT NULL
-                   OR u.custom_css IS NOT NULL AS custom
-        FROM users u LEFT JOIN categories c ON u.category_id = c.id ORDER BY u.id != 1, u.username
-    """).fetchall()
-    pending = db.execute("SELECT id, username, created FROM requests ORDER BY id").fetchall()
+    members = manage.members().fetchall()
+    pending = manage.pending_requests().fetchall()
     return render_template("users.html", members=members, pending=pending)
 
 
 @admin.post("/requests/<int:request_id>")
 def review(request_id):
     decision = request.form.get("decision")
-    if decision not in ("approve", "reject"):
-        abort(400)
-    with transaction() as db:
-        if decision == "approve":
-            policy = settings()
-            if policy["signup"] != "approval":
-                abort(403)
-            db.execute("""
-                INSERT INTO users (username, password_hash, category_id)
-                SELECT username, password_hash, ? FROM requests WHERE id = ?
-            """, (policy["default_category"], request_id))
-        if not db.execute("DELETE FROM requests WHERE id = ?", (request_id,)).rowcount:
-            abort(404)
+    manage.decide_request(request_id, decision)
     return saved("users", "Account created." if decision == "approve" else "Request rejected.")
 
 
@@ -130,30 +87,15 @@ def new_user():
 def edit_user(user_id):
     if user_id == 1:
         abort(403)
-    member = database().execute("""
-        SELECT username, category_id, watch, download, comments, custom_css FROM users WHERE id = ?
-    """, (user_id,)).fetchone()
-    if not member:
-        abort(404)
+    member = manage.member(user_id)
     error = None
     if request.method == "POST":
-        choices = {"inherit": None, "allow": 1, "deny": 0}
         try:
-            overrides = {key: choices[request.form[key]] for key in PERMISSIONS if key in request.form}
-            # Forms opened before the CSS permission was added omit its selector.
-            overrides.setdefault("custom_css", member["custom_css"])
-            if overrides.keys() != PERMISSIONS.keys():
+            overrides = {key: request.form[key] for key in PERMISSIONS if key in request.form}
+            # Old forms may omit the CSS override.
+            if PERMISSIONS.keys() - {"custom_css"} - overrides.keys():
                 abort(400)
-            with transaction() as db:
-                overrides.update(category=category_id(request.form.get("category")), user_id=user_id)
-                db.execute("""
-                    UPDATE users SET category_id = :category, watch = :watch, download = :download,
-                        comments = :comments, custom_css = :custom_css
-                    WHERE id = :user_id AND id != 1
-                """, overrides)
-                pause_unavailable(db)
-        except KeyError:
-            abort(400)
+            manage.update_member(user_id, request.form.get("category", ""), overrides)
         except FormError as exc:
             error = str(exc)
         else:
@@ -171,8 +113,7 @@ def css_policy():
     enabled = request.form.get("enabled")
     if enabled not in ("0", "1"):
         abort(400)
-    with database() as db:
-        db.execute("UPDATE settings SET custom_css = ? WHERE id = 1", (int(enabled),))
+    manage.save_css_policy(int(enabled))
     return saved("categories", "Custom CSS enabled." if enabled == "1" else "Custom CSS disabled for everyone.")
 
 
@@ -187,44 +128,21 @@ def edit_category(category=None):
             abort(404)
     error = None
     if request.method == "POST":
-        name = request.form.get("name", "").strip()
-        values = {key: key in request.form for key in PERMISSIONS}
-        values.update(name=name, category=category)
-        if not 1 <= len(name) <= 40:
-            error = "Use 1 to 40 characters for the category name."
-        elif name.casefold() == "admin":
-            error = "Admin is reserved for the first account."
+        try:
+            manage.save_category(category, request.form.get("name", ""), {k: k in request.form for k in PERMISSIONS})
+        except FormError as exc:
+            error = str(exc)
         else:
-            try:
-                with db:
-                    if current:
-                        changed = db.execute("""
-                            UPDATE categories SET name = :name, watch = :watch, download = :download,
-                                comments = :comments, custom_css = :custom_css WHERE id = :category
-                        """, values)
-                        if not changed.rowcount:
-                            abort(404)
-                        pause_unavailable(db)
-                    else:
-                        db.execute("""
-                            INSERT INTO categories (name, watch, download, comments, custom_css)
-                            VALUES (:name, :watch, :download, :comments, :custom_css)
-                        """, values)
-            except sqlite3.IntegrityError:
-                error = "That category name is already in use."
-            else:
-                return saved("categories", "Category saved.")
+            return saved("categories", "Category saved.")
     return render_template("category.html", category=current, error=error)
 
 
 @admin.post("/categories/<int:category>/delete")
 def delete_category(category):
     try:
-        with database() as db:
-            if not db.execute("DELETE FROM categories WHERE id = ?", (category,)).rowcount:
-                abort(404)
-    except sqlite3.IntegrityError:
-        flash("Reassign users and change the default before deleting a category in use.", "error")
+        manage.delete_category(category)
+    except FormError as exc:
+        flash(str(exc), "error")
         return redirect(url_for("admin.categories"))
     return saved("categories", "Category deleted.")
 
@@ -236,18 +154,8 @@ def logs():
     selected = set(request.args.getlist("kind")) & KINDS.keys() if "filter" in request.args else set(KINDS)
     before = request.args.get("before", type=int)
     actor = request.args.get("actor", type=int)
-    if any(value is not None and not 0 < value < 2**63 for value in (before, actor)):
-        abort(400)
-    db = database()
-    users = db.execute("SELECT id, username FROM users ORDER BY username").fetchall()
-    marks = ",".join("?" for _ in selected)
-    events = db.execute(f"""
-        SELECT e.id, created, kind, username, action, status, detail
-        FROM events e LEFT JOIN users u ON u.id = e.user_id
-        WHERE kind IN ({marks}) AND (? IS NULL OR e.user_id = ?)
-              AND (? IS NULL OR e.id < ?)
-        ORDER BY e.id DESC LIMIT 101
-    """, (*selected, actor, actor, before, before)).fetchall() if selected else []
+    users = database().execute("SELECT id, username FROM users ORDER BY username").fetchall()
+    events = manage.activity(selected, actor, before, 100)
     older = url_for("admin.logs", filter=1, kind=sorted(selected), actor=actor,
                     before=events[99]["id"]) if len(events) > 100 else None
     return render_template("logs.html", events=events[:100], kinds=KINDS, selected=selected,

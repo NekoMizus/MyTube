@@ -108,12 +108,14 @@ def response(schema, description="Success"):
 
 def document():
     paths = {}
+    ids = ("job_id", "entry_id", "token_id", "report_id", "request_id", "invite_id", "user_id", "category_id")
+    parameters = dict.fromkeys(ids, integer)
+    parameters["provider"] = provider
 
     def route(path, summary, output, *, method="get", query=None, scope="library:read",
               status=200, payload=None, example=None, note=""):
         params = [{"name": part[1:-1], "in": "path", "required": True,
-                   "schema": integer if part in ("{job_id}", "{entry_id}", "{token_id}", "{report_id}") else
-                   provider if part == "{provider}" else string}
+                   "schema": parameters.get(part[1:-1], string)}
                   for part in path.split("/") if part.startswith("{")]
         for name, schema in (query or {}).items():
             params.append({"in": "query", "name": name, "required": name == "q", "schema": schema})
@@ -134,6 +136,7 @@ def document():
     view_routes(route)
     community_routes(route)
     recommendation_routes(route)
+    admin_routes(route)
     route("/videos", "Browse videos", collection(ref("Video")), query=dict(paging, **filters, channel=string))
     base = "/videos/{video_id}"
     route(base, "Get a video", {"allOf": [ref("Video"), obj(description=string, like_count=integer,
@@ -365,3 +368,50 @@ def recommendation_routes(route):
                    "signals": {"completion": {"revision": "from tracking", "value": 50}}})
     route("/telemetry/{rule}", "Clear a rule or all samples and invalidate prior revisions",
           None, scope=session, method="delete", status=204)
+
+
+def admin_routes(route):
+    def admin(path, summary, output=None, **options):
+        return route("/admin/" + path, summary, output, scope="admin session", **options)
+
+    permissions = ("watch", "download", "comments", "custom_css")
+    nullable_id = {"type": ["integer", "null"]}
+    overrides = obj(**dict.fromkeys(permissions, choice("inherit", "allow", "deny")))
+    user = obj(id=integer, username=string, admin=boolean, category_id=nullable_id, category=nullable, overrides=overrides)
+    policy = dict(obj(signup=choice("closed", "open", "invite", "approval"), default_category=integer),
+                  required=["signup", "default_category"])
+    admin("signups", "Get signup policy", obj(**policy["properties"], modes=mapping(obj(name=string, description=string))))
+    admin("signups", "Set signup policy", method="put", status=204, payload=policy,
+          example={"signup": "invite", "default_category": 1})
+    admin("invites", "List active invitations", collection(obj(id=integer, expires=string)), query=paging)
+    admin("invites", "Create a single-use invitation", obj(id=integer, code=string, expires=string),
+          method="post", status=201, note="Requires invite mode. Save the code now.")
+    admin("invites/{invite_id}", "Revoke an invitation", method="delete", status=204)
+    admin("requests", "List pending registrations", collection(obj(id=integer, username=string, created=string)), query=paging)
+    admin("requests/{request_id}", "Review a pending signup", method="post", status=204,
+          payload=dict(obj(decision=choice("approve", "reject")), required=["decision"]), example={"decision": "approve"})
+    admin("users", "List accounts", collection(user), query=paging)
+    admin("users/{user_id}", "Inspect a member and overrides", user)
+    member = dict(username=string, password=string, confirm=string, category_id=integer)
+    admin("users", "Create a member account", user, method="post", status=201,
+          payload=dict(obj(**member), required=list(member)),
+          example={"username": "", "password": "", "confirm": "", "category_id": 1})
+    admin("users/{user_id}", "Change category or selected overrides", method="patch", status=204,
+          payload=obj(category_id=integer, overrides=overrides), example={"overrides": {"watch": "inherit"}})
+    category = dict(obj(name=string, permissions=dict(obj(**dict.fromkeys(permissions, boolean)), required=list(permissions))),
+                    required=["name", "permissions"])
+    example = {"name": "Viewers", "permissions": {key: key == "watch" for key in permissions}}
+    listing = collection(obj(**category["properties"], id=integer, members=integer))
+    listing["properties"].update(custom_css=boolean, permissions=mapping(obj(label=string, description=string)))
+    admin("categories", "List categories and site-wide CSS policy", listing, query=paging)
+    admin("categories", "Create a category", obj(id=integer), method="post", status=201, payload=category, example=example)
+    admin("categories/{category_id}", "Replace category permissions", method="put", status=204,
+          payload=category, example=example)
+    admin("categories/{category_id}", "Delete an unused category", method="delete", status=204)
+    admin("custom-css", "Set site-wide custom CSS policy", method="put", status=204,
+          payload=dict(obj(enabled=boolean), required=["enabled"]), example={"enabled": True})
+    event = obj(id=integer, created=string, kind=string, user_id=nullable_id, username=nullable, action=string,
+                status=nullable_id, detail=nullable)
+    admin("logs", "Read activity events", obj(items=array(event), before=nullable_id, kinds=mapping(string)),
+          query=dict(kind=array(string), actor=integer, limit=dict(integer, minimum=1, maximum=100), before=integer),
+          note="Repeat kind to select areas. Pass the returned before cursor for older records.")

@@ -1,12 +1,8 @@
 import { setupRanking } from './preferences.js';
-import { api, submitWithApi } from './client.js';
+import { api, showNotice } from './client.js';
 import { browserData } from './storage.js';
 
-for (const form of document.querySelectorAll('form[data-report]')) {
-  submitWithApi(form, fields => ({
-    path:'/admin/duplicates/' + form.dataset.report, method:'POST', json:Object.fromEntries(fields)
-  }));
-}
+showNotice();
 
 const accountExport = document.querySelector('#account-export');
 if (accountExport) {

@@ -3,7 +3,7 @@
 {% set back = "Categories" %}
 {% set heading = "Edit category" if category else "Add category" %}
 {% block content %}
-<form method="post">
+<form method="post" data-category="{{ category.id if category else '' }}">
   {{ csrf() }}
   <label class="field">Category name
     <input name="name" required maxlength="40" autofocus value="{{ request.form.get('name', category.name if category else '') }}">
@@ -29,7 +29,7 @@
   {% if current.members %}
   <p>Move all users to another category before deleting this one.</p>
   {% else %}
-  <form method="post" action="{{ url_for('admin.delete_category', category=category.id) }}">
+  <form method="post" action="{{ url_for('admin.delete_category', category=category.id) }}" data-delete-category="{{ category.id }}">
     {{ csrf() }}
     <button class="pill danger">{{ icon("trash") }}Delete category</button>
   </form>

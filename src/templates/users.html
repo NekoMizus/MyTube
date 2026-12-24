@@ -12,7 +12,7 @@
   {% elif policy.signup != "approval" %}<p>Choose Closed signups on the <a href="{{ url_for('admin.signups') }}">Signups page</a> to approve requests.</p>
   {% else %}<p>Approved users join the default category.</p>{% endif %}
   {% for item in pending %}
-  <form method="post" action="{{ url_for('admin.review', request_id=item.id) }}" class="row">
+  <form method="post" action="{{ url_for('admin.review', request_id=item.id) }}" class="row" data-request="{{ item.id }}">
     {{ csrf() }}
     <div><strong>{{ item.username }}</strong><p>Requested {{ item.created }}</p></div>
     <div class="buttons">

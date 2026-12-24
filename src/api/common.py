@@ -105,6 +105,8 @@ def authenticate():
             abort(403)
     elif request.endpoint != "api.me" or "session" not in g.scopes:
         require("library:read")
+    if any(type(value) is int and value >= 2**63 for value in request.view_args.values()):
+        abort(404)
     g.media_signer = media_signer()
     g.media_link = media_link
 
@@ -180,7 +182,7 @@ def strings(*fields, required=None):
 
 def number(name, default, maximum, minimum=0):
     value = request.args.get(name, str(default))
-    if not re.fullmatch("[0-9]{1,10}", value) or not minimum <= int(value) <= maximum:
+    if not re.fullmatch("[0-9]{1,19}", value) or not minimum <= int(value) <= maximum:
         abort(400)
     return int(value)
 

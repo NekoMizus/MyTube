@@ -7,7 +7,7 @@
   {{ icon("users") }}{{ request_count }} pending {{ "request" if request_count == 1 else "requests" }}{{ icon("chevron") }}
 </a>
 {% endif %}
-<form method="post" action="{{ url_for('admin.signups') }}">
+<form method="post" action="{{ url_for('admin.signups') }}" id="signup-policy">
   {{ csrf() }}
   <fieldset class="modes">
     <legend>Choose who can join MyTube.</legend>
@@ -29,29 +29,31 @@
   <div class="row title-row">
     <h2>Invite codes</h2>
     {% if policy.signup == "invite" %}
-    <form action="{{ url_for('admin.invite', _anchor='invites') }}" method="post">
+    <form action="{{ url_for('admin.invite', _anchor='invites') }}" method="post" id="create-invite">
       {{ csrf() }}
       <button class="pill">{{ icon("plus") }}Create code</button>
     </form>
     {% endif %}
   </div>
   <p>Codes expire after 7 days and only work in invite-only mode.</p>
-  {% if code %}
-  <div class="new-code">
-    <label class="field">Code for invite #{{ invite_id }}<input readonly value="{{ code }}" id="invite-code" autofocus></label>
+  <div class="new-code" {% if not code %}hidden{% endif %}>
+    <label class="field"><span>Code for invite #{{ invite_id or '' }}</span>
+      <input readonly value="{{ code or '' }}" id="invite-code" autocomplete="off" {% if code %}autofocus{% endif %}>
+    </label>
     <button class="pill" type="button" id="copy-code" hidden>Copy</button>
     <small role="status">Save this code now. You won’t see it again.</small>
   </div>
-  {% endif %}
-  {% for invite in invites %}
+  {% macro invite_row(invite=None) %}
   <div class="row">
     <div><strong>Invite #{{ invite.id }}</strong><p>Expires {{ invite.expires }} UTC</p></div>
-    <form method="post" action="{{ url_for('admin.revoke', invite_id=invite.id) }}">
+    <form method="post" data-invite="{{ invite.id }}" {% if invite %}action="{{ url_for('admin.revoke', invite_id=invite.id) }}"{% endif %}>
       {{ csrf() }}
       <button class="pill">Revoke</button>
     </form>
   </div>
-  {% endfor %}
+  {% endmacro %}
+  <template id="invite-row">{{ invite_row() }}</template>
+  {% for invite in invites %}{{ invite_row(invite) }}{% endfor %}
 </section>
 {% endif %}
 {% endblock %}
