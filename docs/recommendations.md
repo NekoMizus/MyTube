@@ -103,6 +103,12 @@ points to move matches down. **Feed policy** lets the admin disable a rule
 or limit its range. Account, category and site limits all apply. If their
 ranges do not overlap, that rule is off.
 
+For discovery, raise **Low view count** under **Scoring rules** and save
+your preferences. It starts at 0 and works independently of **High view
+count** on Home and Watch. Videos earn full points at zero views, about
+half at 100 views and none at 10,000 views or more. Videos with an
+unknown view count earn no points from either rule.
+
 By default Home uses the 20 most recent plays and counts each liked
 video twice. Both settings can be set to zero. History, likes,
 subscriptions without [upload notifications](browsing.md#upload-notifications)

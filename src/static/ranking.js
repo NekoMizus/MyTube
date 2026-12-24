@@ -67,6 +67,7 @@ function metrics(item, now) {
   return {
     recency: 30 / (30 + days),
     views: strength(item.view_count, 1e9),
+    low_views: Number.isFinite(item.view_count) && item.view_count >= 0 ? 1 - strength(item.view_count, 1e4) : 0,
     like_count: strength(item.like_count, 1e7),
     like_ratio: item.view_count > 0 ? Math.min(1, (item.like_count || 0) / item.view_count) : 0,
     comments: strength(item.comment_count, 1e5),

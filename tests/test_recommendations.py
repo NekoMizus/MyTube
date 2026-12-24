@@ -125,6 +125,21 @@ class RecommendationTest(SignedInTest):
     def weights(self, client):
         return page_data(client.get("/"), "recommendation")["weights"]
 
+    def test_low_view_count_is_optional_and_independent_of_view_count(self):
+        self.assertEqual(self.weights(self.viewer)["low_views"], 0)
+        self.assertIn('name="low_views"', self.viewer.get(self.settings).text)
+        post(self.viewer, self.settings, low_views=6, views=2)
+        for path in ("/", "/watch?v=11111111111"):
+            settings = page_data(self.viewer.get(path), "recommendation")
+            self.assertEqual(settings["weights"]["low_views"], 6)
+            self.assertEqual(settings["weights"]["views"], 2)
+            self.assertEqual(settings["rule_labels"]["low_views"], "Low view count")
+        self.assertEqual(self.weights(self.client)["low_views"], 0)
+        post(self.client, "/settings/algorithm", enabled_low_views="deny")
+        weights = self.weights(self.viewer)
+        self.assertEqual(weights["low_views"], 0)
+        self.assertEqual(weights["views"], 2)
+
     def infinite_scroll(self, client, path="/"):
         settings = page_data(client.get(path), "recommendation")
         self.assertNotIn("infinite_scroll", settings["weights"])

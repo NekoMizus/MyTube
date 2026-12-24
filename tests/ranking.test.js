@@ -11,15 +11,35 @@ const other = {id:'other', title:'Learn piano', tags:['music'], channel_id:'musi
   like_count:2, comment_count:1, channel_follower_count:15, timestamp:now - 86400 * 365};
 const state = {history:['first','other'], liked:new Set(['other']), subscribed:new Set(['next']), partial:new Set(['next'])};
 
-for (const name of ['channel','keywords','tags','recency','views','like_count','like_ratio','comments','commenters',
+for (const name of ['channel','keywords','tags','recency','views','low_views','like_count','like_ratio','comments','commenters',
                     'subscribers','subscribed','duration','partial','unwatched','easy','playlists','next','novelty','velocity']) {
   test('Positive and negative weights for ' + name, () => {
-    const [best, worst] = name === 'novelty' ? [other, next] : [next, other];
+    const [best, worst] = ['novelty', 'low_views'].includes(name) ? [other, next] : [next, other];
     const current = ['subscribed', 'partial', 'unwatched'].includes(name) ? null : reference;
     assert.equal(rank([worst, best], {[name]:5}, state, current, now)[0], best);
     assert.equal(rank([best, worst], {[name]:-5}, state, current, now)[0], worst);
   });
 }
+
+test('Low view count rewards known small audiences independently of popularity on Home and Watch', () => {
+  const unseen = {id:'zero', view_count:0};
+  const small = {id:'small', view_count:100};
+  const popular = {id:'popular', view_count:1e9};
+  const items = [popular, small, unseen];
+  const weights = {views:1, low_views:4};
+  for (const current of [null, reference]) {
+    const {score} = createScorer(items, weights, state, current, now);
+    assert.deepEqual(rank(items, weights, state, current, now), [unseen, small, popular]);
+    assert.deepEqual(score(unseen).contributions, {low_views:4});
+    assert.deepEqual(score(popular).contributions, {views:1});
+    const {views, low_views} = score(small).contributions;
+    assert.equal(views, Math.log1p(100) / Math.log1p(1e9));
+    assert.ok(Math.abs(low_views - 2) < 0.01);
+    for (const view_count of [undefined, null, -1, 10000]) {
+      assert.equal(score({id:'other', view_count}).contributions.low_views, undefined);
+    }
+  }
+});
 
 test('Home combines the history window with independent likes and skips self-matches', () => {
   const alt = {id:'alt', channel_id:'music'};
