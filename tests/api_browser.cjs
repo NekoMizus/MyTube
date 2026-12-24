@@ -56,6 +56,46 @@ async function checkMember(browser, invite) {
   await member.close();
 }
 
+async function checkDeviceLogin(browser, settings) {
+  const device = await browser.newPage();
+  device.setDefaultTimeout(7000);
+  await device.route('https://**', route => route.abort());
+  await device.goto(ui);
+  for (const remote of [false, true]) {
+    await device.fill('#server', backend);
+    await device.selectOption('#method', 'session');
+    await device.fill('#username', 'owner');
+    await device.fill('#password', 'test password 123');
+    await checkWidths(device);
+    const login = device.waitForResponse(backend + '/api/v1/auth/login');
+    await device.click('#connect button');
+    assert.equal((await login).status(), 200);
+    await device.getByText('My local demo').click();
+    await device.waitForFunction(() => document.querySelector('video').currentTime > 0);
+    assert.equal(await device.inputValue('#password'), '');
+    assert.equal(await device.evaluate(() => localStorage.length + sessionStorage.length), 0);
+    assert.equal((await device.context().cookies()).length, 0);
+    const url = await device.evaluate(() => document.querySelector('video').src);
+    if (remote) {
+      await settings.goto(root + '/settings');
+      await settings.waitForSelector('text=Example web client');
+      const devices = await settings.locator('form[data-device]').count();
+      const row = '.row:has-text("Example web client") form[data-device]';
+      const id = await settings.getAttribute(row, 'data-device');
+      await save(settings, row + ' button', '/me/sessions/' + id);
+      await settings.waitForSelector('text=Device signed out.');
+      assert.equal(await settings.locator(row).count(), 0);
+      assert.equal(await settings.locator('form[data-device]').count(), devices - 1);
+    }
+    const ended = device.waitForResponse(backend + '/api/v1/auth/logout');
+    await device.click('#disconnect');
+    assert.equal((await ended).status(), remote ? 401 : 204);
+    await device.waitForSelector('#connect:visible');
+    assert.equal((await device.request.get(url)).status(), 401);
+  }
+  await device.close();
+}
+
 async function run() {
   const browser = await chromium.launch();
   const errors = [];
@@ -185,6 +225,8 @@ async function run() {
     await settings.goto(root + '/settings/api');
     await settings.fill('[name=origins]', ui);
     await save(settings, '#save-origins .primary', '/admin/origins');
+    await checkDeviceLogin(browser, settings);
+    await settings.goto(root + '/settings/api');
     await settings.fill('[name=name]', 'Library viewer');
     for (const scope of ['downloads:write', 'search:remote', 'playlists:write']) {
       await settings.check('[value="' + scope + '"]');

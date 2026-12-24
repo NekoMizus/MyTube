@@ -7,7 +7,7 @@ import re
 import secrets
 import sqlite3
 
-from flask import current_app, g, session
+from flask import abort, current_app, g, session
 from werkzeug.security import generate_password_hash
 
 PERMISSIONS = {
@@ -145,7 +145,7 @@ def load_account(*, token_user=None):
         g.permissions.discard("custom_css")
 
 
-def sign_in(user_id, verified_hash=None, deadline=None, *, native=False):
+def sign_in(user_id, verified_hash=None, deadline=None, *, native=False, device=None):
     token = ("ms_" if native else "") + secrets.token_urlsafe(32)
     with transaction() as db:
         # Never undo a deletion scheduled while the password was being verified.
@@ -158,7 +158,10 @@ def sign_in(user_id, verified_hash=None, deadline=None, *, native=False):
         if deadline:
             db.execute("DELETE FROM account_deletions WHERE user_id = ?", (user_id,))
         db.execute("DELETE FROM sessions WHERE expires <= CURRENT_TIMESTAMP")
-        db.execute("INSERT INTO sessions (digest, user_id) VALUES (?, ?)", (digest(token), user_id))
+        key = digest(token)
+        db.execute("INSERT INTO sessions (digest, user_id) VALUES (?, ?)", (key, user_id))
+        db.execute("INSERT INTO session_devices (digest, kind, name) VALUES (?, ?, ?)",
+                   (key, "app" if native else "browser", device))
     if not native:
         session.clear()
         session["sid"] = token
@@ -171,6 +174,29 @@ def sign_out():
         db.execute("DELETE FROM sessions WHERE digest = ?", (g.session_digest,))
     if not g.get("native"):
         session.clear()
+
+
+def active_sessions():
+    return database().execute("""
+        SELECT d.id, d.kind, d.name, d.created, s.expires, s.digest = ? AS current
+        FROM sessions s JOIN session_devices d USING (digest)
+        WHERE s.user_id = ? AND s.expires > CURRENT_TIMESTAMP ORDER BY current DESC, d.id DESC
+    """, (g.session_digest, g.user["id"]))
+
+
+def revoke_session(device_id):
+    if not 0 < device_id < 2**63:
+        abort(404)
+    with transaction() as db:
+        row = db.execute("""
+            SELECT s.digest FROM sessions s JOIN session_devices d USING (digest)
+            WHERE d.id = ? AND s.user_id = ? AND s.expires > CURRENT_TIMESTAMP
+        """, (device_id, g.user["id"])).fetchone()
+        if not row:
+            abort(404)
+        if row["digest"] == g.session_digest:
+            abort(409)
+        db.execute("DELETE FROM sessions WHERE digest = ?", (row["digest"],))
 
 
 def password_hash(form):

@@ -8,8 +8,8 @@ from flask import Blueprint, Response, abort, flash, g, redirect, render_templat
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .account_export import account_data
-from .accounts import (PERMISSIONS, FormError, accept_attempt, create_account, database, load_account,
-                       password_hash, sign_in, sign_out, signup_mode, transaction)
+from .accounts import (PERMISSIONS, FormError, accept_attempt, active_sessions, create_account, database, load_account,
+                       password_hash, revoke_session, sign_in, sign_out, signup_mode, transaction)
 
 auth = Blueprint("auth", __name__)
 MAX_CSS_LENGTH = 32_768
@@ -71,7 +71,7 @@ def destination():
     return url_for("home")
 
 
-def login_session(form, *, native=False):
+def login_session(form, *, native=False, device=None):
     username = form.get("username", "").strip()
     password = form.get("password", "")
     user = database().execute("""
@@ -82,7 +82,7 @@ def login_session(form, *, native=False):
         # Unknown names should still incur the cost of hashing a password.
         generate_password_hash(password)
     elif check_password_hash(user["password_hash"], password):
-        token = sign_in(user["id"], user["password_hash"], user["deadline"], native=native)
+        token = sign_in(user["id"], user["password_hash"], user["deadline"], native=native, device=device)
         if token:
             return token, bool(user["deadline"])
     return None, False
@@ -175,7 +175,14 @@ def account():
         else:
             flash("Password changed. Other sessions have been signed out.")
             return redirect(url_for("auth.account"))
-    return render_template("account.html", permissions=PERMISSIONS, error=error)
+    return render_template("account.html", permissions=PERMISSIONS, devices=active_sessions().fetchall(), error=error)
+
+
+@auth.post("/settings/sessions/<int:device_id>/revoke")
+def revoke_device(device_id):
+    revoke_session(device_id)
+    flash("Device signed out.")
+    return redirect(url_for("auth.account"))
 
 
 @auth.post("/settings/export")

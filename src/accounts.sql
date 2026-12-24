@@ -70,6 +70,20 @@ CREATE TABLE IF NOT EXISTS sessions (
     user_id INTEGER NOT NULL REFERENCES users,
     expires TEXT NOT NULL DEFAULT (datetime('now', '+30 days'))
 );
+CREATE INDEX IF NOT EXISTS sessions_by_user ON sessions(user_id, expires);
+
+-- A public identifier for managing a device never doubles as its credential.
+CREATE TABLE IF NOT EXISTS session_devices (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    digest BLOB NOT NULL UNIQUE REFERENCES sessions(digest) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('browser', 'app', 'unknown')),
+    name TEXT,
+    created TEXT DEFAULT CURRENT_TIMESTAMP
+);
+INSERT INTO session_devices (digest, kind, created)
+SELECT digest, 'unknown', NULL FROM sessions s WHERE NOT EXISTS (
+    SELECT 1 FROM session_devices d WHERE d.digest = s.digest
+);
 
 CREATE TABLE IF NOT EXISTS auth_attempts (
     source BLOB NOT NULL,

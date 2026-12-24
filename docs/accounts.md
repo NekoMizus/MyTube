@@ -8,6 +8,15 @@ Choose your avatar → **Settings** to see your access. Members can change
 their password here, which signs them out of other sessions. Usernames
 are case-insensitive and passwords must be 12–128 characters long.
 
+## Signed-in devices
+
+Open **Settings → Account → Signed-in devices** to see active browser
+and app sessions. Use **Sign out** next to a device to end just that
+session. Device names come from the client. Older sign-ins may appear
+as **Existing session** without a start time. To end the current session,
+use the avatar menu. Manage [scoped app tokens](api.md#connect-a-scoped-app)
+separately in **Settings → API access**.
+
 ## Download your data
 
 Open **Settings → Account → Download JSON** to save `mytube-account.json`.

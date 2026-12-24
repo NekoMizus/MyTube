@@ -2,7 +2,8 @@
 
 from flask import abort, g, request, session
 
-from ..accounts import accept_attempt, create_account, database, digest, sign_in, sign_out, signup_mode
+from ..accounts import (FormError, accept_attempt, active_sessions, create_account, database, digest,
+                        revoke_session, sign_in, sign_out, signup_mode)
 from ..auth import (MAX_CSS_LENGTH, MAX_RECOVERY_DAYS, change_password, export_account, login_session,
                     personal_css, remove_account, save_css)
 from ..search import search_layout, set_search_layout
@@ -13,6 +14,15 @@ from .common import account, admin_only, api, body, page, require, strings, webs
 def limit_attempts():
     if not accept_attempt(request.remote_addr or ""):
         abort(429, retry_after=60)
+
+
+def device_name(data, native):
+    if "device" not in data:
+        return None
+    name = data.pop("device").strip()
+    if not native or not name.isprintable() or not 1 <= len(name) <= 80:
+        raise FormError("Use a device name with 1 to 80 printable characters.")
+    return name
 
 
 def credentials(token, restored=False, *, native):
@@ -30,29 +40,44 @@ def credentials(token, restored=False, *, native):
 @api.post("/v1/auth/login")
 def login():
     native = not website_session()
-    data = strings("username", "password")
+    data = strings("username", "password", "device", required=("username", "password"))
+    device = device_name(data, native)
     limit_attempts()
-    return credentials(*login_session(data, native=native), native=native)
+    return credentials(*login_session(data, native=native, device=device), native=native)
 
 
 @api.post("/v1/auth/signup")
 def signup():
     native = not website_session()
-    data = strings("username", "password", "confirm", "mode", "invite",
+    data = strings("username", "password", "confirm", "mode", "invite", "device",
                    required=("username", "password", "confirm", "mode"))
+    device = device_name(data, native)
     limit_attempts()
     if signup_mode() == "closed":
         abort(403)
     uid = create_account(data)
     if uid is None:
         return {"pending": True}, 202
-    return credentials(sign_in(uid, native=native), native=native), 201
+    return credentials(sign_in(uid, native=native, device=device), native=native), 201
 
 
 @api.post("/v1/auth/logout")
 @account
 def logout():
     sign_out()
+    return "", 204
+
+
+@api.get("/v1/me/sessions")
+@account
+def sessions():
+    return page(active_sessions(), lambda row: {**row, "current": bool(row["current"])})
+
+
+@api.delete("/v1/me/sessions/<int:device_id>")
+@account
+def end_session(device_id):
+    revoke_session(device_id)
     return "", 204
 
 

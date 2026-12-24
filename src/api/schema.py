@@ -144,7 +144,7 @@ def operation_id(path, method):
 def document():
     paths = {}
     ids = ("job_id", "entry_id", "token_id", "report_id", "request_id", "invite_id", "user_id", "category_id",
-           "storage_id")
+           "storage_id", "device_id")
     parameters = dict.fromkeys(ids, integer)
     parameters["provider"] = provider
 
@@ -255,18 +255,24 @@ def document():
 def identity_routes(route):
     creds = dict(obj(token=string, expires=string, restored=boolean), required=["expires", "restored"])
     password = {"type": "string", "format": "password"}
+    device = dict(string, minLength=1, maxLength=80, description="Optional app or device label for this session.")
     route("/auth/login", "Sign in to a trusted client", creds, method="post", scope=None,
-          payload=dict(obj(username=string, password=password), required=["username", "password"]),
+          payload=dict(obj(username=string, password=password, device=device), required=["username", "password"]),
           example={"username": "", "password": ""},
           note="Returns a full session token. Only the built-in site's CSRF-protected login uses a cookie instead.")
     replies = route("/auth/signup", "Register or request an account", creds, method="post", scope=None, status=201,
-                    payload=dict(obj(username=string, password=password, confirm=password, invite=string,
+                    payload=dict(obj(username=string, password=password, confirm=password, invite=string, device=device,
                                      mode=choice("setup", "open", "approval", "invite")),
                                  required=["username", "password", "confirm", "mode"]),
                     example={"mode": "open", "username": "", "password": "", "confirm": ""},
                     note="Use the signup mode in /info. Setup creates the only administrator.")
     replies["202"] = response(obj(pending=boolean), "Awaiting approval")
     route("/auth/logout", "End this session", None, method="post", scope="session", status=204)
+    active = record(id=integer, kind=choice("app", "browser", "unknown"), name=nullable, created=nullable,
+                    expires=string, current=boolean)
+    route("/me/sessions", "List your active sign-ins", collection(active), query=paging, scope="session")
+    route("/me/sessions/{device_id}", "Sign another device out", None, method="delete", scope="session", status=204,
+          note="Use the ID from /me/sessions. For the current session use /auth/logout.")
     route("/me", "Check access", obj(id=integer, username=string, permissions=array(string), scopes=array(string),
           category=nullable, category_id={"type": ["integer", "null"]}, admin=boolean), scope="session or library:read")
     route("/me/password", "Change a member password and revoke existing credentials", None, method="put",

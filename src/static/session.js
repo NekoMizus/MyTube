@@ -14,6 +14,12 @@ for (const form of document.querySelectorAll('form[data-logout]')) {
   submitWithApi(form, () => ({path:'/auth/logout', method:'POST', next:'/login', top:true}));
 }
 
+for (const form of document.querySelectorAll('form[data-device]')) {
+  submitWithApi(form, () => ({
+    path:'/me/sessions/' + form.dataset.device, method:'DELETE', message:'Device signed out.'
+  }));
+}
+
 const password = document.querySelector('#change-password');
 if (password) submitWithApi(password, fields => ({
   path:'/me/password', method:'PUT', json:Object.fromEntries(fields), next:'/settings', top:true,

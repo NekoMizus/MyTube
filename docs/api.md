@@ -1,9 +1,9 @@
 # MyTube API v1
 
 Build a client against the same library, providers and download queue as the
-website. Start MyTube with the [setup guide](../README.md#setup). Existing
-installations get two new SQLite tables for tokens and browser origins at
-startup. No separate service or catalog copy is needed.
+website. Start MyTube with the [setup guide](../README.md#setup). MyTube
+updates the existing SQLite database at startup and keeps current sign-ins.
+No separate service or catalog copy is needed.
 
 - [API explorer](http://127.0.0.1:5000/api/docs) sends real requests to your server.
 - [OpenAPI 3.1](http://127.0.0.1:5000/api/v1/openapi.json) lists operations, parameters, bodies and responses.
@@ -32,7 +32,8 @@ Use `/api/v1` as the base URL. Send JSON objects with
 2. Send `username` and `password` to `POST /auth/login`. To register, use
    `POST /auth/signup` with those fields, `confirm` and the current `mode`.
    Include `invite` for invite-only registration. A 202 means approval is
-   pending. Closed signups return 403.
+   pending. Closed signups return 403. Either endpoint accepts an optional
+   `device` label of 1–80 printable characters, such as `Kitchen tablet`.
 3. A successful login or signup returns a session `token` (`ms_…`),
    `expires` in UTC and `restored` if sign-in canceled a scheduled deletion.
    Store the token in the device's secure credential store. Send it as
@@ -57,6 +58,8 @@ These operations require a full session. See the explorer for JSON examples.
 | Endpoint | Use |
 |---|---|
 | `GET /me/export` | Download the account's server records as JSON. |
+| `GET /me/sessions` | List active sign-ins, current one first. Older sessions can have a null creation time. |
+| `DELETE /me/sessions/{device_id}` | Sign out a different device using its public ID. For the current device use `POST /auth/logout`. |
 | `GET` and `PUT /me/search` | Read or replace the search layout. |
 | `GET` and `PUT /me/appearance` | Read or replace personal CSS when allowed. |
 | `GET` and `POST /me/tokens` | List apps and available scopes or create an app token. Copy the secret immediately. |
@@ -144,6 +147,12 @@ for item in response.json()["items"]:
    downloads to try finding and playing a new video.
 4. After playing a video, choose **Recent** to refresh the videos played
    in this tab. Reloading or disconnecting clears this list.
+
+To test a first-party client, choose **MyTube account** in a trusted copy
+of the viewer. It keeps the full session in memory and uses no cookies.
+Select **Sign out** to revoke it. Closing the tab discards the token
+locally. You can still revoke **Example web client** from
+[Signed-in devices](accounts.md#signed-in-devices).
 
 Cross-origin access starts disabled. Each entry must match the requesting
 site's scheme, host and port exactly. Use HTTPS except for loopback HTTP

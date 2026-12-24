@@ -42,6 +42,64 @@ class SessionTest(AppTest):
 
 
 class IdentityTest(SessionTest):
+    def test_manage_other_devices_and_revoke_only_their_media_access(self):
+        other_account = self.member()
+        app = self.token()
+        name = "Living room TV"
+        signed_in = self.send("/auth/login", {"username": "owner", "password": PASSWORD, "device": name}, headers={})
+        phone = {"Authorization": "Bearer " + signed_in.json["token"]}
+        login(self.client, "owner")
+        devices = self.get("/me/sessions").json["items"]
+        self.assertEqual(len(devices), 3)
+        self.assertTrue(devices[0]["current"])
+        self.assertEqual(devices[1]["kind"], "browser")
+        self.assertEqual(devices[2]["kind"], "app")
+        self.assertEqual(devices[2]["name"], name)
+        self.assertEqual(set(devices[2]), {"id", "name", "kind", "created", "expires", "current"})
+        self.assertEqual(self.get("/me/sessions?limit=1", phone).json["items"][0]["name"], name)
+        self.assertEqual(len(self.get("/me/sessions", other_account).json["items"]), 1)
+        self.assertEqual(self.get("/me/sessions", app).status_code, 403)
+        self.assertNotIn(name, self.get("/me/export").text)
+        self.assertNotIn(name, self.get("/admin/logs").text)
+        folder = self.root / "yt11111111111"
+        folder.mkdir()
+        (folder / "yt11111111111.webm").write_bytes(b"video")
+        url = self.get("/videos/11111111111/playback", phone).json["sources"][0]["url"]
+        path = f"/me/sessions/{devices[2]['id']}"
+        for headers, status in ((other_account, 404), (app, 403), (phone, 409)):
+            self.assertEqual(self.send(path, method="DELETE", headers=headers).status_code, status)
+        self.assertEqual(self.send(path, method="DELETE").status_code, 204)
+        self.assertEqual(self.send(path, method="DELETE").status_code, 404)
+        self.assertEqual(self.get("/me", phone).status_code, 401)
+        self.assertEqual(self.remote.get(url).status_code, 401)
+        self.assertEqual(self.get("/me", app).status_code, 200)
+        self.assertEqual(self.client.get("/settings").status_code, 200)
+        self.assertEqual(len(self.get("/me/sessions").json["items"]), 2)
+
+    def test_older_sessions_survive_device_migration(self):
+        from app import create_api_app
+
+        with self.app.app_context(), database() as db:
+            db.execute("DROP TABLE session_devices")
+        backend = create_api_app(self.app.config.copy())
+        self.remote = backend.test_client(use_cookies=False)
+        legacy = self.get("/me/sessions").json["items"][0]
+        self.assertEqual(legacy["kind"], "unknown")
+        self.assertIsNone(legacy["created"])
+        self.assertTrue(legacy["current"])
+        self.assertEqual(self.send("/auth/logout").status_code, 204)
+        with backend.app_context():
+            self.assertIsNone(database().execute("SELECT * FROM session_devices").fetchone())
+
+    def test_invalid_device_labels_do_not_create_an_account(self):
+        with self.app.app_context(), database() as db:
+            db.execute("UPDATE settings SET signup = 'open'")
+        for name in ("", "x" * 81, "some\nthing", [], 0):
+            data = dict(credentials("device"), mode="open", device=name)
+            self.assertEqual(self.send("/auth/signup", data, headers={}).status_code, 400)
+        user = self.register("device", "open", device="Tablet")
+        self.assertEqual(self.get("/me/sessions", user).json["items"][0]["name"], "Tablet")
+
     def test_website_login_requires_csrf_and_never_returns_a_bearer_secret(self):
         login_url = ROOT + "/auth/login"
         data = {"username": "owner", "password": PASSWORD}

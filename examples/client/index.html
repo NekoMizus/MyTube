@@ -17,9 +17,22 @@
   <main>
     <form id="connect">
       <h1>Open your library</h1>
-      <p>Use a token from MyTube’s API access settings. It stays in this tab until you disconnect or reload.</p>
       <label>MyTube server<input type="url" id="server" value="http://127.0.0.1:5000" required></label>
-      <label>App token<input type="password" autocomplete="off" id="token" required></label>
+      <label>Connect with
+        <select id="method">
+          <option value="token">App token</option>
+          <option value="session">MyTube account</option>
+        </select>
+      </label>
+      <div id="scoped">
+        <p>Use a token from MyTube’s API access settings. It stays in this tab until you disconnect or reload.</p>
+        <label>App token<input type="password" autocomplete="off" id="token" required></label>
+      </div>
+      <div id="account" hidden>
+        <p>Sign in only if you trust this viewer and the server above. This gives the viewer full account access.</p>
+        <label>Username<input id="username" autocomplete="username" required disabled></label>
+        <label>Password<input type="password" id="password" autocomplete="current-password" required disabled></label>
+      </div>
       <button>Connect</button>
     </form>
     <form hidden id="search">

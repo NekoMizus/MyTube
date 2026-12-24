@@ -2,19 +2,24 @@
 const $ = selector => document.querySelector(selector);
 const status = $('[role=status]');
 const player = $('video');
-let base, token, scopes, nextPage;
+let base, token, scopes, nextPage, signedIn;
 let browsing, watching;
 let recent = [];
 
 async function api(path, signal, data) {
-  const headers = {Authorization:'Bearer ' + token};
+  const headers = token ? {Authorization:'Bearer ' + token} : {};
   if (data) headers['Content-Type'] = 'application/json';
   const response = await fetch(base + path, {
     headers, signal, credentials:'omit', redirect:'error',
     method:data ? 'POST' : 'GET', body:data ? JSON.stringify(data) : undefined
   });
+  if (response.status === 204) return;
   const result = await response.json();
-  if (!response.ok) throw new Error(result.error.message);
+  if (!response.ok) {
+    const error = new Error(result.error.message);
+    error.status = response.status;
+    throw error;
+  }
   return result;
 }
 
@@ -22,36 +27,85 @@ function showError(error) {
   if (error.name !== 'AbortError') status.textContent = error.message;
 }
 
+function switchMethod() {
+  const account = $('#method').value === 'session';
+  $('#scoped').hidden = $('#token').disabled = account;
+  $('#account').hidden = $('#username').disabled = $('#password').disabled = !account;
+  $('#token').value = $('#password').value = '';
+  $('#connect button').textContent = account ? 'Sign in' : 'Connect';
+  status.textContent = '';
+}
+$('#method').onchange = switchMethod;
+switchMethod();
+
 $('#connect').onsubmit = async event => {
   event.preventDefault();
   const button = $('#connect button');
+  if (button.disabled) return;
   try {
     const server = new URL($('#server').value);
     if (server.username || server.password || (server.protocol !== 'https:' &&
         !(server.protocol === 'http:' && ['localhost','127.0.0.1','[::1]'].includes(server.hostname)))) {
       throw new Error('Use HTTPS or a local development server.');
     }
-    button.disabled = true;
+    button.disabled = $('#method').disabled = true;
     base = server.origin + server.pathname.replace(/\/$/, '') + '/api/v1';
-    token = $('#token').value.trim();
+    if ($('#method').value === 'session') {
+      const auth = await api('/auth/login', undefined, {
+        username:$('#username').value, password:$('#password').value, device:'Example web client'
+      });
+      token = auth.token;
+      signedIn = true;
+    } else {
+      token = $('#token').value.trim();
+    }
     const me = await api('/me');
     scopes = me.scopes;
     $('#token').value = '';
     $('#connect').hidden = true;
-    $('#search').hidden = $('#disconnect').hidden = false;
+    $('#disconnect').hidden = false;
+    if (signedIn) $('#disconnect').textContent = 'Sign out';
+    if (!scopes.includes('library:read')) {
+      status.textContent = 'Your account doesn’t have library access.';
+      return;
+    }
+    $('#search').hidden = false;
     if (scopes.includes('search:remote')) {
       $('#provider').add(new Option('YouTube', 'youtube'));
       $('#provider').add(new Option('Nico', 'nico'));
     }
     browse();
   } catch (error) {
+    if (signedIn) {
+      $('#connect').hidden = true;
+      $('#disconnect').hidden = false;
+      $('#disconnect').textContent = 'Sign out';
+      status.textContent = 'Signed in but unable to load your account. Sign out and try again.';
+      return;
+    }
     token = '';
-    status.textContent = error.message + ' Check the server, token and allowed origins.';
+    status.textContent = error.message + ' Check the server, credentials and allowed origins.';
   } finally {
-    button.disabled = false;
+    $('#password').value = '';
+    button.disabled = $('#method').disabled = false;
   }
 };
-$('#disconnect').onclick = () => location.reload();
+$('#disconnect').onclick = async () => {
+  if (signedIn) {
+    $('#disconnect').disabled = true;
+    try {
+      await api('/auth/logout', undefined, {});
+    } catch (error) {
+      if (error.status !== 401) {
+        status.textContent = 'Could not confirm sign-out. Retry or end this session from MyTube settings.';
+        $('#disconnect').disabled = false;
+        return;
+      }
+    }
+  }
+  token = '';
+  location.reload();
+};
 $('#search').onsubmit = event => {
   event.preventDefault();
   browse();

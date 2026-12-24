@@ -38,6 +38,26 @@
   {% if "watch" not in g.permissions %}<p>Library access is required to use any video features.</p>{% endif %}
 </section>
 <section>
+  <h2>Signed-in devices</h2>
+  <p>Sign out a lost device here. Manage scoped app tokens in <a href="{{ url_for('api_settings.access') }}">API access</a>.</p>
+  {% for device in devices %}
+  <div class="row">
+    <div>
+      <strong>{{ device.name or {"browser": "Web browser", "app": "MyTube app", "unknown": "Existing session"}[device.kind] }}</strong>
+      <small>{% if device.created %}Signed in {{ device.created }} UTC · {% endif %}Expires {{ device.expires }} UTC</small>
+    </div>
+    {% if device.current %}
+    <span class="status">This browser</span>
+    {% else %}
+    <form method="post" action="{{ url_for('auth.revoke_device', device_id=device.id) }}" data-device="{{ device.id }}">
+      {{ csrf() }}
+      <button class="pill">Sign out</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endfor %}
+</section>
+<section>
   <h2>Download your data</h2>
   <p>Save your account details, preferences, playlists and activity in a JSON file. Media files are excluded.</p>
   <form id="account-export" method="post" action="{{ url_for('auth.export_account') }}">
