@@ -1,3 +1,4 @@
+import { api } from './client.js';
 export function createSponsorBlock(video, button, seek, storage, drawTicks) {
   let enabled = storage.get('sponsorBlock', true) === true;
   let segments = [];
@@ -41,7 +42,7 @@ export function createSponsorBlock(video, button, seek, storage, drawTicks) {
     request = new AbortController();
     const {signal} = request;
     try {
-      const response = await fetch(button.dataset.url, {signal, mode:'same-origin', redirect:'error'});
+      const response = await api('/videos/' + encodeURIComponent(button.dataset.videoId) + '/sponsors', {signal});
       if (!response.ok) return;
       const result = await response.json();
       if (!signal.aborted && Array.isArray(result.segments)) segments = result.segments;

@@ -1,6 +1,6 @@
 """API discovery and interactive documentation."""
 
-from flask import g, render_template, url_for
+from flask import g, url_for
 
 from ..accounts import signup_mode
 from .access import SCOPES
@@ -23,11 +23,6 @@ def me():
         result.update(admin=g.admin, category=g.user["category"], category_id=g.user["category_id"],
                       permissions=sorted(g.permissions))
     return result
-
-
-@api.get("/docs")
-def docs():
-    return render_template("api-docs.html")
 
 
 @api.get("/v1/openapi.json")
@@ -89,6 +84,11 @@ schemas = {
     "PlaylistInput": obj(title=string, description=string, creator=string, creator_id=string,
                          view_count={"type": ["integer", "string"]}),
 }
+# The same cards are used in feed, navigation, related and playlist snapshots.
+schemas["Card"] = obj(id=string, title=string, url=string, local=boolean, thumbnail=nullable, channel=string,
+                      channel_id=nullable, uploader_id=nullable, avatar=nullable, duration=number, timestamp=number,
+                      view_count=count, like_count=count, comment_count=count, is_short=boolean, tags=array(string),
+                      topic=string, playlists=array(string), next_ids=array(string), commenters=array(integer))
 schemas["Download"]["required"] = ["kind"]
 paging = {"limit": dict(integer, minimum=1, maximum=100, default=24),
           "offset": dict(integer, minimum=0, maximum=10000000, default=0)}
@@ -131,6 +131,7 @@ def document():
           scopes=array(string), providers=array(provider), openapi=string,
           signup=choice("setup", "invite", "approval", "closed", "open")), scope=None)
     identity_routes(route)
+    view_routes(route)
     route("/videos", "Browse videos", collection(ref("Video")), query=dict(paging, **filters, channel=string))
     base = "/videos/{video_id}"
     route(base, "Get a video", {"allOf": [ref("Video"), obj(description=string, like_count=integer,
@@ -240,3 +241,34 @@ def identity_routes(route):
     route("/admin/origins", "List allowed browser origins", origins, scope="admin session")
     route("/admin/origins", "Replace allowed browser origins", None, method="put", status=204, scope="admin session",
           payload=origins, example={"origins": ["http://127.0.0.1:8000"]})
+
+
+def view_routes(route):
+    cards = array(ref("Card"))
+    profiles = array(obj(channel_id=nullable, channel=string, uploader_id=nullable, avatar=nullable,
+                         banner=nullable, layout=string, sources=array(obj())))
+    settings = obj(weights=obj(), rule_labels=obj(), tracking=obj(), availability=string, infinite_scroll=boolean)
+    route("/navigation", "Get sidebar creators, video aliases and the first local ID",
+          obj(channels=profiles, creators=array(obj()), redirects=obj(), first=nullable), scope="session")
+    route("/library/choices", "List compact video choices for menus", obj(videos=cards))
+    route("/library/recommendations", "Get Home candidates and scoring inputs",
+          obj(videos=cards, user=integer, weights=obj(), rule_labels=obj()), scope="session")
+    route("/home", "Load a Home or channel snapshot", obj(user=integer, videos=cards, channels=profiles,
+          channel=string, source=nullable, filtered=boolean, settings=settings), scope="session",
+          query=dict(feed=choice("history", "downloads", "subscriptions", "saved", "liked"), channel=string,
+                     source=string), note="Rank Home on the device. For explicit feeds, apply the device's filters.")
+    route("/shorts", "Get the Shorts feed", obj(user=integer, videos=cards, selected=nullable, channels=profiles,
+          settings=settings), scope="session", query=dict(v=string))
+    route("/watch/{video_id}", "Load the player and optional video details",
+          obj(user=integer, video=ref("Card"), settings=settings, sources=array(obj(url=string)),
+              tracks=array(track), audio=array(track), comments=array(ref("Comment")), chat_url=string,
+              channels=profiles, related=cards, alternates=cards, has_info=boolean,
+              needs_download=boolean, needs_thumbnail=boolean, clip=obj(), playlist={"type": ["object", "null"]}),
+          scope="session", query=dict(mode=choice("full", "short", "player"), clip=string, list=string, entry=integer),
+          note="Full includes suggestions and playlist context. Short includes comments. Player returns media only.")
+    route("/videos/{video_id}/stats", "Inspect local stream codecs", obj(size=integer, color=string,
+          video=nullable, audio=nullable), query=dict(file=string, dub=string),
+          note="Use the decoded media filenames without the query string. Omit file for the original.")
+    route("/videos/{video_id}/sponsors", "Look up SponsorBlock skip ranges",
+          obj(segments=array(obj(start=number, end=number, duration=number))),
+          note="Optional external lookup for a downloaded YouTube video. Times are in seconds.")

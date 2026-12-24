@@ -1,3 +1,4 @@
+import { api } from './client.js';
 import { $, data, feedSettings, button, clamp, clock, compact, el, icon, menu, menuItem, modal,
   closeMenu, storage, storagePrefix, toast, watchHistory } from './ui.js';
 import { addToPlaylist, setupRating, share, toggleSaved } from './browse.js';
@@ -121,9 +122,7 @@ function showComments(open) {
 
 async function load(item, signal) {
   async function metadata() {
-    const response = await fetch(item.url + '&short=1', {
-      mode:'same-origin', redirect:'error', headers:{Accept:'application/json'}, signal
-    });
+    const response = await api('/watch/' + encodeURIComponent(item.id) + '?mode=short', {signal});
     if (!response.ok) throw new Error();
     const result = await response.json();
     if (String(result.user) !== document.body.dataset.user || result.video.id !== item.id) throw new Error();

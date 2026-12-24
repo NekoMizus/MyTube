@@ -218,8 +218,6 @@ class DownloadQueue:
         self.busy = False
         self.lane = "kind = 'youniverse'" if bulk else "kind != 'youniverse'"
         app.extensions["bulk" if bulk else "downloads"] = self
-        if not bulk:
-            app.register_blueprint(jobs)
         with app.app_context():
             if database().execute(f"SELECT 1 FROM jobs WHERE {ACTIVE} AND {self.lane} LIMIT 1").fetchone():
                 self.start()

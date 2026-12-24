@@ -4,9 +4,11 @@ import { setImmediate } from 'node:timers/promises';
 import { createSponsorBlock } from '../src/static/sponsorblock.js';
 
 function player(t, fetch, values = {}) {
+  globalThis.document = {body:{dataset:{csrf:'example'}}};
+  t.after(() => { delete globalThis.document; });
   const request = t.mock.method(globalThis, 'fetch', fetch);
   const video = Object.assign(new EventTarget(), {duration:100, currentTime:0});
-  const button = {hidden:true, dataset:{url:'/watch/11111111111/sponsors'}, matches:() => false};
+  const button = {hidden:true, dataset:{videoId:'11111111111'}, matches:() => false};
   const seek = t.mock.fn(time => { video.currentTime = time; });
   let ticks = [];
   const setting = createSponsorBlock(video, button, seek, {

@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 from werkzeug.serving import make_server
 
+from app import create_api_app
 from src.library import index_download
 from support import SignedInTest
 
@@ -55,8 +56,10 @@ def run():
         stack.enter_context(patch("src.search.youtube_search", return_value=[{"id": "22222222222", "title": "Remote demo"}]))
         handler = partial(SimpleHTTPRequestHandler, directory="examples/client")
         ui = stack.enter_context(running(ThreadingHTTPServer(("127.0.0.1", 0), handler)))
-        api = stack.enter_context(running(make_server("127.0.0.1", 0, case.app, threaded=True)))
-        subprocess.run(["node", str(Path(__file__).with_suffix(".cjs")), api, ui], check=True, timeout=60)
+        website = stack.enter_context(running(make_server("127.0.0.1", 0, case.app, threaded=True)))
+        backend = create_api_app(case.app.config.copy())
+        api = stack.enter_context(running(make_server("127.0.0.1", 0, backend, threaded=True)))
+        subprocess.run(["node", str(Path(__file__).with_suffix(".cjs")), website, ui, api], check=True, timeout=60)
 
 
 if __name__ == "__main__":

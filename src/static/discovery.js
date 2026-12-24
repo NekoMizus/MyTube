@@ -1,3 +1,4 @@
+import { api } from './client.js';
 import { feedSettings as settings, menuItem, storage, toast, watchHistory } from './ui.js';
 import { creatorKey, explainHome, rankedHomePages, rank } from './ranking.js';
 import { isSubscribed } from './channel.js';
@@ -88,7 +89,7 @@ export function suggestions(candidates, current = null) {
 
 // A direct visit has no incoming score. Diversity needs the other Home ranks too.
 export async function homeScore(id) {
-  const response = await fetch('/library/recommendations', {mode:'same-origin', redirect:'error'});
+  const response = await api('/library/recommendations');
   if (!response.ok) throw new Error();
   const {user, videos, weights, rule_labels:labels} = await response.json();
   if (String(user) !== document.body.dataset.user) throw new Error();

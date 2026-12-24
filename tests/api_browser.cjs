@@ -1,6 +1,6 @@
 const {chromium} = require('playwright');
 const assert = require('node:assert/strict');
-const [root, ui] = process.argv.slice(2);
+const [root, ui, backend] = process.argv.slice(2);
 
 async function checkWidths(page) {
   for (const width of [320, 1280]) {
@@ -26,6 +26,10 @@ async function run() {
     await settings.click('#account-export button');
     assert.equal((await exported).status(), 200);
     assert.equal((await file).suggestedFilename(), 'mytube-account.json');
+    const short = settings.waitForResponse(root + '/api/v1/watch/11111111111?mode=short');
+    await settings.goto(root + '/shorts/11111111111');
+    assert.equal((await short).status(), 200);
+    await settings.waitForFunction(() => document.querySelector('#short-video').readyState >= 2);
     await settings.goto(root + '/settings/api');
     await settings.fill('[name=origins]', ui);
     await settings.getByText('Save origins').click();
@@ -53,7 +57,7 @@ async function run() {
     page.on('pageerror', error => errors.push(error.message));
     await page.route('https://**', route => route.abort());
     await page.goto(ui);
-    await page.fill('#server', root);
+    await page.fill('#server', backend);
     await page.fill('#token', token);
     await page.click('#connect button');
     await page.getByText('My local demo').click();

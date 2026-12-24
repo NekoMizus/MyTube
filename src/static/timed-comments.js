@@ -1,3 +1,4 @@
+import { api } from './client.js';
 // Use the same timestamps for clickable links and scrolling comments. Skip URLs as a unit.
 export function* proseTokens(text) {
   const pattern = /https?:\/\/[^\s\]]+|(?<!\d:)\b\d+(?::[0-5]\d){1,2}\b(?!:\d)/g;
@@ -126,11 +127,11 @@ export function createScrollingComments(video, layer, toggle, storage, data, fee
     const {signal} = request;
     try {
       const start = Math.max(0, page * 90 - travelTime);
-      const response = await fetch(data.chat_url + '?start=' + start, {signal, mode:'same-origin', redirect:'error'});
+      const response = await api('/videos/' + encodeURIComponent(data.video.id) + '/chat?start=' + start, {signal});
       if (!response.ok) throw new Error();
       const result = await response.json();
       if (signal.aborted || String(result.user) !== document.body.dataset.user) return;
-      chat = result.messages;
+      chat = result.items.map(({time, text}) => [time, text]);
       rebuild();
     } catch {
       if (!signal.aborted) feedback('Chat replay unavailable');

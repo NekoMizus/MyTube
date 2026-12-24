@@ -123,7 +123,6 @@ def queue_channel_checks():
 
 
 def init_notifications(app):
-    app.register_blueprint(notifications)
     wake = app.extensions["channel_checks"] = Event()
 
     def check():

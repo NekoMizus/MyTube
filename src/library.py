@@ -443,7 +443,7 @@ def watch_data(video_id, *, allow_download, allow_comments, player_only=False, s
                                   "likes": fields["like_count"], "comments": fields["comment_count"]})
     comments = read_comments(video_id) if allow_comments else []
     if allow_comments and db.execute("SELECT 1 FROM chat_replay WHERE video_id = ? LIMIT 1", (video_id,)).fetchone():
-        data["chat_url"] = url_for("chat_replay", video_id=video_id)
+        data["chat_url"] = url_for("api.chat" if g.get("media_link") else "chat_replay", video_id=video_id)
     if not current.get("avatar"):
         current["avatar"] = next((c.get("avatar") for c in comments if c.get("author_is_uploader")), None)
     channels = channel_profiles(allow_download)

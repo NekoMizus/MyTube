@@ -1,3 +1,4 @@
+import { api } from './client.js';
 import { $, data, el, info, menuItem, clamp, copy } from './ui.js';
 import { sampleId } from './telemetry.js';
 import { currentAudio, volumeStats } from './tracks.js';
@@ -11,7 +12,7 @@ const values = rows.map(name => {
   panel.querySelector('dl').append(el('dt','',name), value);
   return value;
 });
-const filename = url => decodeURIComponent(url.split('/').pop());
+const filename = url => decodeURIComponent(new URL(url, location.href).pathname.split('/').pop());
 let session, interval, request, source, details, previous;
 
 async function inspect(url) {
@@ -21,7 +22,7 @@ async function inspect(url) {
   request?.abort();
   const controller = request = new AbortController();
   try {
-    const response = await fetch(url, {mode:'same-origin', redirect:'error', signal:controller.signal});
+    const response = await api(url, {signal:controller.signal});
     if (!response.ok) throw new Error();
     const result = await response.json();
     if (!controller.signal.aborted) details = result;
@@ -64,7 +65,7 @@ function refresh() {
     const params = new URLSearchParams({file:filename(currentSrc)});
     const audio = data.audio[currentAudio()];
     if (audio) params.set('dub', filename(audio.url));
-    const url = '/watch/' + encodeURIComponent(info.id) + '/stats?' + params;
+    const url = '/videos/' + encodeURIComponent(info.id) + '/stats?' + params;
     if (url !== source) inspect(url);
   }
   const quality = video.getVideoPlaybackQuality?.();

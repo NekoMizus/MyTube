@@ -88,7 +88,6 @@ def delete_clip(token):
 def shorts(video_id=None):
     sync_library()
     db = database()
-    allow_download = "download" in g.permissions
     key = video_id or request.args.get("v")
     if key is not None:
         if match := SHORT_URL.fullmatch(key.strip()):
@@ -100,6 +99,12 @@ def shorts(video_id=None):
             if YOUTUBE_ID.fullmatch(kept):
                 return redirect(url_for("playback.shorts", video_id=kept))
             return redirect(url_for("watch", v=kept))
+    return render_template("shorts.html", data=shorts_data(key))
+
+
+def shorts_data(key):
+    db = database()
+    allow_download = "download" in g.permissions
     candidates = {row["id"]: card(row) for row in db.execute(f"""
         SELECT *, 1 AS is_short FROM library_pages WHERE id IN (SELECT id FROM videos WHERE is_short = 1)
         AND ({VISIBLE_CARDS}) ORDER BY original IS NULL, timestamp DESC, list_position, id
@@ -118,11 +123,15 @@ def shorts(video_id=None):
         videos.insert(0, card(row) if row else preview_card(db, key))
     channels = channel_profiles(allow_download)
     resolve_creators(videos, channels)
-    return render_template("shorts.html", data={"videos": videos, "selected": key, "channels": channels})
+    return {"videos": videos, "selected": key, "channels": channels}
 
 
 @playback.get("/watch/<video_id>/stats")
 def stats(video_id):
+    return stream_stats(video_id)
+
+
+def stream_stats(video_id):
     """Probe just the selected local tracks, never a supplied path or URL."""
     if not VIDEO_ID.fullmatch(video_id):
         abort(404)

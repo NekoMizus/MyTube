@@ -1,3 +1,4 @@
+import { api } from './client.js';
 import { $, data, info, feedSettings, el, icon, button, menu, menuItem, modal, copy, toast,
   storage, storagePrefix, searchHistory, search, clock } from './ui.js';
 import { addChannel, refreshSubscription } from './channel.js';
@@ -184,7 +185,7 @@ export function setupHeader(list) {
   // Load the full library only when a viewer opens one of these controls.
   let choices;
   async function withLibrary(action) {
-    choices ??= fetch('/library/choices', {mode:'same-origin', redirect:'error'}).then(async response => {
+    choices ??= api('/library/choices').then(async response => {
       if (!response.ok) throw new Error();
       const known = new Set(list.map(item => item.id));
       const { videos } = await response.json();

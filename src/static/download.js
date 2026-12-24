@@ -1,3 +1,4 @@
+import { api } from './client.js';
 import { downloadJob } from './jobs.js';
 import { $, data, info } from './ui.js';
 import { showMetadata, repairThumbnail } from './watch.js';
@@ -9,8 +10,8 @@ const progress = panel.querySelector('progress, .download-icon');
 const message = status.textContent;
 
 async function refresh() {
-  const url = info.url + (data.has_info ? '&player=1' : '');
-  const response = await fetch(url, {mode:'same-origin', redirect:'error', headers:{Accept:'application/json'}});
+  const url = '/watch/' + encodeURIComponent(info.id) + (data.has_info ? '?mode=player' : '');
+  const response = await api(url);
   if (!response.ok) throw new Error();
   const updated = await response.json();
   if (String(updated.user) !== document.body.dataset.user || updated.video.id !== info.id) throw new Error();

@@ -5,9 +5,8 @@ import re
 
 from werkzeug.exceptions import HTTPException
 
-from .access import settings
 from .common import api, cors, http_error
-from . import catalog, downloads, identity, playlists, schema
+from . import catalog, downloads, identity, playlists, schema, views
 
 
 def redact_query(record):
@@ -20,7 +19,6 @@ def redact_query(record):
 
 
 def init_api(app):
-    app.register_blueprint(settings)
     app.register_blueprint(api)
     app.register_error_handler(HTTPException, http_error)
     app.after_request(cors)

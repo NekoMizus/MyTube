@@ -29,7 +29,7 @@ def validate_location(label, value):
         location = path.resolve(strict=True)
         if not location.is_dir() or location in storage_paths().values():
             raise FormError("Choose a different directory.")
-        if location.is_relative_to(Path(current_app.static_folder)) or location == Path(location.anchor):
+        if location.is_relative_to(Path(current_app.root_path) / "src" / "static") or location == Path(location.anchor):
             raise FormError("Use a dedicated directory outside the public site.")
         with TemporaryDirectory(dir=location, prefix=".mytube-check-"):
             pass

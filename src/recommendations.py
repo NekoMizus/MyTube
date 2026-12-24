@@ -19,7 +19,6 @@ recommendations = Blueprint("recommendations", __name__, url_prefix="/settings")
 def init_recommendations(app):
     with app.app_context():
         database().executescript(Path(__file__).with_suffix(".sql").read_text(encoding="utf-8"))
-    app.register_blueprint(recommendations)
 
 
 def personal():
@@ -247,10 +246,14 @@ def feed_settings():
         return {"recommendation_settings": {"availability": saved_preferences()["availability"]}}
     if request.endpoint not in ("home", "watch", "playback.shorts") or not g.get("user"):
         return {}
+    return feed_context(request.endpoint)
+
+
+def feed_context(view):
     values = saved_preferences()
     rules = effective(values)
     settings = {
-        **scoring_settings(rules, watch=request.endpoint == "watch"),
+        **scoring_settings(rules, watch=view == "watch"),
         "infinite_scroll": bool(rules["infinite_scroll"]["value"]),
         "personal": any(row["scope"] == personal() for row in exclusions()),
         "score_detail": values["score_detail"],
@@ -261,13 +264,13 @@ def feed_settings():
         "tracking": {key: rule["tracking"] for key, rule in rules.items() if rule.get("tracking")},
         "pending": any(rule.get("mode") == "pending" for rule in rules.values())
     }
-    if request.endpoint == "home":
+    if view == "home":
         settings["blocks"] = {
             key: {"label": block.label, "icon": block.icon, "mode": values[key + "_mode"]}
             for key, block in HOME_BLOCKS.items() if rules[key]["value"]
         }
         return {"recommendation_settings": settings, "blocks": HOME_BLOCKS, "preferences": values, "limits": rules}
-    if request.endpoint in ("watch", "playback.shorts"):
+    if view in ("watch", "playback.shorts"):
         settings["rule_descriptions"] = {key: rule.description for key, rule in (BASIC | TELEMETRY | PENALTIES).items()}
         if "sentiment" in settings["tracking"]:
             settings["lexicon"] = SENTIMENT

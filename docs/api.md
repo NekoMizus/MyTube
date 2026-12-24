@@ -9,6 +9,18 @@ startup. No separate service or catalog copy is needed.
 - [OpenAPI 3.1](http://127.0.0.1:5000/api/v1/openapi.json) lists operations, parameters, bodies and responses.
 - [Example web client](../examples/client/) demonstrates browsing, search, downloads and playback.
 
+## Run the backend alone
+
+After [setup](../README.md#setup), run `python -m flask --app app:create_api_app run`
+instead of `python app.py` to serve just `/api/v1`. This uses the same database,
+storage, background workers and OpenAPI document. HTML, static files, the
+interactive explorer, cookie authentication and legacy routes are disabled.
+Use one server mode at a time for your library.
+
+The default server adds the website to this API. Initial pages and ordinary
+forms use the same operations in process. Interactive controls use the JSON
+API. The website keeps its existing deep links and form fallbacks.
+
 ## Sign in from a trusted frontend
 
 Use `/api/v1` as the base URL. Send JSON objects with
@@ -181,6 +193,34 @@ async function play(server, token, id, video) {
   Media files support `HEAD` and `Range` requests. API reads never queue
   missing downloads.
 
+### Build a complete viewer
+
+Use these snapshots with a session to reproduce the built-in views. They
+return the complete candidate set for device-side ranking. Prefer the
+paginated resources above for smaller requests. A snapshot card uses
+`local` for download status, `channel` for the display name, `channel_id`
+and `uploader_id` for channel identity. Its `url` is a website deep link.
+In a native app navigate by ID and use the returned media URLs for playback.
+
+- `GET /navigation` supplies sidebar channels, legacy creators, merged video
+  ID redirects and the first local video. `GET /library/choices` lists compact
+  menu entries and also works with a library token.
+- `GET /home` returns videos, channel profiles, recommendation settings and
+  scoring inputs. Use `channel` and optional `source` for a channel page.
+  For history, downloads, subscriptions, saved or liked views, set `feed`
+  to that name and apply the device's filters. `/library/recommendations`
+  returns the candidates and weights for score comparisons.
+- `GET /shorts?v=ID` selects a Short. Omit `v` to load the feed.
+- `GET /watch/{video_id}` returns video details, sources, chapters, comments
+  when permitted, alternate uploads, related cards and scoring settings.
+  Pass `clip` or `list` and optional `entry` for playback context. Use
+  `mode=short` for media and comments or `mode=player` for media alone.
+  When `needs_download` is true, queue the video and refresh this snapshot.
+- `GET /videos/{video_id}/stats` inspects the original file. Optionally pass
+  `file` and `dub` filenames for other tracks. `/videos/{video_id}/sponsors`
+  looks up SponsorBlock timings for a local YouTube video. Call it only
+  when the viewer enables this external service.
+
 ## Queue downloads
 
 Send a JSON object to `POST /downloads`. Choose one of these requests.
@@ -235,5 +275,6 @@ new response fields. Breaking contract changes will use a new API version.
 
 With Playwright for Node and its Chromium executable installed, run
 `PYTHONPATH=. python tests/api_browser.py` from the project root.
-It starts two loopback servers with disposable data, generates a silent
+It starts the website, API-only backend and example client on loopback
+with disposable data, generates a silent
 test video with FFmpeg and simulates upstream search and downloads.

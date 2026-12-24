@@ -10,9 +10,10 @@ from ..channels import cached_artwork
 from ..library import (WATCH_FIELDS, canonical_id, card, channel_profiles, chapters, library_cards, preview_card,
                        read_comments, related_listing, search_library, sync_library, watch_card, watch_data,
                        watch_suggestions)
-from ..playback import chat_messages, serve_media
+from ..playback import chat_messages, serve_media, stream_stats
 from ..search import SOURCES, checked_query, provider_search
-from ..sources import VIDEO_ID
+from ..sources import VIDEO_ID, YOUTUBE_ID
+from ..sponsorblock import sponsor_segments
 from ..youniverse import seeded_listing
 from .common import MEDIA_LIFETIME, api, body, bounds, error, number, page, require
 
@@ -115,7 +116,7 @@ def chat(video_id):
     require("comments:read")
     start = number("start", 0, 2**31 - 1)
     rows = chat_messages(video_key(video_id, local=True), start)
-    return {"start": start, "end": start + 120, "items": [{"time": t, "text": text} for t, text in rows]}
+    return {"user": g.user["id"], "start": start, "end": start + 120, "items": [{"time": t, "text": text} for t, text in rows]}
 
 
 @api.get("/v1/videos/<video_id>/related")
@@ -196,3 +197,19 @@ def media(video_id, asset):
                               (video_id, "download" in g.permissions)).fetchone():
         abort(404)
     return serve_media(video_id, None if asset == "preview" else asset)
+
+
+@api.get("/v1/videos/<video_id>/stats")
+def stats(video_id):
+    return stream_stats(video_key(video_id, local=True))
+
+
+@api.get("/v1/videos/<video_id>/sponsors")
+def sponsors(video_id):
+    key = video_key(video_id, local=True)
+    if not YOUTUBE_ID.fullmatch(key):
+        abort(404)
+    segments = sponsor_segments(key)
+    if segments is None:
+        return error(502, "SponsorBlock unavailable.", "provider_unavailable")
+    return {"segments": segments}

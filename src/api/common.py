@@ -90,7 +90,7 @@ def authenticate():
             session_access(bytes.fromhex(key))
         else:
             app_token("id", key)
-    elif token := request.headers.get("X-CSRF-Token"):
+    elif not current_app.config["API_ONLY"] and (token := request.headers.get("X-CSRF-Token")):
         # Explicit same-origin opt-in, even for reads. Never fall back from a bad bearer.
         if not secrets.compare_digest(token.encode(), session.get("csrf", "").encode()):
             abort(403)
@@ -134,7 +134,7 @@ def invalid(exc):
 
 
 def http_error(exc):
-    if not request.path.startswith("/api/"):
+    if not current_app.config["API_ONLY"] and not request.path.startswith("/api/"):
         return exc
     response = exc.get_response()
     if exc.code == 401:
