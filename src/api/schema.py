@@ -34,6 +34,14 @@ def obj(**fields):
     return {"type": "object", "properties": fields}
 
 
+def record(**fields):
+    return dict(obj(**fields), required=list(fields))
+
+
+def mapping(schema):
+    return {"type": "object", "additionalProperties": schema}
+
+
 def array(items):
     return {"type": "array", "items": items}
 
@@ -53,17 +61,23 @@ number = {"type": "number"}
 boolean = {"type": "boolean"}
 provider = choice("youtube", "nico")
 count = {"type": ["integer", "string", "null"]}
-track = obj(url=string, lang=string, dub=boolean)
+track = record(url=string, lang=string)
+captions = record(url=string, lang=string, dub=boolean)
+source = record(url=string, height={"type": ["integer", "null"]})
+chapter = record(title=string, start_time=number, end_time={"type": ["number", "null"]})
 video = obj(id=string, provider=provider, title=string, downloaded=boolean, is_short=boolean,
             thumbnail=nullable, preview_url=nullable, duration=number, view_count=integer, timestamp=number, unknown_channel=boolean,
             upload_date=string, topic=string, entry_id=integer,
-            channel=obj(id=nullable, name=nullable, handle=nullable, avatar=nullable, verified=boolean))
+            channel=record(id=nullable, name=nullable, handle=nullable, avatar=nullable, verified=boolean))
+video["required"] = ["id", "title", "provider", "downloaded", "is_short", "channel", "thumbnail", "preview_url"]
 channel = obj(id=string, name=string, handle=nullable, avatar=nullable, banner=nullable, description=nullable,
               layout=choice("tabs", "combined"), sources=array(ref("Channel")),
               channel_follower_count={"type": ["integer", "null"]}, channel_is_verified=boolean)
+channel["required"] = ["id", "name", "handle", "avatar"]
 playlist = obj(id=string, title=string, description=nullable, creator=nullable, creator_id=nullable,
                source=choice("yt", "nv", "local"), view_count=count, revision=integer, total=integer,
                cover=nullable, editable=boolean, can_set_default=boolean, mine=string, shared=string)
+playlist["required"] = ["id", "title", "source", "revision", "editable", "can_set_default"]
 kind = choice("video", "thumbnail", "metadata", "comments", "dub", "subtitles", "channel", "playlist")
 schemas = {
     "Video": video,
@@ -72,10 +86,10 @@ schemas = {
     "Comment": obj(id=string, parent=nullable, author=string, text=string, timestamp=number,
                    avatar=string, like_count=integer, playback_time=number, author_is_uploader=boolean,
                    author_is_verified=boolean, is_favorited=boolean, is_pinned=boolean),
-    "Playback": obj(id=string, downloaded=boolean, has_info=boolean, poster=nullable, previews=nullable, preview_url=nullable,
-                    expires_in=integer, tracks=array(track), audio=array(track),
-                    sources=array(obj(url=string, height={"type": ["integer", "null"]}))),
-    "Error": obj(code=string, message=string),
+    "Playback": record(id=string, downloaded=boolean, has_info=boolean, poster=nullable, previews=nullable,
+                       preview_url=nullable, expires_in=integer, tracks=array(captions), audio=array(track),
+                       sources=array(source)),
+    "Error": record(code=string, message=string),
     "Job": obj(id=integer, kind=choice(*kind["enum"], "youniverse"),
                state=choice("queued", "running", "done", "failed"), created=string,
                dataset=choice("channels", "videos"), limit=integer,
@@ -87,10 +101,20 @@ schemas = {
                          view_count={"type": ["integer", "string"]}),
 }
 # The same cards are used in feed, navigation, related and playlist snapshots.
-schemas["Card"] = obj(id=string, title=string, url=string, local=boolean, thumbnail=nullable, channel=string,
-                      channel_id=nullable, uploader_id=nullable, avatar=nullable, duration=number, timestamp=number,
-                      view_count=count, like_count=count, comment_count=count, is_short=boolean, tags=array(string),
-                      topic=string, playlists=array(string), next_ids=array(string), commenters=array(integer))
+schemas["Card"] = obj(
+    id=string, title=string, url=string, local=boolean, thumbnail=nullable, channel=string,
+    channel_id=nullable, uploader_id=nullable, avatar=nullable, duration=number, timestamp=number,
+    channel_is_verified=boolean, unknown_channel=boolean, channel_follower_count=count,
+    view_count=count, like_count=count, comment_count=count, is_short=boolean, tags=array(string),
+    topic=string, playlists=array(string), next_ids=array(string), commenters=array(integer),
+    entry_id=integer, list_position=integer, upload_date=string, description=string, language=string,
+    height=integer, fps=number, poster=nullable, previews=nullable, chapters=array(chapter),
+    versions=array(record(recorded=string, description=string)),
+    growth=array(record(recorded=string, views=count, likes=count, comments=count)),
+    signals=mapping({"oneOf": [number, array(number)]}),
+)
+schemas["Card"]["required"] = ["id", "title", "url", "local"]
+schemas["Job"]["required"] = ["id", "kind", "state", "created"]
 schemas["Download"]["required"] = ["kind"]
 paging = {"limit": dict(integer, minimum=1, maximum=100, default=24),
           "offset": dict(integer, minimum=0, maximum=10000000, default=0)}
@@ -98,7 +122,7 @@ filters = {"provider": provider, "downloaded": boolean, "short": boolean}
 
 
 def collection(item):
-    return obj(items=array(item), pagination=obj(limit=integer, offset=integer, more=boolean))
+    return record(items=array(item), pagination=record(limit=integer, offset=integer, more=boolean))
 
 
 def response(schema, description="Success"):
@@ -106,6 +130,15 @@ def response(schema, description="Success"):
     if schema:
         result["content"] = {"application/json": {"schema": schema}}
     return result
+
+
+def operation_id(path, method):
+    # Deterministic names for generated clients, including both nested and top-level collections.
+    parts = []
+    for part in path.strip("/").split("/"):
+        name = part.strip("{}").replace("-", "_").title().replace("_", "")
+        parts.append("By" + name if part.startswith("{") else name)
+    return method + "".join(parts)
 
 
 def document():
@@ -122,17 +155,18 @@ def document():
                   for part in path.split("/") if part.startswith("{")]
         for name, schema in (query or {}).items():
             params.append({"in": "query", "name": name, "required": name == "q", "schema": schema})
-        operation = {"summary": summary, "parameters": params, "description": note,
+        operation = {"operationId": operation_id(path, method), "tags": [path.split("/")[1]],
+                     "summary": summary, "parameters": params, "description": note,
                      "security": [{"Bearer": []}] if scope else [], "x-scope": scope,
                      "responses": {str(status): response(output),
-                                   "default": response(obj(error=ref("Error")), "Request failed")}}
+                                   "default": response(record(error=ref("Error")), "Request failed")}}
         if payload:
             operation["requestBody"] = {"required": True, "content": {
                 "application/json": {"schema": payload, "example": example}}}
         paths.setdefault(path, {})[method] = operation
         return operation["responses"]
 
-    route("/info", "Discover server capabilities", obj(server=string, version=string, api_version=string,
+    route("/info", "Discover server capabilities", record(server=string, version=string, api_version=string,
           scopes=array(string), providers=array(provider), openapi=string,
           signup=choice("setup", "invite", "approval", "closed", "open")), scope=None)
     identity_routes(route)
@@ -140,8 +174,8 @@ def document():
     community_routes(route)
     recommendation_routes(route)
     admin_routes(route)
-    lookup = obj(requested_id=string, video={"oneOf": [ref("Video"), {"type": "null"}]})
-    route("/library/resolve", "Resolve device-held video IDs in order", obj(items=array(lookup)), method="post",
+    lookup = record(requested_id=string, video={"oneOf": [ref("Video"), {"type": "null"}]})
+    route("/library/resolve", "Resolve device-held video IDs in order", record(items=array(lookup)), method="post",
           payload=dict(obj(ids=dict(array(string), minItems=1, maxItems=100)), required=["ids"]),
           example={"ids": ["nv:sm9", "11111111111"]},
           note="Keeps duplicates, resolves merged videos and returns null for unavailable items. No history is saved.")
@@ -149,13 +183,13 @@ def document():
     base = "/videos/{video_id}"
     route(base, "Get a video", {"allOf": [ref("Video"), obj(description=string, like_count=integer,
           comment_count=integer, tags=array(string), height=integer, fps=number, language=string,
-          chapters=array(obj(title=string, start_time=number, end_time={"type": ["number", "null"]})))]})
+          chapters=array(chapter))]})
     route(base + "/playback", "Get playback URLs", ref("Playback"),
           note="Renew signed URLs by repeating this request. Durations and timestamps within a video use seconds.")
     route(base + "/comments", "Read downloaded comments", collection(ref("Comment")),
           query=paging, scope="comments:read")
-    route(base + "/chat", "Read two minutes of chat", obj(start=integer, end=integer,
-          items=array(obj(time=number, text=string))), query={"start": dict(integer, minimum=0)}, scope="comments:read")
+    route(base + "/chat", "Read two minutes of chat", record(user=integer, start=integer, end=integer,
+          items=array(record(time=number, text=string))), query={"start": dict(integer, minimum=0)}, scope="comments:read")
     route(base + "/related", "Find related videos", collection(ref("Video")), query=paging)
     route(base + "/history", "Read metadata history", collection(obj(recorded=string, description=nullable,
           view_count=count, like_count=count, comment_count=count)), query=paging)
@@ -219,11 +253,12 @@ def document():
 
 
 def identity_routes(route):
-    creds = obj(token=string, expires=string, restored=boolean)
+    creds = dict(obj(token=string, expires=string, restored=boolean), required=["expires", "restored"])
     password = {"type": "string", "format": "password"}
     route("/auth/login", "Sign in to a trusted client", creds, method="post", scope=None,
           payload=dict(obj(username=string, password=password), required=["username", "password"]),
-          example={"username": "", "password": ""}, note="Returns a full account session. Expires in 30 days.")
+          example={"username": "", "password": ""},
+          note="Returns a full session token. Only the built-in site's CSRF-protected login uses a cookie instead.")
     replies = route("/auth/signup", "Register or request an account", creds, method="post", scope=None, status=201,
                     payload=dict(obj(username=string, password=password, confirm=password, invite=string,
                                      mode=choice("setup", "open", "approval", "invite")),
@@ -265,25 +300,33 @@ def identity_routes(route):
 
 def view_routes(route):
     cards = array(ref("Card"))
-    profiles = array(obj(channel_id=nullable, channel=string, uploader_id=nullable, avatar=nullable,
-                         banner=nullable, layout=string, sources=array(obj())))
-    settings = obj(weights=obj(), rule_labels=obj(), tracking=obj(), availability=string, infinite_scroll=boolean)
+    creator = obj(channel_id=nullable, channel=string, uploader_id=nullable, avatar=nullable, listed=boolean)
+    profiles = array(obj(**creator["properties"], banner=nullable, description=nullable,
+                         layout=choice("tabs", "combined"), sources=array(creator), profile_loaded=boolean,
+                         channel_follower_count=count, channel_is_verified=boolean))
+    settings = obj(weights=mapping(number), rule_labels=mapping(string), tracking=mapping(string),
+                   availability=string, infinite_scroll=boolean, personal=boolean, score_detail=string,
+                   hover_previews=boolean, resume_previews=boolean, preview_delay_ms=integer, pending=boolean,
+                   blocks=mapping(record(label=string, icon=string, mode=string)),
+                   rule_descriptions=mapping(string), lexicon=mapping(array(string)))
     route("/navigation", "Get sidebar creators, video aliases and the first local ID",
-          obj(channels=profiles, creators=array(obj()), redirects=obj(), first=nullable), scope="session")
-    route("/library/choices", "List compact video choices for menus", obj(videos=cards))
+          record(channels=profiles, creators=array(creator), redirects=mapping(string), first=nullable), scope="session")
+    route("/library/choices", "List compact video choices for menus", record(videos=cards))
     route("/library/recommendations", "Get Home candidates and scoring inputs",
-          obj(videos=cards, user=integer, weights=obj(), rule_labels=obj()), scope="session")
-    route("/home", "Load a Home or channel snapshot", obj(user=integer, videos=cards, channels=profiles,
+          record(videos=cards, user=integer, weights=mapping(number), rule_labels=mapping(string)), scope="session")
+    route("/home", "Load a Home or channel snapshot", record(user=integer, videos=cards, channels=profiles,
           channel=string, source=nullable, filtered=boolean, settings=settings), scope="session",
           query=dict(feed=choice("history", "downloads", "subscriptions", "saved", "liked"), channel=string,
                      source=string), note="Rank Home on the device. For explicit feeds, apply the device's filters.")
-    route("/shorts", "Get the Shorts feed", obj(user=integer, videos=cards, selected=nullable, channels=profiles,
+    route("/shorts", "Get the Shorts feed", record(user=integer, videos=cards, selected=nullable, channels=profiles,
           settings=settings), scope="session", query=dict(v=string))
+    playing = record(title=string, url=string, items=cards, index=integer)
     route("/watch/{video_id}", "Load the player and optional video details",
-          obj(user=integer, video=ref("Card"), settings=settings, sources=array(obj(url=string)),
-              tracks=array(track), audio=array(track), comments=array(ref("Comment")), chat_url=string,
+          obj(user=integer, video=ref("Card"), settings=settings, sources=array(source),
+              tracks=array(captions), audio=array(track), comments=array(ref("Comment")), chat_url=string,
               channels=profiles, related=cards, alternates=cards, has_info=boolean,
-              needs_download=boolean, needs_thumbnail=boolean, clip=obj(), playlist={"type": ["object", "null"]}),
+              needs_download=boolean, needs_thumbnail=boolean, playlist={"oneOf": [playing, {"type": "null"}]},
+              clip=record(name=string, start_ms=integer, end_ms=integer, url=string)),
           scope="session", query=dict(mode=choice("full", "short", "player"), clip=string, list=string, entry=integer),
           note="Full includes suggestions and playlist context. Short includes comments. Player returns media only.")
     route("/videos/{video_id}/stats", "Inspect local stream codecs", obj(size=integer, color=string,
@@ -323,10 +366,6 @@ def community_routes(route):
           method="post", scope="admin session", note="Kind is video or channel. Include keep for any merge.",
           payload=dict(obj(decision=choice("dismiss", "merge", "tabs", "combined"), keep=string),
                        required=["decision"]), example={"decision": "dismiss"})
-
-
-def mapping(schema):
-    return {"type": "object", "additionalProperties": schema}
 
 
 def recommendation_routes(route):
@@ -379,6 +418,8 @@ def recommendation_routes(route):
 
 
 def admin_routes(route):
+    from ..events import KINDS
+
     def admin(path, summary, output=None, **options):
         return route("/admin/" + path, summary, output, scope="admin session", **options)
 
@@ -421,7 +462,7 @@ def admin_routes(route):
     event = obj(id=integer, created=string, kind=string, user_id=nullable_id, username=nullable, action=string,
                 status=nullable_id, detail=nullable)
     admin("logs", "Read activity events", obj(items=array(event), before=nullable_id, kinds=mapping(string)),
-          query=dict(kind=array(string), actor=integer, limit=dict(integer, minimum=1, maximum=100), before=integer),
+          query=dict(kind=array(choice(*KINDS)), actor=integer, limit=dict(integer, minimum=1, maximum=100), before=integer),
           note="Repeat kind to select areas. Pass the returned before cursor for older records.")
     configuration_routes(admin)
 

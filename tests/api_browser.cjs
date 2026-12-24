@@ -197,6 +197,14 @@ async function run() {
     await checkWidths(settings);
 
     await settings.goto(root + '/api/docs');
+    await settings.waitForSelector('#filter:enabled');
+    assert.equal(await settings.textContent('#endpoint option:checked'), 'GET /info');
+    await settings.fill('#filter', 'no such operation');
+    assert.ok(await settings.isDisabled('form button'));
+    await settings.fill('#filter', 'admin logs');
+    assert.equal(await settings.textContent('#endpoint option:checked'), 'GET /admin/logs');
+    await settings.selectOption('[name=kind]', ['library', 'system']);
+    await settings.fill('#filter', '');
     await settings.fill('#token', token);
     await settings.selectOption('#endpoint', {label:'GET /videos'});
     await settings.click('form button');

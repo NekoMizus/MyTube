@@ -178,7 +178,8 @@ def body(*fields, required=()):
     if not isinstance(value, dict) or value.keys() - set(fields) or not set(required) <= value.keys():
         abort(400)
     check_json(value)
-    return value
+    # Adapters may remove or rename fields. Leave Flask's cached request intact.
+    return value.copy()
 
 
 def strings(*fields, required=None):

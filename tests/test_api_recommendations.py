@@ -46,6 +46,10 @@ class RecommendationApiTest(SessionTest):
         self.assertEqual(self.send(ADMIN, {"rules": {}}, "PATCH").status_code, 403)
         self.assertEqual(self.policy({"completion": {"policy": "allow"},
                                       "page_size": {"policy": "allow", "maximum": 10}}, "category:1").status_code, 204)
+        policy = self.get(ADMIN + "?scope=category:1", self.owner).json
+        self.assertEqual(policy["scope"], "category:1")
+        self.assertEqual(policy["rules"]["page_size"]["override"]["maximum"], 10)
+        self.assertIn("category:1", policy["scopes"])
         self.assertEqual(self.get(MINE).json["rules"]["page_size"]["value"], 10)
         payload = {"video": VIDEO, "sample": "a" * 32, "signals": {"completion": {"revision": "", "value": 70}}}
         self.assertEqual(self.send("/telemetry", payload).status_code, 403)
@@ -77,6 +81,10 @@ class RecommendationApiTest(SessionTest):
         self.assertEqual(self.send(f"/exclusions/{entry}", method="DELETE").status_code, 404)
         self.assertEqual(self.send("/exclusions/import", {"videos": ["nv:sm9", "bad"]}).status_code, 400)
         self.assertEqual(len(self.get("/exclusions").json["items"]), 1)
+        self.assertEqual(self.send("/exclusions/import", {"videos": ["nv:sm9", "nv:sm9"]}).status_code, 204)
+        self.assertEqual(len(self.get("/exclusions").json["items"]), 2)
+        self.assertEqual(self.send(path, method="DELETE").status_code, 403)
+        self.assertEqual(self.send("/exclusions", method="DELETE").status_code, 204)
         self.assertEqual(self.send("/exclusions", {"kind": "channel", "target": "@test"}).status_code, 204)
         self.assertEqual(len(self.get("/exclusions").json["items"]), 2)
         self.assertEqual(self.send("/exclusions", method="DELETE").status_code, 204)
