@@ -1,5 +1,5 @@
 import { feedSettings as settings, menuItem, storage, toast, watchHistory } from './ui.js';
-import { createScorer, creatorKey, homePages, rank, shuffle } from './ranking.js';
+import { creatorKey, explainHome, rankedHomePages, rank } from './ranking.js';
 import { isSubscribed } from './channel.js';
 import { channelKey } from './directory.js';
 
@@ -60,7 +60,9 @@ export async function restore() {
 }
 
 export function homeSuggestions(candidates) {
-  const pages = homePages(suggestions(candidates), settings.weights);
+  const items = candidates.filter(visible);
+  const state = settings.weights.random ? {} : viewerState(items);
+  const pages = rankedHomePages(items, settings.weights, {...state, scores, explanations});
   return (page, filter, compare, fromStart) => {
     const include = hidden.size || muted.size ? item => visible(item) && (!filter || filter(item)) : filter;
     return pages(page, include, compare, fromStart);
@@ -80,13 +82,11 @@ function viewerState(items) {
 
 export function suggestions(candidates, current = null) {
   const items = candidates.filter(visible);
-  if (!current && settings.weights.random) return shuffle(items);
-  const state = current ? {} : viewerState(items);
+  const state = current || settings.weights.random ? {} : viewerState(items);
   return rank(items, settings.weights, {...state, scores, explanations}, current);
 }
 
-// A direct visit has no incoming score. Only fetch Home data if the viewer
-// asks, and score just this item against the eligible references.
+// A direct visit has no incoming score. Diversity needs the other Home ranks too.
 export async function homeScore(id) {
   const response = await fetch('/library/recommendations', {mode:'same-origin', redirect:'error'});
   if (!response.ok) throw new Error();
@@ -96,5 +96,5 @@ export async function homeScore(id) {
   const items = videos.filter(visible);
   const item = items.find(video => video.id === id);
   if (!item) return {message:'This video isn’t in your Home recommendations.'};
-  return {...createScorer(items, weights, viewerState(items)).explain(item), labels};
+  return {...explainHome(items, item, weights, viewerState(items)), labels};
 }

@@ -13,7 +13,11 @@ export function pointLabel(points, digits, signed = false) {
   return value + (Math.abs(Number(value)) === 1 ? ' pt' : ' pts');
 }
 
-export function calculation(amount, weight) {
+export function calculation(amount, weight, key) {
+  if (key === 'creator_penalty' || key === 'tag_penalty') {
+    const count = Math.round(-amount / weight);
+    return '-' + weight + ' × ' + count + (count === 1 ? ' repeat' : ' repeats');
+  }
   return weight + ' × ' + number(amount / weight * 100, 2) + '%';
 }
 
@@ -30,7 +34,7 @@ function breakdown({points, contributions}) {
   for (const [key, amount] of rows) {
     const label = key === 'other' ? 'Other rules' : settings.rule_labels[key];
     const row = el('span', 'score-row', label);
-    if (high) row.append(el('span', '', calculation(amount, settings.weights[key])));
+    if (high) row.append(el('span', '', calculation(amount, settings.weights[key], key)));
     row.append(el('b', '', number(amount, digits, true)));
     tip.append(row);
   }

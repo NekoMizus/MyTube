@@ -73,7 +73,7 @@ function ruleTable(score) {
   }
   for (const [key, points] of rows) {
     body.append(el('tr', points ? '' : 'unmatched', el('th', '', score.labels[key]),
-      el('td', '', calculation(points, score.weights[key])), el('td', '', number(points, 4, true))));
+      el('td', '', calculation(points, score.weights[key], key)), el('td', '', number(points, 4, true))));
     const description = el('td', '', feedSettings.rule_descriptions[key]);
     description.colSpan = 3;
     body.append(el('tr', 'rule-description', description));

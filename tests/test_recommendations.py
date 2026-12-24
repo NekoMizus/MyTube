@@ -300,6 +300,44 @@ class RecommendationTest(SignedInTest):
         weights = self.weights(self.viewer)
         self.assertEqual((weights["shuffle_count"], weights["page_size"]), (0, 50))
 
+    def test_diversity_is_optional_personal_and_home_only(self):
+        defaults = self.weights(self.viewer)
+        self.assertEqual((defaults["diversity"], defaults["creator_penalty"], defaults["tag_penalty"]), (0, 2, 0.1))
+        self.assertNotIn("tag_penalty", page_data(self.viewer.get("/"), "recommendation")["rule_labels"])
+        post(self.viewer, self.settings, diversity=1, creator_penalty="1.75", tag_penalty="0.03")
+        for settings in (page_data(self.viewer.get("/"), "recommendation"),
+                         self.viewer.get("/library/recommendations").json):
+            weights = settings["weights"]
+            self.assertEqual((weights["diversity"], weights["creator_penalty"], weights["tag_penalty"]), (1, 1.75, 0.03))
+            self.assertEqual(settings["rule_labels"]["creator_penalty"], "Creator repetition penalty")
+        self.assertEqual(self.weights(self.client), defaults)
+        watch = page_data(self.viewer.get("/watch?v=11111111111"), "recommendation")
+        self.assertNotIn("diversity", watch["weights"])
+        self.assertNotIn("creator_penalty", watch["rule_labels"])
+        self.assertIn("tag_penalty", watch["rule_descriptions"])
+        for bad in ("-1", "20.01", "0.001", "nan", "inf", ""):
+            with self.subTest(bad=bad):
+                post(self.viewer, self.settings, diversity=0, tag_penalty=bad)
+                self.assertEqual(self.weights(self.viewer), weights)
+
+    def test_diversity_policy_limits_and_restores_saved_penalties(self):
+        policy = "/settings/algorithm?scope=user:2"
+        post(self.viewer, self.settings, diversity=1, creator_penalty=3, tag_penalty="0.25")
+        post(self.client, policy, enabled_creator_penalty="deny", enabled_tag_penalty="allow", max_tag_penalty="0.05")
+        weights = self.weights(self.viewer)
+        self.assertEqual((weights["creator_penalty"], weights["tag_penalty"]), (0, 0.05))
+        exported = post(self.viewer, "/settings/export").json["recommendations"]
+        self.assertEqual(exported["preferences"]["tag_penalty"], 0.25)
+        self.assertEqual(exported["rule_limits"][-1]["maximum"], 0.05)
+        self.assertIn('name="max_tag_penalty"', self.client.get(policy).text)
+        post(self.client, policy, enabled_diversity="deny")
+        self.assertEqual(self.weights(self.viewer)["diversity"], 0)
+        self.assertNotIn('name="diversity"', self.viewer.get(self.settings).text)
+        post(self.client, policy, enabled_diversity="inherit", enabled_creator_penalty="inherit",
+             enabled_tag_penalty="inherit")
+        weights = self.weights(self.viewer)
+        self.assertEqual((weights["diversity"], weights["creator_penalty"], weights["tag_penalty"]), (1, 3, 0.25))
+
     def test_policy_bounds_clamp_existing_settings_and_validate_changes(self):
         policy = "/settings/algorithm"
         post(self.viewer, self.settings, channel=19, tags=-6, advanced="on", history=4, random=1)

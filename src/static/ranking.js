@@ -6,12 +6,16 @@ const strength = (value, ceiling) => Math.min(1, Math.log1p(Math.max(0, value ||
 
 export const creatorKey = item => item.unknown_channel ? null : item.channel_id || (item.uploader_id || item.channel)?.toLowerCase();
 
+function tagKeys(item) {
+  return new Set([...(item.tags || []), item.topic].filter(Boolean).map(normalized).filter(Boolean));
+}
+
 function features(item) {
   return {
     id: item.id,
     creator: creatorKey(item),
     keywords: new Set(normalized(item.title || '').match(/[\p{L}\p{N}]+/gu)),
-    tags: new Set([...(item.tags || []), item.topic].filter(Boolean).map(normalized)),
+    tags: tagKeys(item),
     commenters: new Set(item.commenters),
     playlists: new Set(item.playlists),
     next: new Set(item.next_ids),
@@ -90,27 +94,88 @@ export function shuffle(items, random = Math.random) {
   return result;
 }
 
+function usesDiversity(weights) {
+  return weights.diversity && (weights.creator_penalty || weights.tag_penalty);
+}
+
+// Only commit the winners. The remaining candidates keep their base scores and
+// base order so each new group can be compared with the last ten groups.
+function diversityPass(ranked, weights, scores) {
+  const size = weights.shuffle_count || 1;
+  const windowSize = size * 10;
+  const tags = new WeakMap();
+  const creatorRate = Math.round((weights.creator_penalty || 0) * 100);
+  const tagRate = Math.round((weights.tag_penalty || 0) * 100);
+  return start => {
+    const creators = new Map(), repeats = new Map();
+    function count(map, key) {
+      const previous = map.get(key) || 0;
+      map.set(key, previous + 1);
+      return previous;
+    }
+    const candidates = [];
+    const end = Math.min(start + windowSize, ranked.length);
+    for (let i = Math.max(0, start - windowSize); i < end; i++) {
+      const item = ranked[i];
+      const creator = creatorRate && creatorKey(item);
+      const sameCreator = creator ? count(creators, creator) : 0;
+      let sharedTags = 0;
+      if (tagRate) {
+        if (!tags.has(item)) tags.set(item, tagKeys(item));
+        for (const tag of tags.get(item)) sharedTags += count(repeats, tag);
+      }
+      if (i < start) continue;
+      // Combine hundredths before subtracting so equal deductions stay tied.
+      const creatorPenalty = sameCreator * creatorRate;
+      const tagPenalty = sharedTags * tagRate;
+      const points = scores.get(item).points - (creatorPenalty + tagPenalty) / 100;
+      candidates.push({item, points, creatorPenalty, tagPenalty});
+    }
+    const winners = candidates.slice().sort((a, b) => b.points - a.points).slice(0, size);
+    const selected = new Set();
+    let index = start;
+    for (const {item, points, creatorPenalty, tagPenalty} of winners) {
+      const result = scores.get(item);
+      result.points = points;
+      if (creatorPenalty) result.contributions.creator_penalty = -creatorPenalty / 100;
+      if (tagPenalty) result.contributions.tag_penalty = -tagPenalty / 100;
+      selected.add(item);
+      ranked[index++] = item;
+    }
+    for (const candidate of candidates) {
+      if (!selected.has(candidate.item)) ranked[index++] = candidate.item;
+    }
+    return selected;
+  };
+}
+
 // Keep one order for this visit, including when a topic shows only part of a group.
-export function homePages(ranked, weights, random = Math.random) {
-  const {shuffle_count: groupSize, page_size: pageSize} = weights;
-  const ordered = ranked.slice();
-  let ready = weights.random || groupSize < 2 ? ranked.length : 0;
+export function homePages(ranked, weights, random = Math.random, adjustGroup) {
+  const groupSize = weights.shuffle_count || 1;
+  const pageSize = weights.page_size;
+  const ordered = weights.random || (!adjustGroup && groupSize === 1) ? ranked : [];
   return (page, include, compare, fromStart = false) => {
-    let items = include ? ranked.filter(include) : ranked;
-    const pages = Math.ceil(items.length / pageSize);
+    const total = include ? ranked.filter(include).length : ranked.length;
+    const pages = Math.ceil(total / pageSize);
     page = Math.max(1, Math.min(page, pages));
-    const end = Math.min(page * pageSize, items.length);
+    const end = Math.min(page * pageSize, total);
+    // An explicit sort can display any candidate, so finalize its scores first.
+    const needed = compare ? (adjustGroup ? total : 0) : end;
+    let matches = include ? ordered.filter(include).length : ordered.length;
+    while (matches < needed && ordered.length < ranked.length) {
+      const start = ordered.length;
+      adjustGroup?.(start);
+      const next = Math.min(start + groupSize, ranked.length);
+      for (let i = start; i < next; i++) {
+        ordered.push(ranked[i]);
+        if (!include || include(ranked[i])) matches++;
+      }
+      shuffleRange(ordered, start, next, random);
+    }
+    let items = compare ? ranked : ordered;
+    if (include) items = items.filter(include);
     if (compare) {
       items = items.slice().sort(compare);
-    } else {
-      // The last matching rank tells us which group must be shuffled for this page.
-      const through = include && end ? ranked.indexOf(items[end - 1]) + 1 : end;
-      while (ready < through) {
-        const next = Math.min(ready + groupSize, ordered.length);
-        shuffleRange(ordered, ready, next, random);
-        ready = next;
-      }
-      items = include ? ordered.filter(include) : ordered;
     }
     return {page, pages, items:items.slice(fromStart ? 0 : (page - 1) * pageSize, end)};
   };
@@ -163,22 +228,48 @@ export function createScorer(items, weights, state, current = null, now = Date.n
   return {score, explain};
 }
 
-export function rank(items, weights, state, current = null, now = Date.now() / 1000) {
-  if (!current && weights.random) return shuffle(items);
+function createRanking(items, weights, state, current, now) {
+  if (!current && weights.random) return {ranked:shuffle(items)};
+  const diverse = !current && usesDiversity(weights);
+  const scores = state.scores || (diverse ? new WeakMap() : null);
   const {score, explain} = createScorer(items, weights, state, current, now);
   const scored = items.map(item => {
     const result = score(item);
-    state.scores?.set(item, result);
+    scores?.set(item, result);
     return {item, points:result.points};
   });
   const ranked = scored.sort((a, b) => b.points - a.points).map(row => row.item);
   if (state.explanations) {
     const details = item => ({
-      ...explain(item, state.scores?.get(item)), position:ranked.indexOf(item) + 1, count:ranked.length
+      ...explain(item, scores?.get(item)), position:ranked.indexOf(item) + 1, count:ranked.length
     });
     for (const item of ranked) state.explanations.set(item, details);
   }
+  return {ranked, adjustGroup:diverse ? diversityPass(ranked, weights, scores) : null};
+}
+
+export function rankedHomePages(items, weights, state, random = Math.random) {
+  const {ranked, adjustGroup} = createRanking(items, weights, state);
+  return homePages(ranked, weights, random, adjustGroup);
+}
+
+export function rank(items, weights, state, current = null, now = Date.now() / 1000) {
+  const {ranked, adjustGroup} = createRanking(items, weights, state, current, now);
+  if (adjustGroup) {
+    for (let start = 0; start < ranked.length; start += weights.shuffle_count || 1) adjustGroup(start);
+  }
   return ranked;
+}
+
+// A direct visit only needs groups through the one containing this video.
+export function explainHome(items, item, weights, state) {
+  if (!usesDiversity(weights)) return createScorer(items, weights, state).explain(item);
+  const explanations = new WeakMap();
+  const {ranked, adjustGroup} = createRanking(items, weights, {...state, explanations});
+  for (let start = 0; start < ranked.length; start += weights.shuffle_count || 1) {
+    if (adjustGroup(start).has(item)) break;
+  }
+  return explanations.get(item)(item);
 }
 
 export function scoreBreakdown(contributions, detail) {

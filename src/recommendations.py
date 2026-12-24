@@ -10,7 +10,7 @@ from .admin import admin
 from .catalog import CHANNEL_ID
 from .sources import VIDEO_ID
 from .telemetry import SENTIMENT, collect
-from .rules import (AVAILABILITY_MODES, BASIC, MAX_PREVIEW_DELAY, OPTIONS, SCORE_DETAILS, TELEMETRY, effective,
+from .rules import (AVAILABILITY_MODES, BASIC, MAX_PREVIEW_DELAY, OPTIONS, PENALTIES, SCORE_DETAILS, TELEMETRY, effective,
                     policy_rows, save_policy, save_preferences, saved_preferences)
 
 recommendations = Blueprint("recommendations", __name__, url_prefix="/settings")
@@ -219,8 +219,11 @@ def scoring_settings(rules=None, *, watch=False):
         rules = effective()
     if watch:
         rules = {key: rules[key] for key in BASIC if key not in ("subscribed", "partial", "unwatched")}
+    scoring = BASIC | TELEMETRY
+    if not watch and rules["diversity"]["points"] and not rules["random"]["points"]:
+        scoring.update(PENALTIES)
     return {
-        "rule_labels": {key: rule.label for key, rule in (BASIC | TELEMETRY).items()
+        "rule_labels": {key: rule.label for key, rule in scoring.items()
                         if key in rules and rules[key]["points"]},
         "weights": {key: rule["points"] for key, rule in rules.items() if key != "infinite_scroll"},
     }
@@ -247,7 +250,7 @@ def feed_settings():
         "pending": any(rule.get("mode") == "pending" for rule in rules.values())
     }
     if request.endpoint in ("watch", "playback.shorts"):
-        settings["rule_descriptions"] = {key: rule.description for key, rule in (BASIC | TELEMETRY).items()}
+        settings["rule_descriptions"] = {key: rule.description for key, rule in (BASIC | TELEMETRY | PENALTIES).items()}
         if "sentiment" in settings["tracking"]:
             settings["lexicon"] = SENTIMENT
     return {"recommendation_settings": settings}

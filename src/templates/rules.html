@@ -17,19 +17,19 @@
     <div class="policy-bounds">
       <select name="enabled_{{ key }}" aria-label="{{ rule.label }} policy">
         <option value="inherit" {% if not setting %}selected{% endif %}>Inherit</option>
-        {% if key != "infinite_scroll" %}
+        {% if key not in ("infinite_scroll", "diversity") %}
         <option value="allow" {% if setting and setting.enabled %}selected{% endif %}>Allow</option>
         {% endif %}
         <option value="deny" {% if setting and not setting.enabled %}selected{% endif %}>Disable</option>
       </select>
-      {% if key != "infinite_scroll" %}
-      <label>Min<input type="number" name="min_{{ key }}" min="{{ rule.minimum }}" max="{{ rule.maximum }}" required value="{{ setting.minimum if setting else rule.minimum }}"></label>
-      <label>Max<input type="number" name="max_{{ key }}" min="{{ rule.minimum }}" max="{{ rule.maximum }}" required value="{{ setting.maximum if setting else rule.maximum }}"></label>
+      {% if key not in ("infinite_scroll", "diversity") %}
+      <label>Min<input type="number" name="min_{{ key }}" min="{{ rule.minimum }}" max="{{ rule.maximum }}" step="{{ rule.step }}" required value="{{ setting.minimum if setting else rule.minimum }}"></label>
+      <label>Max<input type="number" name="max_{{ key }}" min="{{ rule.minimum }}" max="{{ rule.maximum }}" step="{{ rule.step }}" required value="{{ setting.maximum if setting else rule.maximum }}"></label>
       {% endif %}
     </div>
     {% elif not setting.enabled %}
     <span class="status">{{ icon("lock") }}{{ "Unavailable" if key in telemetry else "Disabled by admin" }}</span>
-    {% elif key in ("random", "infinite_scroll") %}
+    {% elif key in ("random", "infinite_scroll", "diversity") %}
     {% set choices = ["Use points", "Shuffle all"] if key == "random" else ["Off", "On"] %}
     <select name="{{ key }}" aria-label="{{ rule.label }}">
       {% for value in range(setting.minimum, setting.maximum + 1) %}
@@ -39,7 +39,7 @@
     {% else %}
     <div class="rule-value">
       <input name="{{ key }}" aria-label="{{ rule.label }}" type="{{ 'number' if preferences.advanced or key in options else 'range' }}"
-             min="{{ setting.minimum }}" max="{{ setting.maximum }}" value="{{ setting.value }}"
+             min="{{ setting.minimum }}" max="{{ setting.maximum }}" value="{{ setting.value }}" step="{{ rule.step }}"
              {% if key not in options %}data-weight{% endif %} required>
       {% if key not in options %}<output>{{ setting.value }}</output>{% endif %}
       <small>{{ setting.minimum }} to {{ setting.maximum }}</small>

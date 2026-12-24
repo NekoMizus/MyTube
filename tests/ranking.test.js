@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createScorer, homePages, rank, scoreBreakdown, shuffle } from '../src/static/ranking.js';
+import { createScorer, explainHome, homePages, rank, rankedHomePages, scoreBreakdown, shuffle } from '../src/static/ranking.js';
 
 const now = 1700000000;
 const reference = {id:'first', title:'The art of cooking', tags:['Food'], channel_id:'cook', duration:300,
@@ -163,6 +163,91 @@ test('Home shuffles each ranked group once, only when its first page is reached'
   assert.deepEqual(page(1), first);
   assert.equal(draws, 400);
   assert.deepEqual(ranked, items.slice().reverse());
+});
+
+test('Diversity counts earlier creators and distinct tags in base rank order', () => {
+  const items = [
+    {id:'a', uploader_id:'@pets', tags:['Cats', 'cats', '  '], topic:'Dogs'},
+    {id:'b', uploader_id:'@PETS', tags:[' cats ', 'dogs'], topic:'Cats'},
+    {id:'c', uploader_id:'@pets', tags:['ＣＡＴＳ']},
+    {id:'d', channel:'Local', unknown_channel:true},
+    {id:'e', channel:'Local', unknown_channel:true}
+  ];
+  const weights = {diversity:1, creator_penalty:2, tag_penalty:0.1, shuffle_count:200};
+  const scores = new WeakMap(), explanations = new WeakMap();
+  const ranked = rank(items, weights, {...state, scores, explanations});
+  assert.deepEqual(ranked.map(item => item.id), ['a','d','e','b','c']);
+  assert.deepEqual(scores.get(items[1]).contributions, {creator_penalty:-2, tag_penalty:-0.2});
+  const result = explanations.get(items[2])(items[2]);
+  assert.deepEqual(result.contributions, {creator_penalty:-4, tag_penalty:-0.2});
+  assert.equal(result.points, -4.2);
+  assert.equal(result.position, 5);
+  assert.deepEqual(rank(items, {...weights, diversity:0}, state), items);
+  assert.deepEqual(rank(items, weights, state, reference), items);
+  assert.deepEqual(rank(items, {...weights, creator_penalty:0, tag_penalty:0}, state), items);
+});
+
+test('Diversity refills the window, remembers finalized videos and never compounds penalties', () => {
+  const items = Array.from({length:2003}, (_, i) => ({id:String(i), channel_id:'a'}));
+  items[2000].channel_id = 'b';
+  const scores = new WeakMap();
+  const weights = {diversity:1, creator_penalty:2, shuffle_count:200};
+  const ranked = rank(items, weights, {...state, scores});
+  assert.deepEqual(ranked.slice(0, 200), items.slice(0, 200));
+  assert.equal(ranked[200], items[2000]);
+  assert.equal(scores.get(ranked[201]).points, -400);
+  const preview = explainHome(items, items[200], weights, state);
+  assert.equal(preview.position, 202);
+  assert.equal(preview.points, -400);
+  assert.equal(preview.contributions.creator_penalty, -400);
+  assert.equal(scores.get(ranked[2002]).points, -4002);
+  assert.equal(new Set(ranked).size, items.length);
+});
+
+test('Diversity forgets a creator after ten finalized groups, including with shuffling disabled', () => {
+  const items = Array.from({length:13}, (_, i) => ({id:String(i), channel_id:i === 12 ? '0' : String(i)}));
+  for (const shuffle_count of [1, 0]) {
+    const scores = new WeakMap();
+    const weights = {diversity:1, creator_penalty:2, shuffle_count};
+    assert.deepEqual(rank(items, weights, {...state, scores}), items);
+    assert.equal(scores.get(items[12]).points, 0);
+  }
+});
+
+test('Diversity lowers base scores linearly and lets a lower scoring creator move up', () => {
+  const items = Array.from({length:11}, (_, i) => ({id:String(i), channel_id:'a', local:true}));
+  const alternative = {id:'b', channel_id:'b'};
+  const weights = {easy:9, diversity:1, creator_penalty:2, shuffle_count:200};
+  const scores = new WeakMap();
+  const ranked = rank([alternative, ...items], weights, {...state, scores});
+  assert.equal(ranked[5], alternative);
+  for (const i of [0, 1, 5, 10]) assert.equal(scores.get(items[i]).points, 9 - 2 * i);
+});
+
+test('Diverse Home pages finalize on demand and stay stable across filters, redraws and sorts', () => {
+  const items = Array.from({length:51}, (_, i) => ({id:String(i), tags:[i < 20 ? 'a' : 'b']}));
+  const weights = {diversity:1, tag_penalty:0.5, shuffle_count:2, page_size:3};
+  const scores = new WeakMap(), explanations = new WeakMap();
+  const page = rankedHomePages(items, weights, {...state, scores, explanations}, () => 0);
+  const first = page(1);
+  assert.deepEqual(first.items, [items[1], items[0], items[21]]);
+  assert.equal(explanations.get(items[21])(items[21]).position, 4);
+  assert.equal(scores.get(items[2]).points, 0);
+  const onlyA = item => item.tags[0] === 'a';
+  const filtered = page(2, onlyA, null, true);
+  assert.equal(scores.get(items[2]).points, -1);
+  assert.equal(scores.get(items.at(-1)).points, 0);
+  const byId = page(1, null, (a, b) => b.id - a.id);
+  assert.equal(byId.items[0], items.at(-1));
+  assert.ok(scores.get(items.at(-1)).points < 0);
+  const all = page(17, null, null, true).items;
+  assert.equal(new Set(all).size, items.length);
+  assert.deepEqual(filtered.items, all.filter(onlyA).slice(0, 6));
+  assert.deepEqual(page(1), first);
+  assert.deepEqual(page(2).items, all.slice(3, 6));
+  const randomScores = new WeakMap();
+  rankedHomePages(items, {...weights, random:1}, {scores:randomScores}, assert.fail)(1);
+  assert.ok(!randomScores.has(items[0]));
 });
 
 test('Custom pages cross shuffle boundaries and preserve the order under filters', () => {

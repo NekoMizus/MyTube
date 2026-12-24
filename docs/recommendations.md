@@ -54,6 +54,28 @@ the next. Use a shuffle count of 1 to keep score order, or choose
 **Shuffle all** to ignore scores. Topic filters keep the current order.
 Sorts such as **Most viewed** take priority.
 
+### Recommendation diversity
+
+Turn on **Settings → Recommendations → Home → Recommendation diversity**
+to give less frequent creators and tags a chance to move up. It starts
+off. **Shuffle all** skips scoring, and Watch suggestions are unaffected.
+
+- **Creator repetition penalty** starts at 2 points. If five earlier
+  videos are by the same creator, the video loses 10 points.
+- **Tag repetition penalty** starts at 0.1 points per repeat. If one tag
+  appeared three times and another twice, the video loses 0.5 points.
+  Topics count as tags. Each distinct tag counts once per video.
+
+Set either penalty from 0 to 20 with up to two decimal places. Zero
+turns that penalty off. **Score details → High** shows the repeat counts.
+
+Home considers ten shuffle groups at a time. With the defaults, it checks
+the top 2,000 videos in their original score order, applies the penalties,
+then shuffles the best 200 for the next four pages. The remaining 1,800
+compete with the next 200. Each round starts from the original scores
+and counts repeats in the last ten finalized groups plus the candidates
+ahead of each video. Earlier pages keep their order.
+
 ## Do not suggest
 
 On a suggestion’s menu choose **Not interested** to hide a video, or

@@ -11,17 +11,27 @@ from .accounts import FormError, database
 class Rule:
     label: str
     description: str
-    default: int
+    default: int | float
     minimum: int = -20
     maximum: int = 20
+    step: int | float = 1
 
 
+PENALTIES = {
+    "creator_penalty": Rule("Creator repetition penalty", "Points to subtract for each earlier video by the same creator.",
+                            2, 0, 20, 0.01),
+    "tag_penalty": Rule("Tag repetition penalty", "Points to subtract for each repeat of a tag or topic.",
+                        0.1, 0, 20, 0.01),
+}
 OPTIONS = {
     "history": Rule("Recent videos", "Use this many entries from your watch history.", 20, 0, 200),
     "likes": Rule("Liked video influence", "How much each liked video counts compared with one recent play.", 2, 0, 10),
     "random": Rule("Randomize Home", "Shuffle all videos together to ignore points and the shuffle count.", 0, 0, 1),
     "shuffle_count": Rule("Shuffle count", "Shuffle this many ranked videos at a time. Use 1 to keep rank order.", 200, 1, 10000),
     "page_size": Rule("Videos per page", "How many Home recommendations to show at a time.", 50, 1, 500),
+    "diversity": Rule("Recommendation diversity", "Lower the scores of repeated creators and tags before shuffling. "
+                      "Shuffle all skips this step.", 0, 0, 1),
+    **PENALTIES,
     "infinite_scroll": Rule("Infinite scroll", "Load more videos automatically as you scroll through feeds, "
                             "channels, local search results and Watch recommendations.", 1, 0, 1),
 }
@@ -78,6 +88,31 @@ def read_int(value, low, high):
     return parsed
 
 
+def read_points(key, value, low, high):
+    if key not in PENALTIES:
+        return read_int(value, low, high)
+    # The preference and policy tables store integers. Keep penalties in hundredths.
+    try:
+        points = float(value)
+    except ValueError:
+        raise FormError("Enter a number for this penalty.") from None
+    if not low <= points <= high or points != round(points, 2):
+        raise FormError(f"Choose a penalty between {low} and {high} with up to two decimal places.")
+    return points
+
+
+def stored_points(key, value):
+    return round(value * 100) if key in PENALTIES else value
+
+
+def policy_values(row):
+    values = dict(row)
+    if values["rule"] in PENALTIES:
+        values["minimum"] /= 100
+        values["maximum"] /= 100
+    return values
+
+
 def preview_delay_ms(value):
     try:
         seconds = float(value)
@@ -90,7 +125,7 @@ def preview_delay_ms(value):
 
 def policy_rows(scopes):
     marks = ",".join("?" for _ in scopes)
-    return {(row["scope"], row["rule"]): row for row in database().execute(
+    return {(row["scope"], row["rule"]): policy_values(row) for row in database().execute(
         f"SELECT * FROM rule_policy WHERE scope IN ({marks})", scopes)}
 
 
@@ -124,6 +159,8 @@ def policy_for(uid, category, permissions):
 
 def saved_preferences():
     values = dict(database().execute("SELECT rule, points FROM rule_preferences WHERE user_id = ?", (g.user["id"],)))
+    for key in PENALTIES.keys() & values.keys():
+        values[key] /= 100
     values["score_detail"] = SCORE_DETAILS[values.get("score_detail", 1)]
     values["availability"] = AVAILABILITY_MODES[values.get("availability", 0)]
     values.setdefault("preview_delay_ms", 2000)
@@ -217,9 +254,10 @@ def save_policy(db, scope, form):
         db.execute("DELETE FROM rule_policy WHERE scope = ? AND rule = ?", (scope, key))
         if choice == "inherit":
             continue
-        low = read_int(form.get("min_" + key, rule.minimum), rule.minimum, rule.maximum)
-        high = read_int(form.get("max_" + key, rule.maximum), low, rule.maximum)
-        db.execute("INSERT INTO rule_policy VALUES (?, ?, ?, ?, ?)", (scope, key, choice == "allow", low, high))
+        low = read_points(key, form.get("min_" + key, rule.minimum), rule.minimum, rule.maximum)
+        high = read_points(key, form.get("max_" + key, rule.maximum), low, rule.maximum)
+        db.execute("INSERT INTO rule_policy VALUES (?, ?, ?, ?, ?)",
+                   (scope, key, choice == "allow", stored_points(key, low), stored_points(key, high)))
     pause_unavailable(db)
 
 
@@ -229,8 +267,8 @@ def save_preferences(db, form):
     for key, rule in limits.items():
         value = rule["value"]
         if key in form and rule["enabled"]:
-            value = read_int(form[key], rule["minimum"], rule["maximum"])
-            db.execute("INSERT OR REPLACE INTO rule_preferences VALUES (?, ?, ?)", (uid, key, value))
+            value = read_points(key, form[key], rule["minimum"], rule["maximum"])
+            db.execute("INSERT OR REPLACE INTO rule_preferences VALUES (?, ?, ?)", (uid, key, stored_points(key, value)))
         if key in TELEMETRY and (key in form or "mode_" + key in form):
             consent_choice(db, uid, key, rule, form, value)
     db.execute("INSERT OR REPLACE INTO rule_preferences VALUES (?, 'advanced', ?)", (uid, "advanced" in form))

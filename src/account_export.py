@@ -6,7 +6,7 @@ import json
 from flask import g
 
 from .accounts import PERMISSIONS
-from .rules import saved_preferences
+from .rules import policy_values, saved_preferences
 from .search import search_layout
 
 
@@ -82,9 +82,9 @@ def account_data(db):
             "locked_exclusions": rows("""
                 SELECT kind, target, label FROM exclusions WHERE scope = 'user:' || ? AND visible ORDER BY id
             """),
-            "rule_limits": rows("""
+            "rule_limits": [policy_values(row) for row in rows("""
                 SELECT rule, enabled, minimum, maximum FROM rule_policy WHERE scope = 'user:' || ? ORDER BY rule
-            """),
+            """)],
             "consent": dict(db.execute("SELECT rule, mode FROM signal_consent WHERE user_id = ?", (uid,))),
             "samples": rows("""
                 SELECT rule, sample, video_id, value, playlist_id FROM signal_samples WHERE user_id = ? ORDER BY id
