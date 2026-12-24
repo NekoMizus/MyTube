@@ -67,12 +67,14 @@ def channel_key(value):
     return value.casefold()
 
 
-def filter_suggestions(items):
+def visible_suggestions(items):
+    """Apply one set of account exclusions while streaming a candidate list."""
     blocked = exclusions()
     videos = {row["target"] for row in blocked if row["kind"] == "video"}
     channels = {channel_key(row["target"]) for row in blocked if row["kind"] == "channel"}
     if not blocked:
-        return list(items)
+        yield from items
+        return
 
     def blocked_channel(item):
         if item.get("unknown_channel"):
@@ -80,7 +82,13 @@ def filter_suggestions(items):
         return any(channel_key(item[key]) in channels for key in ("channel_id", "uploader_id", "channel")
                    if item.get(key))
 
-    return [item for item in items if item["id"] not in videos and not blocked_channel(item)]
+    for item in items:
+        if item["id"] not in videos and not blocked_channel(item):
+            yield item
+
+
+def filter_suggestions(items):
+    return list(visible_suggestions(items))
 
 
 def add_exclusion(db, scope, kind, target, label, visible):

@@ -3,11 +3,15 @@
 from flask import g, url_for
 
 from ..accounts import PERMISSIONS, signup_mode
-from ..auth import MAX_RECOVERY_DAYS
+from ..auth import MAX_CSS_LENGTH, MAX_RECOVERY_DAYS
+from ..download import LANGUAGE
+from ..playlists import NV_LIST, YT_LIST
+from ..sources import VIDEO_ID
+from ..sync import BATCH_SIZE, HISTORIES, PREVIEW_FLAGS, PREVIEW_NUMBERS, PREVIEW_TEXT
 from .access import SCOPES
 from .common import api
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 
 
 @api.get("/v1/info")
@@ -22,6 +26,7 @@ def me():
               "permissions": sorted(g.permissions & {"watch", "comments", "download"})}
     if "session" in g.scopes:
         result.update(admin=g.admin, category=g.user["category"], category_id=g.user["category_id"],
+                      sync_generation=g.user["sync_generation"],
                       permissions=sorted(g.permissions), css_enabled=bool(g.user["css_enabled"]),
                       has_css=bool(g.user["has_css"]), max_recovery_days=MAX_RECOVERY_DAYS,
                       permission_info={key: {"label": label, "description": desc}
@@ -58,7 +63,15 @@ def choice(*values):
     return {"type": "string", "enum": list(values)}
 
 
+def variant(required, **fields):
+    """A complete request alternative. Fields from other alternatives are invalid."""
+    return dict(obj(**fields), required=required, additionalProperties=False)
+
+
 string = {"type": "string"}
+video_id = dict(string, pattern=f"^{VIDEO_ID.pattern}$")
+language = dict(string, pattern=f"^{LANGUAGE.pattern}$", **{"not": {"pattern": "^[aA][lL][lL]$"}})
+playlist_id = dict(string, pattern=f"^(?:yt{YT_LIST.pattern}|nv{NV_LIST.pattern})$")
 nullable = {"type": ["string", "null"]}
 integer = {"type": "integer"}
 nullable_integer = {"type": ["integer", "null"]}
@@ -113,10 +126,16 @@ schemas = {
                dataset=choice("channels", "videos"), limit=integer,
                downloaded=boolean, has_info=boolean, video_id=string, channel=string, playlist_id=string,
                action=string, language=string, result=ref("JobResult"), status=integer, error=ref("Error")),
-    "Download": obj(kind=kind, video_id=string, language=string, channel=string, playlist_id=string,
-                    action=choice("add", "discover", "videos", "metadata", "shorts")),
-    "PlaylistInput": obj(title=string, description=string, creator=string, creator_id=string,
-                         view_count={"type": ["integer", "string"]}),
+    "Download": {"oneOf": [
+        variant(["kind", "video_id"], kind=choice("video", "metadata", "thumbnail", "comments"), video_id=video_id),
+        variant(["kind", "video_id", "language"], kind=choice("dub", "subtitles"), video_id=video_id, language=language),
+        variant(["kind", "channel"], kind=choice("channel"), channel=dict(string, pattern=r"\S"),
+                action=choice("add", "discover", "videos", "metadata", "shorts")),
+        variant(["kind", "playlist_id"], kind=choice("playlist"), playlist_id=playlist_id,
+                action=choice("discover", "videos", "metadata")),
+    ]},
+    "PlaylistInput": dict(obj(title=string, description=string, creator=string, creator_id=string,
+                              view_count={"type": ["integer", "string"]}), minProperties=1, additionalProperties=False),
 }
 # The same cards are used in feed, navigation, related and playlist snapshots.
 schemas["Card"] = obj(
@@ -133,7 +152,6 @@ schemas["Card"] = obj(
 )
 schemas["Card"]["required"] = ["id", "title", "url", "local"]
 schemas["Job"]["required"] = ["id", "kind", "state", "created"]
-schemas["Download"]["required"] = ["kind"]
 paging = {"limit": dict(integer, minimum=1, maximum=100, default=24),
           "offset": dict(integer, minimum=0, maximum=10000000, default=0)}
 filters = {"provider": provider, "downloaded": boolean, "short": boolean}
@@ -149,6 +167,7 @@ def account_export():
         account=record(id=integer, username=string, admin=boolean, category_id=nullable_integer, category=nullable,
                        permissions=mapping(boolean), permission_overrides=mapping(boolean), download_limits=obj(**windows)),
         preferences=record(custom_css=string, search_layout=search_layout),
+        sync=record(enabled=boolean, items=array(ref("SyncItem"))),
         channel_bells=array(record(channel_id=string, since=nullable_integer, seen=integer)),
         playlists=array(record(id=string, title=string, description=nullable, creator=nullable, creator_id=nullable,
                                view_count=count, metadata_updated=string, videos_updated=nullable, shared_order=record(**order),
@@ -167,6 +186,41 @@ def account_export():
 
 
 schemas["AccountExport"] = account_export()
+
+
+def sync_schemas():
+    def item(kind, **fields):
+        return variant(["kind", *fields], kind=choice(kind), **fields)
+
+    def text(maximum):
+        return dict(string, minLength=1, maxLength=maximum, pattern=r"\S", **{"not": {"pattern": r"\u0000"}})
+
+    preview = variant(["title", "channel"],
+                      **dict.fromkeys(PREVIEW_TEXT, text(1000)), **dict.fromkeys(PREVIEW_FLAGS, boolean),
+                      **dict.fromkeys(PREVIEW_NUMBERS, dict(number, exclusiveMinimum=-(2**63), exclusiveMaximum=2**63)))
+    targets = {"watch": dict(video_id=video_id), "search": dict(query=dict(text(200), pattern=r"^\S([\s\S]*\S)?$")),
+               "subscription": dict(channel=text(512)), "saved": dict(video_id=video_id),
+               "comment": dict(video_id=video_id, id=dict(string, pattern="^(?!root$)[a-zA-Z0-9_-]{1,128}$"))}
+    records = [item("pause", history=choice(*HISTORIES), paused=boolean)]
+    changes = [item("clear", history=choice(*HISTORIES))]
+    for kind, fields in targets.items():
+        changes.append(item(kind, **fields, remove={"const": True}))
+        if kind == "comment":
+            fields.update(text=text(10000), parent=text(512), timestamp=dict(number, minimum=0, exclusiveMaximum=10**12))
+        record_schema = item(kind, **fields)
+        record_schema["properties"]["remove"] = {"const": False}
+        if kind == "saved":
+            record_schema["properties"]["preview"] = preview
+        records.append(record_schema)
+    records.extend([item("progress", video_id=video_id, seconds=dict(number, exclusiveMinimum=0, exclusiveMaximum=10**9)),
+                    item("rating", video_id=video_id, value={"enum": [-1, 1]})])
+    changes.extend([item("progress", video_id=video_id, seconds={"const": 0}),
+                    item("rating", video_id=video_id, value={"const": 0})])
+    schemas["SyncItem"] = {"oneOf": records}
+    schemas["SyncChange"] = {"oneOf": [ref("SyncItem"), *changes]}
+
+
+sync_schemas()
 
 
 def collection(item):
@@ -215,6 +269,8 @@ def document():
                      "responses": {str(status): response(output),
                                    "default": response(record(error=ref("Error")), "Request failed")}}
         if payload:
+            if "properties" in payload:
+                payload = dict(payload, additionalProperties=False)
             operation["requestBody"] = {"required": True, "content": {
                 "application/json": {"schema": payload, "example": example}}}
         paths.setdefault(path, {})[method] = operation
@@ -224,13 +280,14 @@ def document():
           scopes=array(string), providers=array(provider), openapi=string,
           signup=choice("setup", "invite", "approval", "closed", "open")), scope=None)
     identity_routes(route)
+    sync_routes(route)
     view_routes(route)
     community_routes(route)
     recommendation_routes(route)
     admin_routes(route)
     lookup = record(requested_id=string, video={"oneOf": [ref("Video"), {"type": "null"}]})
     route("/library/resolve", "Resolve device-held video IDs in order", record(items=array(lookup)), method="post",
-          payload=dict(obj(ids=dict(array(string), minItems=1, maxItems=100)), required=["ids"]),
+          payload=dict(obj(ids=dict(array(video_id), minItems=1, maxItems=100)), required=["ids"]),
           example={"ids": ["nv:sm9", "11111111111"]},
           note="Keeps duplicates, resolves merged videos and returns null for unavailable items. No history is saved.")
     route("/videos", "Browse videos", collection(ref("Video")), query=dict(paging, **filters, channel=string))
@@ -275,11 +332,17 @@ def document():
           payload=dict(obj(video_id=string), required=["video_id"]), example={"video_id": "nv:sm9"})
     route(base + "/items/{entry_id}", "Remove one occurrence", None, method="delete", status=204, scope=write)
     route(base + "/order", "Save playlist order", None, method="put", status=204, scope=write,
-          payload=dict(obj(scope=choice("mine", "shared"), revision=integer, entries=array(integer),
+          payload=dict(obj(scope=choice("mine", "shared"), revision=dict(integer, minimum=0),
+                           entries=array(integer),
                            mode=choice("inherit", "source", "popular", "latest", "oldest", "custom")),
-                       required=["scope", "mode", "revision"]),
+                       required=["scope", "mode", "revision"], allOf=[
+                           {"if": {"properties": {"mode": choice("custom")}},
+                            "then": {"required": ["entries"], "properties": {"entries": {"uniqueItems": True}}}},
+                           {"if": {"properties": {"mode": choice("inherit")}},
+                            "then": {"properties": {"scope": choice("mine")}}},
+                       ]),
           example={"revision": 0, "scope": "mine", "mode": "latest"},
-          note="For custom order send every visible entry ID. Reload the playlist on 409.")
+          note="Only personal orders can inherit. For custom order send every visible entry ID once. Reload on 409.")
     replies = route("/downloads", "Queue a viewer download", record(cached=boolean, result=ref("JobResult")), method="post",
                     payload=ref("Download"), example={"kind": "video", "video_id": "nv:sm9"}, scope="downloads:write",
                     note="Video assets use video_id. Subtitles and dub also need language. Comments require comments:read. "
@@ -343,6 +406,7 @@ def identity_routes(route):
           note="Use the ID from /me/sessions. For the current session use /auth/logout.")
     route("/me", "Check access", obj(id=integer, username=string, permissions=array(string), scopes=array(string),
           category=nullable, category_id=nullable_integer, admin=boolean, has_css=boolean, css_enabled=boolean,
+          sync_generation=nullable,
           max_recovery_days=integer, permission_info=mapping(record(label=string, description=string))),
           scope="session or library:read")
     route("/me/password", "Change a member password and revoke existing credentials", None, method="put",
@@ -355,7 +419,7 @@ def identity_routes(route):
     route("/me/export", "Download your server data", ref("AccountExport"), scope="session")
     route("/me/appearance", "Read your stylesheet", obj(css=string, limit=integer), scope="session")
     route("/me/appearance", "Replace your stylesheet", None, method="put", status=204, scope="session",
-          payload=dict(obj(css=string), required=["css"]), example={"css": ""})
+          payload=dict(obj(css=dict(string, maxLength=MAX_CSS_LENGTH)), required=["css"]), example={"css": ""})
     layout = record(layout=search_layout)
     route("/me/search", "Get search layout", record(layout=search_layout, layouts=mapping(
           record(label=string, description=string)), sources=mapping(string), settings=ref("FeedSettings")), scope="session")
@@ -374,6 +438,32 @@ def identity_routes(route):
     route("/admin/origins", "List allowed browser origins", origins, scope="admin session")
     route("/admin/origins", "Replace allowed browser origins", None, method="put", status=204, scope="admin session",
           payload=origins, example={"origins": ["http://127.0.0.1:8000"]})
+
+
+def sync_routes(route):
+    path = "/me/sync"
+    generation = dict(string, pattern="^[0-9a-f]{32}$")
+    example = "0123456789abcdef0123456789abcdef"
+    replies = route(path, "Read private synced activity", record(user=integer, generation=nullable, revision=nullable,
+                    items=array(ref("SyncItem")), next=nullable_integer), scope="session",
+                    query=dict(after=dict(integer, minimum=0, maximum=2**63 - 1), since=generation),
+                    note="Oldest first. Continue with after=next until null. Restart if revision changes. "
+                         "Send since with the last revision on the first page to skip unchanged data.")
+    replies["204"] = response(None, "Unchanged")
+    route(path, "Enable sync for this account", record(user=integer, generation=generation), method="put",
+          scope="session", payload=record(enabled={"const": True}), example={"enabled": True},
+          note="Ask before enabling. Repeated calls preserve existing data.")
+    route(path, "Apply private activity changes", record(revision=generation), method="patch", scope="session",
+          payload=dict(obj(generation=generation, changes=dict(array(ref("SyncChange")), minItems=1, maxItems=BATCH_SIZE),
+                           batch=dict(string, pattern="^[a-zA-Z0-9_-]{1,80}$"), merge=boolean),
+                       required=["generation", "changes"],
+                       **{"if": {"required": ["merge"], "properties": {"merge": {"const": True}}},
+                          "then": {"properties": {"changes": array(ref("SyncItem"))}}}),
+          example={"generation": example, "changes": [{"kind": "watch", "video_id": "nv:sm9"}]},
+          note="Use the current generation. Send up to 512 KiB. Merge only missing items for initial imports. "
+               "Reuse the batch ID for retries. The last 256 IDs are remembered. A 409 means stop syncing.")
+    route(path, "Erase synced data and disable sync on all devices", None, method="delete", status=204,
+          scope="session", payload=record(generation=generation), example={"generation": example})
 
 
 def view_routes(route):
@@ -485,7 +575,8 @@ def recommendation_routes(route):
     route("/exclusions", "Hide suggestions", None, method="post", scope=session, query=scope, status=204, note=note,
           payload=dict(entry, required=["kind", "target"]), example={"kind": "video", "target": "nv:sm9"})
     route("/exclusions/import", "Import up to 200 hidden video IDs", None, method="post", status=204,
-          scope=session, payload=dict(obj(videos=array(string)), required=["videos"]), example={"videos": ["nv:sm9"]})
+          scope=session, payload=dict(obj(videos=dict(array(string), minItems=1, maxItems=200)), required=["videos"]),
+          example={"videos": ["nv:sm9"]})
     route("/exclusions", "Clear your personal exclusions", None, scope=session, method="delete", status=204)
     route("/exclusions/{entry_id}", "Remove an exclusion", None, method="delete", scope=session,
           status=204, query=scope, note=note)
@@ -587,9 +678,12 @@ def configuration_routes(admin):
     admin("downloader/{config}", "Change downloader options", method="patch", status=204,
           payload=dict(mapping(nullable), minProperties=1), example={"socket_timeout": "45", "retries": None},
           note="Use a key from configs. Send values as strings or null to restore inheritance.")
-    command = obj(dataset=dataset, limit=dict(integer, minimum=0, maximum=100000000), entire=boolean)
+    command = {"oneOf": [
+        variant(["dataset", "limit"], dataset=dataset, limit=dict(integer, minimum=1, maximum=100000000), entire=boolean),
+        variant(["dataset", "limit", "entire"], dataset=dataset, limit={"const": 0}, entire={"const": True}),
+    ]}
     replies = admin("youniverse", "Queue a historical metadata import", obj(id=integer, url=string, joined=boolean),
-                    method="post", status=202, payload=dict(command, required=["dataset", "limit"]),
+                    method="post", status=202, payload=command,
                     example={"dataset": "channels", "limit": 1000},
                     note="A zero limit requires entire=true. Poll the returned URL with your admin session.")
     replies["202"]["headers"] = {"Location": {"schema": string}, "Retry-After": {"schema": integer}}

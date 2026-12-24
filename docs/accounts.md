@@ -18,11 +18,36 @@ as **Existing session** without a start time. To end the current session,
 use the avatar menu. Manage [scoped app tokens](api.md#connect-a-scoped-app)
 separately in **Settings → API access**.
 
+## Sync across devices
+
+Activity stays in each browser by default. In **Settings → Account → Sync
+across devices**, choose **Turn on sync** in each browser you want to connect.
+The account then stores watch and search history, their pause settings,
+playback positions, likes and dislikes, Watch later, subscriptions and
+private comments and replies. A saved remote video can include a short
+preview so you can find it again. Comments stay private to your account.
+
+Check **Copy existing activity from this browser** before connecting to
+add missing items. Existing account values take priority. With the box
+unchecked the browser uses the account copy and leaves its old data alone.
+Player preferences, bookmarks, comment votes and replay counts stay local.
+Recommendation telemetry and channel alerts have their own controls.
+
+- **Disconnect this browser** returns to the original local data. Other
+  devices stay connected. Wait for pending changes to finish first.
+- **Erase synced data** deletes the server copy and disconnects all browsers
+  as they reconnect. Downloads, local browser data and existing backups stay
+  intact. You can erase the copy even if you lose library access.
+
+The [sync API](sync.md) requires a full session. Other accounts and scoped
+app tokens cannot read this activity. Anyone with access to the server
+database or its backups can read it.
+
 ## Download your data
 
 Open **Settings → Account → Download JSON** to save `mytube-account.json`.
 It includes your profile, permissions, preferences, playlists, notification
-settings, recommendation data, download requests and activity log. Keep the
+settings, synced activity, recommendation data, download requests and activity log. Keep the
 file private. It excludes credentials, sessions and media files.
 
 Your browser adds its own saved data, including watch and search history,
@@ -45,7 +70,7 @@ restore access. Recovery ends at the deadline, even if MyTube is offline.
 MyTube checks for expired accounts every minute while running and at startup.
 
 Permanent deletion removes your account, local playlists, preferences,
-notification settings and recommendation data. Shared videos stay in the
+synced activity, notification settings and recommendation data. Shared videos stay in the
 library. Activity logs and download records lose their link to your account.
 Data saved in your browser and existing backups are unchanged.
 
@@ -80,7 +105,7 @@ another default.
 | --- | --- |
 | Watch videos | Browse and play the shared library and create local playlists. Required for other video features. |
 | Add videos | Search YouTube and Nico, download videos and tracks, import channels and playlists, and refresh metadata and listings. |
-| View comments | Read downloaded comments and write comments and replies in this browser. |
+| View comments | Read downloaded comments and write or sync private comments and replies. |
 | Custom CSS | Save and apply a personal stylesheet to the library. |
 
 The initial **Members** category allows watching, comments and custom CSS. Users can
@@ -117,9 +142,9 @@ MyTube creates `instance/accounts.sqlite3` automatically. Keep this file
 private and include it in backups. It contains password hashes, signup
 requests, invitations, permissions, sessions, the signing key and the
 [shared library](downloads.md#library-storage). It also stores playlists,
-personal stylesheets, recommendation settings, exclusions, optional telemetry and activity logs.
+personal stylesheets, recommendation settings, exclusions, optional telemetry,
+[synced activity](#sync-across-devices) and activity logs.
 Deleting it loses these records and reopens first-account setup.
-[History, likes and Watch later](https://github.com/NekoMizus/MyTube-client/blob/main/docs/browsing.md#home) stay on each device.
 
 Sign out from the avatar menu to end a session. Sessions expire after
 30 days at most. MyTube accepts up to 20 sign-in, signup, password change

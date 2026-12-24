@@ -6,9 +6,9 @@ from ..accounts import database
 from ..features import sort_entries
 from ..library import sync_library
 from ..playlists import (can_edit, create_playlist, creator_link, directory, edit_playlist, get_playlist, mine,
-                         order_for, playlist_items, save_order)
+                         order_for, playlist_items, playlist_size, save_order)
 from .catalog import summary
-from .common import api, body, error, page, require
+from .common import api, body, bounds, error, page, require
 
 FIELDS = ("title", "description", "creator", "creator_id", "view_count")
 
@@ -24,33 +24,38 @@ def metadata(row):
 
 @api.get("/v1/playlists")
 def playlists():
+    limit, offset = bounds()
     sync_library()
-    return page(directory(), lambda row: dict(metadata(row), total=row["total"], cover=row["cover"] or None))
+    return page(directory(limit + 1, offset), lambda row: dict(metadata(row), total=row["total"],
+                                                               cover=row["cover"] or None), sliced=True)
 
 
-def contents(key):
+def contents(key, order="source", *, limit=-1, offset=0):
     row = get_playlist(key)
     if not row:
         abort(404)
-    items = playlist_items(key)
-    if not items and "download" not in g.permissions and row["source"] != "local":
-        abort(404)
     personal = order_for(key, g.user["id"])
     shared = order_for(key, 0)
-    return row, items, personal, shared
+    preference = {"source": None, "mine": personal or shared, "shared": shared}[order]
+    items = playlist_items(key, preference, limit=limit, offset=offset)
+    total = playlist_size(key) if limit > 0 else len(items)
+    if not total and "download" not in g.permissions and row["source"] != "local":
+        abort(404)
+    return row, items, personal, shared, total
 
 
 @api.get("/v1/playlists/<key>")
 def playlist(key):
-    sync_library()
-    row, items, personal, shared = contents(key)
+    limit, offset = bounds()
     order = request.args.get("order", "mine")
     if order not in ("source", "shared", "mine"):
         abort(400)
-    if order != "source":
-        items = sort_entries(items, personal if order == "mine" and personal else shared)
-    return dict(metadata(row), total=len(items), mine=personal["mode"] if personal else "inherit",
-                shared=shared["mode"] if shared else "source", **page(items, summary))
+    sync_library()
+    with database() as db:
+        db.execute("BEGIN")
+        row, items, personal, shared, total = contents(key, order, limit=limit + 1, offset=offset)
+        return dict(metadata(row), total=total, mine=personal["mode"] if personal else "inherit",
+                    shared=shared["mode"] if shared else "source", **page(items, summary, sliced=True))
 
 
 @api.get("/v1/playlists/<key>/snapshot")
@@ -60,7 +65,7 @@ def snapshot(key):
     sync_library()
     with database() as db:
         db.execute("BEGIN")
-        row, items, personal, shared = contents(key)
+        row, items, personal, shared, _ = contents(key)
         shared_items = sort_entries(items, shared)
         playback = sort_entries(items, personal) if personal else shared_items
         return dict(metadata(row), creator_url=creator_link(row), items=items,

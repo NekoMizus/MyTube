@@ -142,12 +142,28 @@ def get_playlist(key):
     return database().execute("SELECT * FROM playlists WHERE id = ?", (key,)).fetchone()
 
 
-def playlist_items(key):
-    rows = database().execute("""
+def playlist_size(key):
+    return database().execute("""
+        SELECT count(*) FROM playlist_items p JOIN videos v ON v.id = p.video_id
+        WHERE p.playlist_id = ? AND (? OR v.original IS NOT NULL)
+    """, (key, "download" in g.permissions)).fetchone()[0]
+
+
+def playlist_items(key, preference=None, *, limit=-1, offset=0):
+    # Match sort_entries, retaining source position for ties and newly added entries.
+    db = database()
+    mode = preference["mode"] if preference else "source"
+    order = {"source": "", "latest": "v.timestamp DESC,", "oldest": "v.timestamp IS NULL, v.timestamp,",
+             "popular": "v.view_count DESC,", "custom": "playlist_rank(p.id),"}[mode]
+    if mode == "custom":
+        ranks = {entry: index for index, entry in enumerate(json.loads(preference["sequence"]))}
+        db.create_function("playlist_rank", 1, lambda entry: ranks.get(entry, len(ranks)))
+    rows = db.execute(f"""
         SELECT c.*, v.is_short, p.id AS entry_id FROM playlist_items p JOIN video_cards c ON c.id = p.video_id
         JOIN videos v ON v.id = c.id
-        WHERE p.playlist_id = ? AND (? OR c.original IS NOT NULL) ORDER BY p.position
-    """, (key, "download" in g.permissions))
+        WHERE p.playlist_id = ? AND (? OR c.original IS NOT NULL)
+        ORDER BY {order} p.position, p.id LIMIT ? OFFSET ?
+    """, (key, "download" in g.permissions, limit, offset))
     items = []
     for row in rows:
         item = card(row)
@@ -169,7 +185,7 @@ def playback(key, video_id):
     return None
 
 
-def directory():
+def directory(limit, offset):
     rows = database().execute("""
         SELECT p.*, (SELECT count(*) FROM playlist_items i JOIN videos v ON v.id = i.video_id
                      WHERE i.playlist_id = p.id AND (:download OR v.original IS NOT NULL)) AS total,
@@ -179,8 +195,8 @@ def directory():
                    WHERE i.playlist_id = p.id AND (:download OR v.original IS NOT NULL)
                    ORDER BY i.position LIMIT 1)
         WHERE :download OR p.source = 'local' OR c.original IS NOT NULL
-        ORDER BY p.metadata_updated DESC, p.id
-    """, {"download": "download" in g.permissions})
+        ORDER BY p.metadata_updated DESC, p.id LIMIT :limit OFFSET :offset
+    """, {"download": "download" in g.permissions, "limit": limit, "offset": offset})
     return [dict(row) | {"cover": video_thumbnail(row["cover_id"], row)} for row in rows]
 
 
@@ -233,7 +249,10 @@ def save_order(key, payload):
         sequence = []
         if mode == "custom":
             sequence = payload.get("entries")
-            visible = {item["entry_id"] for item in playlist_items(key)}
+            visible = {row[0] for row in db.execute("""
+                SELECT p.id FROM playlist_items p JOIN videos v ON v.id = p.video_id
+                WHERE p.playlist_id = ? AND (? OR v.original IS NOT NULL)
+            """, (key, "download" in g.permissions))}
             if (not isinstance(sequence, list) or any(type(i) is not int for i in sequence)
                     or len(sequence) != len(visible) or set(sequence) != visible):
                 abort(400)

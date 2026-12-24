@@ -68,13 +68,15 @@ def playlist_features(items):
             previous = item
 
 
-def attach_features(candidates, *, personalized=True):
+def attach_features(candidates, *, personalized=True, terms_only=False, rules=None):
     items = {item["id"]: item for item in candidates}
     if not items:
         return
-    rules = effective()
+    if rules is None:
+        rules = effective()
     playlist_rules = ("playlists", "next", "playlist_frequency") if personalized else ("playlists", "next")
-    if any(rules[key]["points"] for key in playlist_rules):
+    playlists = any(rules[key]["points"] for key in playlist_rules)
+    if playlists and not terms_only:
         playlist_features(items)
     commenters = "comments" in g.permissions and rules["commenters"]["value"]
     db = database()
@@ -83,6 +85,12 @@ def attach_features(candidates, *, personalized=True):
     for start in range(0, len(keys), 500):
         batch = keys[start:start + 500]
         marks = ",".join("?" for _ in batch)
+        if playlists and terms_only:
+            # Membership alone determines matches. Skip ordering the entire collection.
+            for key, playlist in db.execute(f"""
+                SELECT DISTINCT video_id, playlist_id FROM playlist_items WHERE video_id IN ({marks})
+            """, batch):
+                items[key].setdefault("playlists", []).append(playlist)
         for row in db.execute(f"""
             SELECT v.id, v.like_count, d.tags, coalesce(d.comment_count,
                 (SELECT count(*) FROM comments c WHERE c.video_id = v.id)) AS comment_count

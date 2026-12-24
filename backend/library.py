@@ -1,6 +1,7 @@
 """Build the public Home and Watch data from the shared SQLite catalog."""
 
 import json
+from itertools import chain, islice
 from pathlib import Path
 from threading import Lock
 
@@ -11,10 +12,11 @@ from .catalog import (AUDIO, CAPTIONS, COMMENT_FLAGS, QUALITY, SUMMARY, import_l
                       import_video, modified)
 from .features import attach_features, watch_terms
 from .links import watch_link
-from .recommendations import filter_suggestions
+from .recommendations import filter_suggestions, visible_suggestions
+from .rules import effective
 from .sources import folder_name, remote_thumbnail
 from .storage import storage_paths
-from .youniverse import seed_cards, seeded_listing
+from .youniverse import seed_cards, seeded_listing, title_matches
 
 EXTRAS = Path(__file__).resolve().parents[1] / "src" / "extras"
 
@@ -150,21 +152,23 @@ VISIBLE_CARDS = """
         OR id IN (SELECT kept_id FROM video_merges)))
 """
 
+VISIBLE_CHANNELS = """
+    ? OR (page_id IN (SELECT page_id FROM local_channel_pages) AND
+    (id = page_id OR EXISTS (SELECT 1 FROM videos WHERE channel_id = c.id AND original IS NOT NULL)))
+"""
 
-def library_cards(allow_download, *, matches=None, channel=None, provider=None, downloaded=None, short=None,
+
+LIBRARY_ORDER = "original IS NULL, list_position IS NOT NULL, list_position, id"
+
+
+def library_cards(allow_download, *, channel=None, provider=None, downloaded=None, short=None, ids=None,
                   limit=-1, offset=0):
     db = database()
-    match = ""
-    if matches:
-        db.create_function("matches_query", 5, matches, deterministic=True)
-        # Match either upload, but paginate and display the kept page only once.
-        match = """
-            AND (matches_query(title, channel, topic, id, uploader_id) OR id IN (
-                SELECT m.kept_id FROM video_merges m JOIN video_cards c ON c.id = m.source_id
-                WHERE matches_query(c.title, c.channel, c.topic, c.id, c.uploader_id)))
-        """
     filters = []
     params = [allow_download]
+    if ids is not None:
+        filters.append("id IN (SELECT value FROM json_each(?))")
+        params.append(json.dumps(list(ids)))
     if channel is not None:
         filters.append("channel_id IN (SELECT id FROM channel_sources WHERE page_id = ?)")
         params.append(channel)
@@ -180,54 +184,124 @@ def library_cards(allow_download, *, matches=None, channel=None, provider=None, 
     conditions = "".join(" AND " + f for f in filters)
     return db.execute(f"""
         SELECT *, (SELECT is_short FROM videos WHERE id = library_pages.id) AS is_short
-        FROM library_pages WHERE ({VISIBLE_CARDS}) {match} {conditions}
-        ORDER BY original IS NULL, list_position IS NOT NULL, list_position, id LIMIT ? OFFSET ?
+        FROM library_pages WHERE ({VISIBLE_CARDS}) {conditions}
+        ORDER BY {LIBRARY_ORDER} LIMIT ? OFFSET ?
     """, (*params, limit, offset))
 
 
-def search_library(query, allow_download, offset=0, size=24):
-    """Filter before building cards. Keep downloads first, followed by locally stored listings."""
-    sync_library()
-    db = database()
+def search_keys(db, query, allow_download, offset, limit):
+    """Page distinct matches in source priority order, without collecting skipped IDs."""
     words = query.casefold().split()
 
     def matches(*fields):
         value = " ".join(filter(None, fields)).casefold()
         return all(word in value for word in words)
 
-    limit = offset + size
+    db.create_function("matches_query", 5, matches, deterministic=True)
+    # Match either upload but show only the kept page. Allow indexed lookups
+    # against earlier sources so SQLite can stop as soon as the page is full.
+    local = f"""
+        WITH local AS NOT MATERIALIZED (
+            SELECT id, original, list_position FROM library_pages WHERE ({VISIBLE_CARDS})
+            AND (matches_query(title, channel, topic, id, uploader_id) OR id IN (
+                SELECT m.kept_id FROM video_merges m JOIN video_cards c ON c.id = m.source_id
+                WHERE matches_query(c.title, c.channel, c.topic, c.id, c.uploader_id)))
+        )
+    """
+    first = f"SELECT 'local', id, NULL, NULL FROM (SELECT id FROM local ORDER BY {LIBRARY_ORDER})"
+    if not allow_download:
+        return db.execute(local + first + " LIMIT ? OFFSET ?", (False, limit, offset))
 
-    def candidates():
-        for row in library_cards(allow_download, matches=matches):
-            yield row, False
-        if not allow_download:
-            return
-        for item in seed_cards("", query):
-            if matches(item["title"], item["channel"], item.get("topic"), item["id"]):
-                yield item, False
-        for row in db.execute("""
-            SELECT * FROM library_related WHERE matches_query(title, channel, topic, id, uploader_id)
-            ORDER BY video_id, position
-        """):
-            yield row, True
+    titles, params = title_matches(query)
+    creator = "%" + query + "%"
+    return db.execute(local + f""",
+        imported AS NOT MATERIALIZED (
+            SELECT s.id, s.sequence, s.channel_id FROM seed_videos s
+            LEFT JOIN seed_channels sc ON sc.id = s.channel_id
+            LEFT JOIN channels c ON c.id = s.channel_id
+            WHERE s.id NOT IN (SELECT source_id FROM video_merges)
+            AND NOT EXISTS (SELECT 1 FROM local WHERE id = s.id)
+            AND matches_query(s.title, coalesce(c.name, sc.name, s.channel_id), s.topic, s.id, NULL)
+        ),
+        exact AS (SELECT id FROM imported WHERE id = ?),
+        titles(seq) AS NOT MATERIALIZED ({titles}),
+        creators AS (SELECT id FROM seed_channels WHERE name LIKE ? UNION SELECT id FROM channels WHERE name LIKE ?),
+        suggestions AS NOT MATERIALIZED (
+            SELECT video_id, position, id FROM library_related
+            WHERE matches_query(title, channel, topic, id, uploader_id)
+        )
+        {first}
+        UNION ALL
+        SELECT 'seed', id, NULL, NULL FROM exact
+        UNION ALL
+        SELECT 'seed', id, NULL, NULL FROM (
+            SELECT s.id FROM imported s JOIN titles t ON t.seq = s.sequence
+            WHERE s.id NOT IN exact ORDER BY t.seq
+        )
+        UNION ALL
+        SELECT 'seed', id, NULL, NULL FROM (
+            SELECT s.id FROM imported s WHERE s.id NOT IN exact AND s.channel_id IN creators
+            AND (NOT EXISTS (SELECT 1 FROM titles) OR NOT EXISTS (SELECT 1 FROM titles WHERE seq = s.sequence))
+            ORDER BY s.channel_id, s.sequence
+        )
+        UNION ALL
+        SELECT 'related', id, video_id, position FROM (
+            SELECT r.* FROM suggestions r WHERE NOT EXISTS (SELECT 1 FROM local WHERE id = r.id)
+            AND NOT EXISTS (SELECT 1 FROM imported s WHERE s.id = r.id AND
+                (s.id IN exact OR s.channel_id IN creators OR EXISTS (SELECT 1 FROM titles WHERE seq = s.sequence)))
+            AND NOT EXISTS (SELECT 1 FROM suggestions a WHERE a.id = r.id
+                AND (a.video_id, a.position) < (r.video_id, r.position))
+            ORDER BY r.video_id, r.position
+        )
+        LIMIT ? OFFSET ?
+    """, (True, query, *params, creator, creator, limit, offset))
 
-    seen = set()
-    videos = []
-    for row, suggestion in candidates():
-        key = row["id"]
-        if key in seen:
-            continue
-        seen.add(key)
-        if len(seen) > limit:
-            break
-        if len(seen) > offset:
-            videos.append(row if isinstance(row, dict) else card(row, suggestion=suggestion))
-    return {"videos": videos, "more": len(seen) > limit}
+
+def search_library(query, allow_download, offset=0, size=24):
+    """Expand just the requested page into cards from the same database snapshot."""
+    sync_library()
+    with database() as db:
+        db.execute("BEGIN")
+        keys = search_keys(db, query, allow_download, offset, size + 1).fetchall()
+        groups = {"local": [], "seed": [], "related": []}
+        for source, key, video_id, position in keys[:size]:
+            groups[source].append((video_id, position) if source == "related" else key)
+        items = {}
+        if groups["local"]:
+            for row in library_cards(allow_download, ids=groups["local"]):
+                items[row["id"]] = card(row)
+        if groups["seed"]:
+            for item in seed_cards(ids=groups["seed"]):
+                items[item["id"]] = item
+        if groups["related"]:
+            for row in db.execute("""
+                SELECT * FROM library_related WHERE (video_id, position) IN (
+                    SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?))
+            """, (json.dumps(groups["related"]),)):
+                items[row["id"]] = card(row, suggestion=True)
+        return {"videos": [items[key] for _, key, _, _ in keys[:size]], "more": len(keys) > size}
+
+
+def creator_aliases(handles):
+    """Join handle-only suggestions to known channels without guessing from display names."""
+    ids = {}
+    for key, handle in handles.items():
+        if handle.startswith("@"):
+            alias = handle.casefold()
+            if ids.setdefault(alias, key) != key:
+                ids[alias] = None
+
+    def resolve(item):
+        handle = item.get("uploader_id")
+        if handle and not item.get("channel_id") and (key := ids.get(handle.casefold())):
+            item["channel_id"] = key
+        elif not handle and (handle := handles.get(item.get("channel_id"))):
+            item["uploader_id"] = handle
+        return item
+    return resolve
 
 
 def resolve_creators(items, profiles):
-    """Join handle-only suggestions to known channels without guessing from display names."""
-    ids = {}
     handles = {}
     for profile in profiles:
         for row in profile.get("sources", [profile]):
@@ -236,35 +310,34 @@ def resolve_creators(items, profiles):
     for item in items:
         if item.get("channel_id") and item.get("uploader_id"):
             handles.setdefault(item["channel_id"], item["uploader_id"])
-    for key, handle in handles.items():
-        if handle.startswith("@"):
-            alias = handle.casefold()
-            if ids.setdefault(alias, key) != key:
-                ids[alias] = None
+    resolve = creator_aliases(handles)
     for item in items:
-        handle = item.get("uploader_id")
-        if handle and not item.get("channel_id") and (key := ids.get(handle.casefold())):
-            item["channel_id"] = key
-        elif not handle and (handle := handles.get(item.get("channel_id"))):
-            item["uploader_id"] = handle
+        resolve(item)
 
 
-def channel_profiles(allow_download, channel=None):
+def channel_profiles(allow_download, channel=None, *, page_ids=None):
     """Return sidebar links, including profile details only for Home and channel pages."""
     def source_summary(item):
         return {field: item[field] for field in ("channel_id", "channel", "uploader_id", "listed") if field in item}
 
     channels = {}
-    for row in database().execute("""
+    selected = ""
+    params = [channel, channel, allow_download]
+    if page_ids is not None:
+        # Page the kept IDs, then include their merged sources in the same response.
+        selected = """AND id IN (SELECT value FROM json_each(?)
+                         UNION ALL SELECT source_id FROM channel_merges WHERE kept_id IN
+                         (SELECT value FROM json_each(?)))"""
+        params.extend([json.dumps(page_ids)] * 2)
+    for row in database().execute(f"""
         SELECT id, page_id, mode, name, handle, subscribers, verified, metadata_updated, videos_updated,
                CASE WHEN id = ? OR handle = ? THEN description END AS description,
                EXISTS (SELECT 1 FROM thumbnails WHERE id = c.id) AS cached_avatar,
                EXISTS (SELECT 1 FROM thumbnails WHERE id = 'banner:' || c.id) AS cached_banner
         FROM channel_sources c
-        WHERE ? OR (page_id IN (SELECT page_id FROM local_channel_pages) AND
-            (id = page_id OR EXISTS (SELECT 1 FROM videos WHERE channel_id = c.id AND original IS NOT NULL)))
+        WHERE ({VISIBLE_CHANNELS}) {selected}
         ORDER BY id != page_id, name COLLATE NOCASE, id
-    """, (channel, channel, allow_download)):
+    """, params):
         profile = {"channel_id": row["id"], "channel": row["name"], "uploader_id": row["handle"]}
         if channel is not None:
             profile.update(channel_follower_count=row["subscribers"], channel_is_verified=bool(row["verified"]),
@@ -314,7 +387,7 @@ def home_data(*, allow_download, channel="", feed=None):
         sources = next((c["sources"] for c in channels if "sources" in c
                         and channel in (c["channel_id"], c["uploader_id"])), None)
         for key in ([s["channel_id"] for s in sources] if sources else [channel]):
-            for item in seed_cards(key, None):
+            for item in seed_cards(key):
                 items.setdefault(item["id"], item)
         for row in database().execute("SELECT * FROM library_related ORDER BY video_id, position"):
             if row["id"] not in items:
@@ -448,28 +521,83 @@ def watch_data(video_id, *, allow_download, allow_comments, player_only=False, s
     return {**data, "comments": comments, "related": suggestions, "channels": channels}
 
 
-def watch_suggestions(current, channels, allow_download):
+def watch_candidates(current, allow_download):
+    """Yield direct suggestions first, preferring a library copy of each entry."""
     video_id = current["id"]
-    library = {row["id"]: card(row) for row in library_cards(allow_download) if row["id"] != video_id}
+    seeds = {}
     if allow_download and current.get("channel_id"):
-        for item in seed_cards(current["channel_id"], None):
+        for item in seed_cards(current["channel_id"]):
             if item["id"] != video_id:
-                library.setdefault(item["id"], item)
+                seeds[item["id"]] = item
 
-    # Keep the video's own list first on ties, preferring a library copy of each entry.
-    related = {}
+    direct = {}
     for row in database().execute("SELECT * FROM library_related WHERE video_id = ? ORDER BY position", (video_id,)):
-        key = row["id"]
-        if key == video_id or key in related:
-            continue
-        if key in library:
-            related[key] = library.pop(key)
-        elif allow_download:
-            related[key] = card(row, suggestion=True)
+        if row["id"] != video_id:
+            direct.setdefault(row["id"], row)
 
-    candidates = [*related.values(), *library.values()]
+    related = {}
+    if direct:
+        local = {row["id"]: row for row in library_cards(allow_download, ids=direct)}
+        for key, row in direct.items():
+            seed = seeds.pop(key, None)
+            if key in local:
+                related[key] = card(local[key])
+            elif allow_download:
+                related[key] = seed or card(row, suggestion=True)
+
+    def candidates():
+        yield from related.values()
+        for row in library_cards(allow_download):
+            key = row["id"]
+            if key != video_id and key not in related:
+                seeds.pop(key, None)
+                yield card(row)
+        yield from seeds.values()
+
+    return related, candidates()
+
+
+def watch_suggestions(current, channels, allow_download):
+    related, rows = watch_candidates(current, allow_download)
+    candidates = list(rows)
     resolve_creators([current, *candidates], channels)
     candidates = filter_suggestions(candidates)
     attach_features([current, *candidates], personalized=False)
     terms = watch_terms(current)
     return [item for item in candidates if item["id"] in related or not terms.isdisjoint(watch_terms(item))]
+
+
+def watch_aliases(current, related, allow_download):
+    """Match resolve_creators without loading channel profiles or every video card."""
+    db = database()
+    handles = dict(db.execute(f"""
+        SELECT id, handle FROM channel_sources c WHERE handle != '' AND ({VISIBLE_CHANNELS})
+    """, (allow_download,)))
+    for item in chain([current], related.values()):
+        if item.get("channel_id") and item.get("uploader_id"):
+            handles.setdefault(item["channel_id"], item["uploader_id"])
+    # Older downloads sometimes supplied a handle before a profile was discovered.
+    for key, handle in db.execute(f"""
+        SELECT channel_id, uploader_id FROM library_pages WHERE ({VISIBLE_CARDS})
+        AND channel_id IN (SELECT id FROM channels WHERE handle IS NULL) AND uploader_id != ''
+        ORDER BY {LIBRARY_ORDER}
+    """, (allow_download,)):
+        handles.setdefault(key, handle)
+    return creator_aliases(handles)
+
+
+def related_page(current, allow_download):
+    """The paginated API needs matching summaries, not a full ranking snapshot."""
+    related, rows = watch_candidates(current, allow_download)
+    resolve = watch_aliases(current, related, allow_download)
+    resolve(current)
+    rows = visible_suggestions(map(resolve, rows))
+    rules = effective()
+    while batch := list(islice(rows, 100)):
+        # Commenter IDs are local to each batch. Recompute the reference terms with it.
+        reference = current.copy()
+        attach_features([reference, *batch], personalized=False, terms_only=True, rules=rules)
+        terms = watch_terms(reference)
+        for item in batch:
+            if item["id"] in related or not terms.isdisjoint(watch_terms(item)):
+                yield item

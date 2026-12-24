@@ -100,6 +100,180 @@ async function checkDeviceLogin(browser, settings) {
   await device.close();
 }
 
+async function checkSync(browser, first, errors) {
+  const second = await browser.newPage();
+  const sync = root + '/api/v1/me/sync';
+  const requests = [];
+  second.setDefaultTimeout(7000);
+  second.on('pageerror', error => errors.push(error.message));
+  second.on('request', request => {
+    if (request.url().startsWith(sync)) requests.push(request.url());
+  });
+  await second.route('https://**', route => route.abort());
+  const synced = page => page.waitForFunction(() =>
+    !Object.keys(localStorage).some(key => key.startsWith('mytube:sync-pending:')));
+  const play = (page, time) => page.evaluate(async time => {
+    const video = document.querySelector('#video');
+    await video.play();
+    video.currentTime = time;
+    const paused = new Promise(resolve => video.addEventListener('pause', () => resolve(), {once:true}));
+    video.pause();
+    await paused;
+  }, time);
+  const settings = root + '/settings';
+  const watch = root + '/watch?v=11111111111';
+  await first.goto(settings);
+  await first.waitForSelector('#sync-connect:visible');
+  assert.equal(await first.isChecked('#sync-copy'), false);
+  await first.evaluate(() => {
+    localStorage.setItem('mytube:searchHistory', '["from the first browser"]');
+    localStorage.setItem('mytube:history', JSON.stringify(Array.from({length:110}, (_, i) => String(i).padStart(11, '0'))));
+    localStorage.setItem('mytube:saved', '["88888888888"]');
+    localStorage.setItem('mytube:saved-cards', JSON.stringify([
+      {id:'88888888888', title:'Saved remote preview', channel:'Test', url:'temporary ticket'}
+    ]));
+  });
+  await checkWidths(first);
+  await first.check('#sync-copy');
+  await save(first, '#sync-connect', '/me/sync', 200);
+  await first.waitForSelector('#sync-disconnect:visible');
+  await first.goto(watch);
+  await first.waitForSelector('#like[aria-pressed=false]');
+  await play(first, 1.5);
+  await first.click('#more');
+  await first.getByText('Save to Watch later', {exact:true}).click();
+  await first.click('#like');
+  await first.click('#subscribe');
+  await first.fill('#composer textarea', 'My private comment');
+  await first.click('#composer .blue');
+  await first.waitForSelector('#threads article');
+  await synced(first);
+  assert.equal(await first.evaluate(() => JSON.parse(localStorage.getItem('mytube:history')).length), 110);
+
+  // Signing in alone must leave this browser's activity private and separate.
+  await second.goto(root + '/login');
+  await second.fill('[name=username]', 'owner');
+  await second.fill('[name=password]', 'test password 123');
+  await save(second, '.auth .primary', '/auth/login', 200);
+  await second.evaluate(() => localStorage.setItem('mytube:searchHistory', '["only here"]'));
+  await second.goto(settings);
+  await second.waitForSelector('#sync-connect:visible');
+  assert.deepEqual(requests, []);
+  assert.equal(await second.isChecked('#sync-copy'), false);
+  await save(second, '#sync-connect', '/me/sync', 200);
+  await second.waitForSelector('#sync-disconnect:visible');
+  await checkWidths(second);
+  await second.goto(root + '/?feed=history');
+  await second.waitForSelector('.title:has-text("My local demo")');
+  assert.ok(requests.some(url => url.includes('?after=')));
+  await second.goto(root + '/?feed=saved');
+  await second.waitForSelector('.title:has-text("Saved remote preview")');
+  await second.goto(watch);
+  for (const id of ['save', 'like', 'subscribe']) {
+    await second.waitForSelector('#' + id + '[aria-pressed=true]', {state:'attached'});
+  }
+  await second.waitForSelector('#threads article:has-text("My private comment")');
+  await second.waitForFunction(() => document.querySelector('#video').currentTime >= 1.5);
+  await play(second, 3);
+  await second.click('#dislike');
+  await synced(second);
+  await first.evaluate(() => window.dispatchEvent(new Event('online')));
+  await first.waitForSelector('#dislike[aria-pressed=true]');
+  await second.goto(settings + '/search');
+  await second.waitForSelector('#recent-searches li');
+  assert.deepEqual(await second.locator('#recent-searches .grow').allTextContents(), ['from the first browser']);
+  await second.click('#pause-search-history');
+  await synced(second);
+  await first.goto(settings + '/search');
+  await first.waitForSelector('#pause-search-history:has-text("Resume")');
+  // Leaving the older paused player must not overwrite newer progress.
+  await second.goto(watch);
+  await second.waitForFunction(() => document.querySelector('#video').currentTime >= 3);
+
+  // A temporarily unreachable server must not lose edits on navigation.
+  await second.route(sync, route => route.request().method() === 'PATCH' ? route.abort() : route.continue());
+  await second.fill('#composer textarea', 'Queued comment');
+  await second.click('#composer .blue');
+  await second.waitForSelector('#toast:has-text("Sync interrupted")');
+  await second.reload();
+  await second.fill('#composer textarea', 'Keep this draft');
+  await second.click('#composer .blue');
+  assert.equal(await second.inputValue('#composer textarea'), 'Keep this draft');
+  await second.goto(settings);
+  await second.waitForSelector('#sync-status:has-text("Couldn’t load")');
+  const prompt = second.waitForEvent('dialog').then(async dialog => {
+    assert.match(dialog.message(), /discard changes/);
+    await dialog.dismiss();
+  });
+  await Promise.all([prompt, second.click('#sync-disconnect')]);
+  await second.unroute(sync);
+  await second.evaluate(() => window.dispatchEvent(new Event('online')));
+  await synced(second);
+  await first.goto(watch);
+  await first.waitForSelector('#threads article:has-text("Queued comment")');
+  await second.goto(settings);
+  await Promise.all([second.waitForEvent('load'), second.click('#sync-disconnect')]);
+  await second.goto(settings + '/search');
+  await second.waitForSelector('#recent-searches li');
+  assert.deepEqual(await second.locator('#recent-searches .grow').allTextContents(), ['only here']);
+
+  await second.goto(settings);
+  await save(second, '#sync-connect', '/me/sync', 200);
+  await second.waitForSelector('#sync-disconnect:visible');
+  await first.goto(settings);
+  await first.click('#sync-erase');
+  await checkWidths(first);
+  await save(first, '#sync-delete', '/me/sync');
+  await first.waitForSelector('#sync-connect:visible');
+  assert.equal(await first.isVisible('#sync-erase'), false);
+  assert.equal(await first.evaluate(() => localStorage.getItem('mytube:sync-generation')), null);
+  await second.evaluate(() => window.dispatchEvent(new Event('online')));
+  await second.waitForSelector('#sync-connect:visible');
+  assert.equal(await second.evaluate(() => localStorage.getItem('mytube:sync-generation')), null);
+  await second.close();
+}
+
+async function checkSyncPermissions(browser, owner, errors) {
+  const member = await browser.newPage();
+  member.setDefaultTimeout(7000);
+  member.on('pageerror', error => errors.push(error.message));
+  await member.route('https://**', route => route.abort());
+  const access = async comments => {
+    const status = await owner.evaluate(async comments => {
+      const {api} = await import('/static/client.js');
+      return (await api('/admin/users/2', {method:'PATCH', json:{overrides:{comments}}})).status;
+    }, comments);
+    assert.equal(status, 204);
+  };
+  await access('allow');
+  await member.goto(root + '/login?next=/settings');
+  await member.fill('[name=username]', 'viewer');
+  await member.fill('[name=password]', 'test password 123');
+  await save(member, '.auth .primary', '/auth/login', 200);
+  await save(member, '#sync-connect', '/me/sync', 200);
+  await member.goto(root + '/watch?v=11111111111');
+  await member.waitForSelector('#composer textarea');
+  const sync = root + '/api/v1/me/sync';
+  await member.route(sync, route => route.request().method() === 'PATCH' ? route.abort() : route.continue());
+  await member.fill('#composer textarea', 'Wait for comment access');
+  await member.click('#composer .blue');
+  await member.waitForSelector('#toast:has-text("Sync interrupted")');
+  await member.unroute(sync);
+  await access('deny');
+  await member.reload();
+  await member.waitForSelector('#like[aria-pressed=false]');
+  assert.equal(await member.locator('#composer').count(), 0);
+  const saved = member.waitForResponse(response => response.url() === sync && response.request().method() === 'PATCH');
+  await member.click('#like');
+  assert.equal((await saved).status(), 200);
+  await member.reload();
+  await member.waitForSelector('#like[aria-pressed=true]');
+  await access('allow');
+  await member.reload();
+  await member.waitForSelector('#threads article:has-text("Wait for comment access")');
+  await member.close();
+}
+
 async function run() {
   const browser = await chromium.launch();
   const errors = [];
@@ -298,6 +472,8 @@ async function run() {
     await save(settings, '[data-token] button', '/me/tokens/1');
     await settings.waitForSelector('text=App access revoked');
     assert.equal((await page.request.get(url)).status(), 401);
+    await checkSync(browser, settings, errors);
+    await checkSyncPermissions(browser, settings, errors);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

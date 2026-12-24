@@ -52,6 +52,34 @@ CREATE TABLE IF NOT EXISTS search_preferences (
     layout TEXT NOT NULL CHECK (layout IN ('side-by-side', 'sequential', 'tabbed'))
 );
 
+-- Only accounts that explicitly enable sync have a generation. Erasing it
+-- invalidates pending writes from every device and removes all saved items.
+CREATE TABLE IF NOT EXISTS account_sync (
+    user_id INTEGER PRIMARY KEY REFERENCES users ON DELETE CASCADE,
+    generation TEXT NOT NULL,
+    revision TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sync_items (
+    sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES account_sync ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    target TEXT NOT NULL,
+    comment_id TEXT NOT NULL DEFAULT '',
+    payload TEXT NOT NULL,
+    UNIQUE (user_id, kind, target, comment_id)
+);
+CREATE INDEX IF NOT EXISTS sync_order ON sync_items(user_id, sequence);
+CREATE INDEX IF NOT EXISTS sync_history ON sync_items(user_id, kind, sequence);
+CREATE INDEX IF NOT EXISTS sync_target ON sync_items(target, kind);
+
+-- Bound retry bookkeeping without retaining searches, IDs or deleted comments.
+CREATE TABLE IF NOT EXISTS sync_receipts (
+    user_id INTEGER NOT NULL REFERENCES account_sync ON DELETE CASCADE,
+    batch TEXT NOT NULL,
+    UNIQUE(user_id, batch)
+);
+
 CREATE TABLE IF NOT EXISTS requests (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     username TEXT NOT NULL UNIQUE COLLATE NOCASE,

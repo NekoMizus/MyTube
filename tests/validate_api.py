@@ -27,6 +27,41 @@ class Contract:
             if "requestBody" in operation:
                 content = operation["requestBody"]["content"]["application/json"]
                 self.check(key, "example", content["example"], content["schema"])
+        self.check_request_constraints()
+
+    def check_request_constraints(self):
+        # A server-side 400 alone does not catch contracts that accept impossible requests.
+        def reject(key, *bodies):
+            schema = self.operations[key]["requestBody"]["content"]["application/json"]["schema"]
+            validator = Draft202012Validator(dict(schema, components=self.components))
+            for data in bodies:
+                if validator.is_valid(data):
+                    raise AssertionError(f"{key} accepts invalid example {data!r}")
+
+        reject(("post", "/downloads"),
+               {"kind": "video"}, {"kind": "comments", "video_id": "bad"},
+               {"kind": "subtitles", "video_id": "nv:sm9"},
+               {"kind": "dub", "video_id": "nv:sm9", "language": "ALL"},
+               {"kind": "video", "video_id": "nv:sm9", "language": "en"},
+               {"kind": "channel", "video_id": "nv:sm9"},
+               {"kind": "playlist", "playlist_id": "ytPL1", "action": "shorts"})
+        reject(("put", "/playlists/{key}/order"),
+               {"scope": "shared", "mode": "inherit", "revision": 0},
+               {"scope": "mine", "mode": "custom", "revision": 0},
+               {"scope": "shared", "mode": "custom", "revision": 0, "entries": [1, 1]})
+        reject(("post", "/admin/youniverse"),
+               {"dataset": "videos", "limit": 0}, {"dataset": "videos", "limit": 0, "entire": False})
+        generation = "a" * 32
+        reject(("put", "/me/sync"), {"enabled": False}, {"enabled": True, "user": 1})
+        reject(("patch", "/me/sync"),
+               {"changes": [{"kind": "search", "query": "example"}]},
+               {"generation": generation, "changes": []},
+               {"generation": generation, "changes": [{"kind": "search", "query": " "}]},
+               {"generation": generation, "changes": [{"kind": "rating", "video_id": "nv:sm9", "value": 2}]},
+               {"generation": generation, "changes": [{"kind": "comment", "video_id": "nv:sm9", "id": "first"}]},
+               {"generation": generation, "changes": [{"kind": "saved", "video_id": "nv:sm9",
+                                                        "preview": {"title": "Test", "channel": "A", "url": "private"}}]},
+               {"generation": generation, "merge": True, "changes": [{"kind": "clear", "history": "watch"}]})
 
     def check(self, key, part, value, schema):
         validator = Draft202012Validator(dict(schema, components=self.components))

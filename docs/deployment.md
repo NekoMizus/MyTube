@@ -82,7 +82,8 @@ to install the website. To preserve sessions, keep using the same
 launcher before opening the website. Copy the old `website/instance/website.key`
 over the newly generated `client/website/instance/website.key` with owner-only
 permissions, then restart. Without the key, sign in again. Keep the website
-origin unchanged to retain browser history, likes and playback positions.
+origin unchanged to retain local activity and this browser’s
+[sync choice](accounts.md#sync-across-devices).
 
 The launcher uses development servers. For hosting, serve
 `backend.app:create_api_app()` and `website.app:create_app()` from their

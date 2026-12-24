@@ -8,8 +8,8 @@ from ..accounts import database
 from ..catalog import COMMENT_FLAGS
 from ..channels import cached_artwork
 from ..library import (WATCH_FIELDS, canonical_id, card, channel_profiles, chapters, library_cards, preview_card,
-                       media_url, read_comments, related_listing, search_library, sync_library, watch_card, watch_data,
-                       watch_suggestions)
+                       media_url, read_comments, related_listing, related_page, search_library, sync_library,
+                       watch_card, watch_data)
 from ..playback import chat_messages, serve_media, stream_stats
 from ..search import SOURCES, checked_query, provider_search
 from ..sources import VIDEO_ID, YOUTUBE_ID
@@ -148,8 +148,7 @@ def chat(video_id):
 def related(video_id):
     bounds()
     item = details(video_key(video_id))
-    listings = "download" in g.permissions
-    return page(watch_suggestions(item, channel_profiles(listings), listings), summary)
+    return page(related_page(item, "download" in g.permissions), summary)
 
 
 @api.get("/v1/videos/<video_id>/history")
@@ -180,18 +179,27 @@ def profile(item):
 
 @api.get("/v1/channels")
 def channels():
+    limit, offset = bounds()
     sync_library()
-    return page(channel_profiles("download" in g.permissions), profile)
+    listings = "download" in g.permissions
+    with database() as db:
+        db.execute("BEGIN")
+        ids = db.execute("""
+            SELECT id FROM channels WHERE id NOT IN (SELECT source_id FROM channel_merges)
+            AND (? OR id IN (SELECT page_id FROM local_channel_pages))
+            ORDER BY name COLLATE NOCASE, id LIMIT ? OFFSET ?
+        """, (listings, limit + 1, offset))
+        return page(channel_profiles(listings, page_ids=[row[0] for row in ids]), profile, sliced=True)
 
 
 @api.get("/v1/channels/<channel_id>")
 def channel(channel_id):
     sync_library()
     key = channel_key(channel_id)
-    for item in channel_profiles("download" in g.permissions, key):
-        if item["channel_id"] == key:
-            return profile(item)
-    abort(404)
+    profiles = channel_profiles("download" in g.permissions, key, page_ids=[key])
+    if not profiles:
+        abort(404)
+    return profile(profiles[0])
 
 
 @api.get("/v1/search")

@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS channels (
     metadata_updated TEXT,
     videos_updated TEXT
 );
+CREATE INDEX IF NOT EXISTS channel_directory ON channels(name COLLATE NOCASE, id);
 
 -- A listing can later acquire a complete watch snapshot and local media.
 CREATE TABLE IF NOT EXISTS videos (
@@ -231,6 +232,7 @@ CREATE TABLE IF NOT EXISTS playlists (
     revision INTEGER NOT NULL DEFAULT 0,
     CHECK ((source = 'local') = (owner_id IS NOT NULL))
 );
+CREATE INDEX IF NOT EXISTS playlist_directory ON playlists(metadata_updated DESC, id);
 -- Separate entry IDs preserve repeated videos and preferred orders across refreshes.
 CREATE TABLE IF NOT EXISTS playlist_items (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

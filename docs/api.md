@@ -75,6 +75,7 @@ settings. `GET /me/tokens` includes display labels for scopes.
 | `GET /me/sessions` | List active sign-ins, current one first. Older sessions can have a null creation time. |
 | `DELETE /me/sessions/{device_id}` | Sign out a different device using its public ID. For the current device use `POST /auth/logout`. |
 | `GET` and `PUT /me/search` | Read or replace the search layout. |
+| `GET`, `PUT`, `PATCH` and `DELETE /me/sync` | [Sync private activity](sync.md) between devices that opt in. |
 | `GET` and `PUT /me/appearance` | Read or replace personal CSS when allowed. |
 | `GET` and `POST /me/tokens` | List apps and available scopes or create an app token. Copy the secret immediately. |
 | `DELETE /me/tokens/{token_id}` | Revoke one of your app tokens. |
@@ -202,7 +203,9 @@ async function play(server, token, id, video) {
   While `pagination.more` is true, advance the offset by the number of
   returned items. Repeated playlist entries each count once.
 - `GET /search?q=...` includes matching local listings and suggestions
-  visible to the account. Send `{"q":"demo"}` to `POST /search/youtube`
+  visible to the account. Pagination extends through all matching
+  YouNiverse listings, beyond Home’s 240-item sample.
+  Send `{"q":"demo"}` to `POST /search/youtube`
   or `POST /search/nico` for up to 20 remote results. Search terms are
   limited to 200 characters. A remote result may need a download before
   it has a catalog page.
@@ -210,8 +213,9 @@ async function play(server, token, id, video) {
   `GET /videos/{id}` resolves merged IDs to the kept page. Follow its
   `/comments`, `/chat?start=0`, `/history`, `/related` and `/playback`
   subpaths. Chat returns two minutes starting at the given second.
-  History contains metadata snapshots. Watch history, likes, saved videos,
-  progress, subscriptions and personal comments remain client-managed.
+  History contains metadata snapshots. For personal watch history, ratings,
+  saved videos, progress, subscriptions and private comments, use local
+  storage or the [opt-in sync API](sync.md).
 - For a page of device-held IDs, send `{"ids":["nv:sm9","11111111111"]}`
   to `POST /library/resolve`. Each of the 1–100 IDs produces an item with
   `requested_id` and a current `video` summary, in order, including repeats.
@@ -256,7 +260,7 @@ In a native app navigate by ID and use the returned media URLs for playback.
   scoring inputs. Use `settings.block_options` for the block editor, including
   disabled blocks. Use `channel` and optional `source` for a channel page.
   For history, downloads, subscriptions, saved or liked views, set `feed`
-  to that name and apply the device's filters. `/library/recommendations`
+  to that name and filter with local or synced activity. `/library/recommendations`
   returns the candidates and weights for score comparisons.
 - `GET /shorts?v=ID` selects a Short. Omit `v` to load the feed.
 - `GET /watch/{video_id}` returns video details, sources, chapters, comments
@@ -400,4 +404,5 @@ With Playwright for Node and its Chromium executable installed, run
 `PYTHONPATH=.:tests:client python tests/integration/api_browser.py`
 from the project root. It starts the website, API and example client
 on loopback with disposable data, generates a silent test video with
-FFmpeg and simulates upstream search and downloads.
+FFmpeg and simulates upstream search and downloads. It also checks private
+sync across two browser contexts, interrupted writes, disconnect and erase.

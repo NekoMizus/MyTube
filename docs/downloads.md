@@ -205,5 +205,5 @@ python -m flask --app backend.app:create_api_app import-youniverse videos yt_met
 
 Home samples up to 240 listings from across the batch catalog per visit
 for accounts with download access. Search by title, topic, creator or ID
-to find videos outside that sample. SQLite builds a full-text index when
-FTS5 is available.
+to page through matches across the whole catalog. The sample size applies
+only to browsing. SQLite builds a full-text index when FTS5 is available.

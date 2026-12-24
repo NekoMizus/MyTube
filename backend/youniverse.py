@@ -38,7 +38,7 @@ def request_import(dataset, limit, entire, queue):
 def init_youniverse(app):
     with app.app_context():
         db = database()
-        # FTS5 is optional in SQLite distributions. The catalog still supports ID lookup without it.
+        # FTS5 is optional in SQLite distributions.
         app.extensions["seed_fts"] = bool(db.execute(
             "SELECT sqlite_compileoption_used('ENABLE_FTS5')").fetchone()[0])
         if app.extensions["seed_fts"]:
@@ -195,11 +195,18 @@ def remote_import(dataset, limit):
         return import_rows(dataset, stream, limit)
 
 
-def seed_rows(channel, query):
+def title_matches(query):
+    """An indexed stream of YouNiverse title and topic matches, or a portable scan."""
+    words = re.findall(r"\w+", query)
+    if current_app.extensions["seed_fts"] and words:
+        expression = " AND ".join(f'"{word}"*' for word in words[:12])
+        return "SELECT rowid FROM seed_search WHERE seed_search MATCH ?", (expression,)
+    term = "%" + query.split()[0] + "%"
+    return "SELECT rowid FROM seed_videos WHERE title LIKE ? OR topic LIKE ?", (term, term)
+
+
+def seed_rows(channel, ids):
     db = database()
-    last = db.execute("SELECT max(rowid) FROM seed_videos").fetchone()[0]
-    if not last:
-        return
     sql = """
         SELECT s.id, s.title, s.topic, s.timestamp, s.duration, s.view_count, s.like_count, s.tags,
                s.channel_id, coalesce(c.name, sc.name, s.channel_id) AS channel,
@@ -208,26 +215,14 @@ def seed_rows(channel, query):
         LEFT JOIN channels c ON c.id = s.channel_id
         LEFT JOIN video_merges m ON m.source_id = s.id
     """
-    if query:
-        query = query.strip()[:200]
-        if YOUTUBE_ID.fullmatch(query):
-            row = db.execute(sql + " WHERE s.id = ?", (query,)).fetchone()
-            if row:
-                yield row
-        words = re.findall(r"\w+", query)
-        if current_app.extensions["seed_fts"] and words:
-            expression = " AND ".join(f'"{word}"*' for word in words[:12])
-            yield from db.execute(sql + """
-                WHERE s.rowid IN (SELECT rowid FROM seed_search WHERE seed_search MATCH ? LIMIT ?)
-            """, (expression, PAGE))
-        else:
-            yield from db.execute(sql + " WHERE s.title LIKE ? LIMIT ?", ("%" + query + "%", PAGE))
-        yield from db.execute(sql + """
-            WHERE s.channel_id IN (SELECT id FROM seed_channels WHERE name LIKE ? LIMIT 10) LIMIT ?
-        """, ("%" + query + "%", PAGE))
+    if ids is not None:
+        yield from db.execute(sql + " WHERE s.id IN (SELECT value FROM json_each(?))", (json.dumps(ids),))
     elif channel:
         yield from db.execute(sql + " WHERE s.channel_id = ? LIMIT ?", (channel, PAGE))
     else:
+        last = db.execute("SELECT max(rowid) FROM seed_videos").fetchone()[0]
+        if not last:
+            return
         # Adjacent rows in the archive often share a channel. Sample indexed IDs
         # across the corpus without sorting or loading millions of records.
         positions = random.sample(range(1, last + 1), min(PAGE, last))
@@ -235,15 +230,16 @@ def seed_rows(channel, query):
         yield from db.execute(sql + f" WHERE s.rowid IN ({marks}) ORDER BY s.rowid", positions)
 
 
-def seed_cards(channel, query):
-    for row in seed_rows(channel, query):
-        if row["merged"]:
-            continue
-        item = {key: value for key, value in dict(row).items() if value is not None}
-        key = item["id"]
-        item.update(url=watch_link(key), local=False, tags=json.loads(item["tags"]),
-                    thumbnail=remote_thumbnail(key))
-        yield item
+def seed_card(row):
+    item = {key: value for key, value in dict(row).items() if value is not None}
+    key = item["id"]
+    item.update(url=watch_link(key), local=False, tags=json.loads(item["tags"]),
+                thumbnail=remote_thumbnail(key))
+    return item
+
+
+def seed_cards(channel=None, *, ids=None):
+    return (seed_card(row) for row in seed_rows(channel, ids) if not row["merged"])
 
 
 def seeded_listing(key):

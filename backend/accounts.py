@@ -13,7 +13,7 @@ from werkzeug.security import generate_password_hash
 PERMISSIONS = {
     "watch": ("Watch videos", "Browse the library and play local videos."),
     "download": ("Add videos", "Search YouTube and Nico, download videos and tracks, and import or refresh channels and playlists."),
-    "comments": ("View comments", "Read downloaded comments and write local replies."),
+    "comments": ("View comments", "Read downloaded comments and write private comments and replies."),
     "custom_css": ("Custom CSS", "Change the look of the library with a personal stylesheet."),
 }
 
@@ -123,10 +123,11 @@ def load_account(*, token_user=None):
                coalesce(u.download, c.download) AS download,
                coalesce(u.comments, c.comments) AS comments,
                coalesce(u.custom_css, c.custom_css) AS custom_css,
-               policy.custom_css AS css_enabled,
+               policy.custom_css AS css_enabled, sync.generation AS sync_generation, sync.revision AS sync_revision,
                EXISTS (SELECT 1 FROM user_styles WHERE user_id = u.id) AS has_css
         FROM users u
         LEFT JOIN categories c ON c.id = u.category_id
+        LEFT JOIN account_sync sync ON sync.user_id = u.id
         JOIN settings policy ON policy.id = 1
         WHERE {selector} AND NOT EXISTS (SELECT 1 FROM account_deletions WHERE user_id = u.id)
     """, (value,)).fetchone()

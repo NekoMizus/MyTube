@@ -8,6 +8,7 @@ from flask import Response, abort, g
 from .accounts import PERMISSIONS, database, load_account
 from .rules import policy_values, saved_preferences
 from .search import search_layout
+from .sync import export_sync
 
 
 def owned_playlists(db, uid):
@@ -70,6 +71,7 @@ def account_data(db):
             "download_limits": dict(limits) if limits else {},
         },
         "preferences": {"custom_css": style["css"] if style else "", "search_layout": search_layout()},
+        "sync": export_sync(db, uid),
         "channel_bells": rows("SELECT channel_id, since, seen FROM channel_bells WHERE user_id = ? ORDER BY channel_id"),
         "playlists": owned_playlists(db, uid),
         "clips": rows("SELECT id, name, video_id, start_ms, end_ms, created FROM clips WHERE user_id = ?"),

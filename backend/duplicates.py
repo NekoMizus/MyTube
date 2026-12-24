@@ -6,6 +6,7 @@ from .accounts import FormError, database, transaction
 from .library import VISIBLE_CARDS, cached_image, card, sync_library
 from .links import channel_link
 from .sources import VIDEO_ID
+from .sync import merge_targets
 
 
 def file_report(first, second, *, channel):
@@ -106,6 +107,7 @@ def review_report(report_id, decision, keep, *, channel):
                        (keep, decision, keep, other))
             db.execute("INSERT INTO channel_merges (source_id, kept_id, mode) VALUES (?, ?, ?)",
                        (other, keep, decision))
+            merge_targets(db, keep, other, channel=True)
         else:
             merge_videos(db, keep, other)
 
@@ -135,3 +137,4 @@ def merge_videos(db, keep, other):
     db.execute("INSERT INTO video_merges (source_id, kept_id) VALUES (?, ?)", (other, keep))
     db.execute("UPDATE playlist_items SET video_id = ? WHERE video_id = ?", (keep, other))
     db.execute("UPDATE clips SET video_id = ? WHERE video_id = ?", (keep, other))
+    merge_targets(db, keep, other, channel=False)
