@@ -230,8 +230,12 @@ async function play(server, token, id, video) {
   external artwork URLs.
 - Signed media links last up to an hour and work for one asset. Request
   playback again to renew them and resume at the previous position.
-  Media files support `HEAD` and `Range` requests. API reads never queue
-  missing downloads.
+  Media files support `HEAD` and `Range` requests. To resume, send a range
+  such as `bytes=65536-` and set `If-Range` to the previous `ETag`. On 206
+  check `Content-Range` before appending. On 200 replace the file. A 416
+  means the range is out of bounds. To check for changes without fetching
+  the same file again, send `If-None-Match` with its `ETag` and expect 304
+  when unchanged. API reads never queue missing downloads.
 
 ### Build a complete viewer
 

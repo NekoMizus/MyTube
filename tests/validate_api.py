@@ -50,9 +50,10 @@ class Contract:
             if "requestBody" in operation:
                 schema = operation["requestBody"]["content"]["application/json"]["schema"]
                 self.check(key, "request", request.get_json(), schema)
-            if request.endpoint == "api.media":
-                return  # Range and HEAD behavior are checked directly in test_api.py.
-        result = operation["responses"]["default" if status >= 400 else str(status)]
+        responses = operation["responses"]
+        result = responses[str(status)] if status < 400 else responses.get(str(status), responses["default"])
+        if request.endpoint == "api.media" and (method == "head" or status < 400):
+            return  # Verify the documented status above. Check bytes and headers in test_api.py.
         if "content" in result:
             if not response.is_json:
                 raise AssertionError(f"{key} returned {response.mimetype} on {status}")

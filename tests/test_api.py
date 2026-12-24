@@ -134,6 +134,8 @@ class ApiTest(SignedInTest):
         response = self.remote.options(path, headers=headers)
         self.assertEqual(response.headers[allowed], site)
         self.assertIn("Authorization", response.headers["Access-Control-Allow-Headers"])
+        self.assertIn("If-None-Match", response.headers["Access-Control-Allow-Headers"])
+        self.assertIn("ETag", response.headers["Access-Control-Expose-Headers"])
         self.assertNotIn("Access-Control-Allow-Credentials", response.headers)
         self.assertIn("Origin", response.vary)
         self.assertEqual(self.remote.get(path, headers=headers).headers[allowed], site)
@@ -224,9 +226,22 @@ class ApiTest(SignedInTest):
         self.assertEqual(self.client.get(bare).status_code, 401)
         with self.remote.head(bare, headers=self.headers) as response:
             self.assertEqual(response.content_length, 10)
-        with self.remote.get(url, headers={"Range": "bytes=2-4"}) as response:
+            etag = response.headers["ETag"]
+        partial = {"Range": "bytes=2-4", "If-Range": etag}
+        for method in ("GET", "HEAD"):
+            with self.remote.open(url, method=method, headers=partial) as response:
+                self.assertEqual(response.status_code, 206)
+                self.assertEqual(response.headers["Content-Range"], "bytes 2-4/10")
+                self.assertEqual(response.data, b"234" if method == "GET" else b"")
+            with self.remote.open(url, method=method, headers={"If-None-Match": etag}) as response:
+                self.assertEqual(response.status_code, 304)
+                self.assertEqual(response.data, b"")
+        with self.remote.get(url, headers={"Range": "bytes=2-4", "If-Range": '"previous"'}) as response:
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.data, b"0123456789")
+        with self.remote.get(url, headers={"Range": "bytes=-2"}) as response:
             self.assertEqual(response.status_code, 206)
-            self.assertEqual(response.data, b"234")
+            self.assertEqual(response.data, b"89")
         invalid = self.remote.get(url, headers={"Range": "bytes=11-12"})
         self.assertEqual(invalid.status_code, 416)
         self.assertEqual(invalid.headers["Content-Range"], "bytes */10")

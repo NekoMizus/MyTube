@@ -148,7 +148,7 @@ def cors(response):
         response.headers.update({
             "Access-Control-Allow-Origin": origin,
             "Access-Control-Allow-Methods": "GET, HEAD, POST, PATCH, PUT, DELETE, OPTIONS",
-            "Access-Control-Allow-Headers": "Authorization, Content-Type, Range, If-Range",
+            "Access-Control-Allow-Headers": "Authorization, Content-Type, Range, If-Range, If-None-Match",
             "Access-Control-Expose-Headers": "Location, Retry-After, Content-Range, Accept-Ranges, ETag",
         })
     return response

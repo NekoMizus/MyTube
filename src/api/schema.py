@@ -274,13 +274,22 @@ def document():
     route("/jobs/{job_id}", "Check a job", ref("Job"), scope="downloads:write")
     for method in ("get", "head"):
         replies = route("/media/{video_id}/{asset}", "Read media" if method == "get" else "Inspect media",
-                        None, method=method, note="Follow returned media links. A valid signed ticket also works without a bearer token.")
+                        None, method=method, note="Use the signed URL or a bearer token. For files, send a Range "
+                        "and the previous ETag in If-Range to resume. A 200 response replaces the entire file.")
+        headers = {"ETag": {"schema": string}, "Content-Length": {"schema": integer}}
+        replies["200"]["headers"] = headers
         if method == "get":
             replies["200"]["content"] = {"*/*": {"schema": {"type": "string", "format": "binary"}}}
-            replies["206"] = dict(replies["200"], description="Byte range")
+        else:
+            replies["default"].pop("content")
+        byte_range = {"Content-Range": {"schema": string}}
+        replies["206"] = dict(replies["200"], description="Byte range", headers=headers | byte_range)
+        replies["304"] = dict(response(None, "File unchanged"), headers={"ETag": headers["ETag"]})
+        replies["416"] = dict(replies["default"], description="Unsatisfiable byte range", headers=byte_range)
         operation = paths["/media/{video_id}/{asset}"][method]
         operation["security"].append({"MediaTicket": []})
-        operation["parameters"].append({"name": "Range", "in": "header", "schema": string})
+        for header in ("Range", "If-Range", "If-None-Match"):
+            operation["parameters"].append({"name": header, "in": "header", "schema": string})
     return {"openapi": "3.1.0", "info": {"title": "MyTube API", "version": VERSION},
             "servers": [{"url": url_for(".info").removesuffix("/info")}], "paths": paths,
             "components": {"securitySchemes": {"Bearer": {"type": "http", "scheme": "bearer"},
