@@ -30,7 +30,7 @@ export function scoredLink(item, url, newTab = false) {
 
 export function attachVideoLink(item, link, thumbnail, navigate) {
   const preview = thumbnail && item.local && feedSettings.hover_previews;
-  if (preview) attachPreview(thumbnail, item.id, feedSettings.preview_delay_ms);
+  if (preview) attachPreview(thumbnail, item, feedSettings.preview_delay_ms);
   const resume = preview && feedSettings.resume_previews;
   if (!resume && !navigate && !explanations.has(item)) return;
   const url = link.href;

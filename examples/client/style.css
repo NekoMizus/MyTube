@@ -8,7 +8,8 @@ small,p {color:#bbb}
 input,button,select {border-radius:10px;font:inherit;background:#222326;color:white;min-width:0;padding:10px 14px;border:1px solid #444}
 button {border:0;background:#ffd21e;font-weight:650;color:#161616;cursor:pointer}
 button:disabled {opacity:.6}
-#disconnect {margin-left:auto;background:#292a2d;color:#ddd;font-size:14px}
+#disconnect,#recent {background:#292a2d;color:#ddd;font-size:14px}
+#disconnect {margin-left:auto}
 #connect {padding:26px;width:min(100%,470px);margin:8vh auto 0;border:1px solid #353535;border-radius:18px;background:#191a1c}
 h1 {font-size:24px;letter-spacing:-.6px;margin:4px 0}
 label {display:grid;gap:6px;margin:18px 0}

@@ -4,6 +4,7 @@ const status = $('[role=status]');
 const player = $('video');
 let base, token, scopes, nextPage;
 let browsing, watching;
+let recent = [];
 
 async function api(path, signal, data) {
   const headers = {Authorization:'Bearer ' + token};
@@ -80,7 +81,7 @@ function card(item) {
   return button;
 }
 
-function browse() {
+function browse(showRecent = false) {
   browsing?.abort();
   browsing = new AbortController();
   const {signal} = browsing;
@@ -89,7 +90,7 @@ function browse() {
   const cards = $('#videos');
   cards.replaceChildren();
   $('#more').hidden = true;
-  if (provider && !q) {
+  if (!showRecent && provider && !q) {
     status.textContent = 'Enter a search term.';
     return;
   }
@@ -97,6 +98,13 @@ function browse() {
     $('#more').disabled = true;
     status.textContent = 'Searching…';
     try {
+      if (showRecent) {
+        const {items} = await api('/library/resolve', signal, {ids:recent});
+        if (signal.aborted) return;
+        cards.append(...items.flatMap(item => item.video ? [card(item.video)] : []));
+        status.textContent = cards.childElementCount ? 'Recently played in this tab' : 'No recent videos available.';
+        return;
+      }
       const params = new URLSearchParams({offset:cards.childElementCount});
       if (q) params.set('q', q);
       const result = provider ? await api('/search/' + provider, signal, {q}) :
@@ -114,6 +122,7 @@ function browse() {
   nextPage();
 }
 $('#more').onclick = () => nextPage();
+$('#recent').onclick = () => browse(true);
 
 async function watch(item) {
   watching?.abort();
@@ -139,6 +148,12 @@ async function watch(item) {
     if (!media.sources.length) throw new Error('No playable video available.');
     player.replaceChildren();
     player.src = new URL(media.sources[0].url, base);
+    player.onplaying = () => {
+      if (signal.aborted) return;
+      recent = [media.id, ...recent.filter(id => id !== media.id)].slice(0, 100);
+      $('#recent').hidden = false;
+      player.onplaying = null;
+    };
     for (const caption of media.tracks) {
       const track = document.createElement('track');
       track.kind = 'subtitles';

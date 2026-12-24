@@ -24,10 +24,14 @@ def summary(item):
             if k in item}
     return dict(data, id=key, provider="nico" if key.startswith("nv:") else "youtube",
                 title=item["title"], downloaded=item["local"], is_short=bool(item.get("is_short")),
-                thumbnail=item.get("thumbnail") or None,
+                thumbnail=item.get("thumbnail") or None, preview_url=preview_url(item),
                 channel={"id": item.get("channel_id"), "name": item.get("channel"),
                          "handle": item.get("uploader_id"), "avatar": item.get("avatar"),
                          "verified": bool(item.get("channel_is_verified"))})
+
+
+def preview_url(item):
+    return g.media_link(item["id"], "preview") if item["local"] else None
 
 
 def flag(name):
@@ -64,10 +68,7 @@ def videos(channel_id=None):
     return page(rows, lambda row: summary(card(row)), sliced=True)
 
 
-def video_key(value, *, local=False):
-    if not VIDEO_ID.fullmatch(value):
-        abort(404)
-    sync_library()
+def visible_video(value, *, local=False):
     db = database()
     key = canonical_id(db, value)
     listings = not local and "download" in g.permissions
@@ -76,12 +77,35 @@ def video_key(value, *, local=False):
         return key
     if listings and (related_listing(db, key) or seeded_listing(key)):
         return key
-    abort(404)
+    return None
+
+
+def video_key(value, *, local=False):
+    if not VIDEO_ID.fullmatch(value):
+        abort(404)
+    sync_library()
+    key = visible_video(value, local=local)
+    if not key:
+        abort(404)
+    return key
 
 
 def details(key):
     row = database().execute(WATCH_FIELDS + " WHERE c.id = ?", (key,)).fetchone()
     return watch_card(row) if row else preview_card(database(), key)
+
+
+@api.post("/v1/library/resolve")
+def resolve_videos():
+    """Refresh a page of device-held IDs in one request, without saving a list."""
+    ids = body("ids", required=("ids",))["ids"]
+    if (not isinstance(ids, list) or not 1 <= len(ids) <= 100
+            or not all(isinstance(value, str) and VIDEO_ID.fullmatch(value) for value in ids)):
+        abort(400)
+    sync_library()
+    keys = {value: visible_video(value) for value in set(ids)}
+    cards = {key: summary(details(key)) for key in set(keys.values()) if key}
+    return {"items": [{"requested_id": value, "video": cards.get(keys[value])} for value in ids]}
 
 
 @api.get("/v1/videos/<video_id>")
@@ -100,7 +124,7 @@ def playback(video_id):
         abort(404)
     item = data.pop("video")
     return dict(data, id=key, downloaded=item["local"], poster=item["poster"], previews=item["previews"],
-                expires_in=MEDIA_LIFETIME)
+                preview_url=preview_url(item), expires_in=MEDIA_LIFETIME)
 
 
 @api.get("/v1/videos/<video_id>/comments")

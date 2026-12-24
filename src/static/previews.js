@@ -15,7 +15,7 @@ function stop() {
   }
 }
 
-function play(preview, id) {
+function play(preview, item) {
   const { thumbnail } = preview;
   if (!thumbnail.isConnected || document.hidden) return stop();
   const video = el('video');
@@ -40,11 +40,11 @@ function play(preview, id) {
     time.textContent = clock(video.currentTime);
     progress.style.width = 100 * video.currentTime / video.duration + '%';
   };
-  video.src = '/media/' + encodeURIComponent(id) + '/preview';
+  video.src = item.preview_url || '/media/' + encodeURIComponent(item.id) + '/preview';
   video.play().then(() => { layer.hidden = false; }, finish);
 }
 
-export function attachPreview(thumbnail, id, delayMs) {
+export function attachPreview(thumbnail, item, delayMs) {
   // Keep the Watch link's native title tooltip off the playing video.
   thumbnail.title = '';
   thumbnail.onpointerenter = event => {
@@ -52,7 +52,7 @@ export function attachPreview(thumbnail, id, delayMs) {
     stop();
     const preview = { thumbnail };
     active = preview;
-    preview.timer = setTimeout(() => play(preview, id), delayMs);
+    preview.timer = setTimeout(() => play(preview, item), delayMs);
   };
   thumbnail.onpointerleave = thumbnail.onpointercancel = () => {
     if (active?.thumbnail === thumbnail) stop();

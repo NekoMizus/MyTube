@@ -232,6 +232,13 @@ async function run() {
     await page.getByText('Remote demo').click();
     await page.waitForFunction(() => document.querySelector('#player h1').textContent === 'Remote demo' &&
       document.querySelector('video').currentTime > 0);
+    const resolved = page.waitForResponse(backend + '/api/v1/library/resolve');
+    await page.click('#recent');
+    assert.equal((await resolved).status(), 200);
+    await page.waitForSelector('text=Recently played in this tab');
+    assert.equal(await page.locator('#videos button').count(), 2);
+    assert.equal(await page.textContent('#videos button:last-child strong'), 'My local demo');
+    await checkWidths(page);
     const url = await page.evaluate(() => document.querySelector('video').src);
     await settings.goto(root + '/settings/api');
     await save(settings, '[data-token] button', '/me/tokens/1');

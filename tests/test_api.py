@@ -167,6 +167,40 @@ class ApiTest(SignedInTest):
         self.assertEqual(len(self.get("/videos").json["items"]), 1)
         self.assertEqual(self.get("/videos/nv:sm9").status_code, 404)
 
+    def test_resolve_device_lists_with_aliases_and_preview_links(self):
+        self.local()
+        with self.app.app_context(), database() as db:
+            db.execute("INSERT INTO videos (id,title,has_info) VALUES ('11111111111','Alias',1), ('nv:sm9','Nico',1)")
+            db.execute("INSERT INTO video_merges VALUES ('11111111111',?)", (VIDEO,))
+        ids = [VIDEO, "11111111111", "22222222222", VIDEO, "nv:sm9"]
+        path = "/library/resolve"
+        with patch("src.api.catalog.sync_library") as sync:
+            response = self.send(path, {"ids": ids})
+            sync.assert_called_once_with()
+        self.assertEqual(response.status_code, 200)
+        items = response.json["items"]
+        self.assertEqual([row["requested_id"] for row in items], ids)
+        self.assertEqual([row["video"] and row["video"]["id"] for row in items],
+                         [VIDEO, VIDEO, None, VIDEO, "nv:sm9"])
+        self.assertIsNone(items[-1]["video"]["preview_url"])
+        link = items[0]["video"]["preview_url"]
+        self.assertIn("/preview?ticket=", link)
+        with self.remote.get(link, headers={"Range": "bytes=1-3"}) as preview:
+            self.assertEqual(preview.status_code, 206)
+            self.assertEqual(preview.data, b"123")
+        self.assertEqual(self.remote.get(link.replace("/preview?", "/yt" + VIDEO + ".webm?")).status_code, 401)
+        self.assertNotIn("private", response.text)
+        self.headers = self.issue(self.member())
+        result = self.send(path, {"ids": ids}).json["items"]
+        self.assertIsNone(result[-1]["video"])
+        self.assertIsNone(result[2]["video"])
+        self.assertEqual(result[1]["video"]["id"], VIDEO)
+        for invalid in ([], [True], [VIDEO, None], [VIDEO] * 101, ["../bad"], VIDEO, {}):
+            self.assertEqual(self.send(path, {"ids": invalid}).status_code, 400)
+        with self.app.app_context():
+            self.assertFalse(database().execute("SELECT 1 FROM jobs").fetchone())
+            self.assertFalse(database().execute("SELECT 1 FROM events WHERE detail LIKE ?", ("%" + VIDEO + "%",)).fetchone())
+
     def test_comments_chat_and_tickets(self):
         self.local()
         self.assertEqual(self.get(PATH + "/comments").status_code, 403)

@@ -55,7 +55,7 @@ provider = choice("youtube", "nico")
 count = {"type": ["integer", "string", "null"]}
 track = obj(url=string, lang=string, dub=boolean)
 video = obj(id=string, provider=provider, title=string, downloaded=boolean, is_short=boolean,
-            thumbnail=nullable, duration=number, view_count=integer, timestamp=number, unknown_channel=boolean,
+            thumbnail=nullable, preview_url=nullable, duration=number, view_count=integer, timestamp=number, unknown_channel=boolean,
             upload_date=string, topic=string, entry_id=integer,
             channel=obj(id=nullable, name=nullable, handle=nullable, avatar=nullable, verified=boolean))
 channel = obj(id=string, name=string, handle=nullable, avatar=nullable, banner=nullable, description=nullable,
@@ -72,7 +72,7 @@ schemas = {
     "Comment": obj(id=string, parent=nullable, author=string, text=string, timestamp=number,
                    avatar=string, like_count=integer, playback_time=number, author_is_uploader=boolean,
                    author_is_verified=boolean, is_favorited=boolean, is_pinned=boolean),
-    "Playback": obj(id=string, downloaded=boolean, has_info=boolean, poster=nullable, previews=nullable,
+    "Playback": obj(id=string, downloaded=boolean, has_info=boolean, poster=nullable, previews=nullable, preview_url=nullable,
                     expires_in=integer, tracks=array(track), audio=array(track),
                     sources=array(obj(url=string, height={"type": ["integer", "null"]}))),
     "Error": obj(code=string, message=string),
@@ -140,6 +140,11 @@ def document():
     community_routes(route)
     recommendation_routes(route)
     admin_routes(route)
+    lookup = obj(requested_id=string, video={"oneOf": [ref("Video"), {"type": "null"}]})
+    route("/library/resolve", "Resolve device-held video IDs in order", obj(items=array(lookup)), method="post",
+          payload=dict(obj(ids=dict(array(string), minItems=1, maxItems=100)), required=["ids"]),
+          example={"ids": ["nv:sm9", "11111111111"]},
+          note="Keeps duplicates, resolves merged videos and returns null for unavailable items. No history is saved.")
     route("/videos", "Browse videos", collection(ref("Video")), query=dict(paging, **filters, channel=string))
     base = "/videos/{video_id}"
     route(base, "Get a video", {"allOf": [ref("Video"), obj(description=string, like_count=integer,

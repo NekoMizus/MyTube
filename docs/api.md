@@ -141,6 +141,8 @@ for item in response.json()["items"]:
 3. Open [the viewer](http://127.0.0.1:8000), enter the MyTube server URL and
    paste your token. Start with library access. Add remote search and
    downloads to try finding and playing a new video.
+4. After playing a video, choose **Recent** to refresh the videos played
+   in this tab. Reloading or disconnecting clears this list.
 
 Cross-origin access starts disabled. Each entry must match the requesting
 site's scheme, host and port exactly. Use HTTPS except for loopback HTTP
@@ -187,8 +189,16 @@ async function play(server, token, id, video) {
   subpaths. Chat returns two minutes starting at the given second.
   History contains metadata snapshots. Watch history, likes, saved videos,
   progress, subscriptions and personal comments remain client-managed.
+- For a page of device-held IDs, send `{"ids":["nv:sm9","11111111111"]}`
+  to `POST /library/resolve`. Each of the 1–100 IDs produces an item with
+  `requested_id` and a current `video` summary, in order, including repeats.
+  Missing and inaccessible videos return `video: null`. The server does
+  not save the list or queue downloads. Use `/home` and filter on the
+  device if you prefer to keep every ID local.
 - Playback returns `sources`, caption `tracks`, alternate `audio`, a poster
-  and seek previews when available. Times within media use seconds.
+  and a `previews` image for seeking when available. Video summaries and
+  playback also include `preview_url` for the lowest-resolution local
+  stream. Times within media use seconds.
   Resolve relative links against the server. Never attach your token to
   external artwork URLs.
 - Signed media links last up to an hour and work for one asset. Request
