@@ -3,21 +3,19 @@
 {% set heading = "API access" %}
 {% block content %}
 <p>Give each trusted app its own token. Keep tokens private. <a href="{{ url_for('api.docs') }}">Explore the API</a></p>
-{% if secret %}
-<section>
+<section id="new-token" {% if not secret %}hidden{% endif %}>
   <h2>Copy your token now</h2>
   <p>This is the only time you’ll see it. Anyone with the token can use its permissions.</p>
   <div class="new-code">
-    <label class="field">App token<input readonly autocomplete="off" value="{{ secret }}" id="app-token"></label>
+    <label class="field">App token<input readonly autocomplete="off" value="{{ secret or '' }}" id="app-token"></label>
     <button id="copy-code" data-target="app-token" class="pill" hidden>Copy token</button>
     <p role="status"></p>
   </div>
 </section>
-{% endif %}
 {% if available %}
 <section>
   <h2>New token</h2>
-  <form method="post">
+  <form method="post" id="create-token">
     {{ csrf() }}
     <label class="field">App name<input name="name" required maxlength="80" placeholder="Living room TV"></label>
     <label class="field">Expires after (days)<input type="number" min="1" max="3650" name="days" placeholder="No expiration"></label>
@@ -29,24 +27,24 @@
   </form>
 </section>
 {% endif %}
-{% if tokens %}
-<section>
+<section id="app-tokens" {% if not tokens %}hidden{% endif %}>
   <h2>App tokens</h2>
-  {% for token in tokens %}
-  <form class="row" method="post" action="{{ url_for('.revoke', token_id=token.id) }}">
+  {% macro token_row(token=None) %}
+  <form class="row" method="post" data-token="{{ token.id }}" {% if token %}action="{{ url_for('.revoke', token_id=token.id) }}"{% endif %}>
     {{ csrf() }}
     <div><strong>{{ token.name }}</strong><p>{{ token.scopes }}</p>
     <small>Created {{ token.created }} UTC ·
     {% if token.expires %}{{ 'Expired' if token.expired else 'Expires' }} {{ token.expires }} UTC{% else %}No expiration{% endif %}</small></div>
     <button class="pill danger" aria-label="Revoke {{ token.name }}">Revoke</button>
   </form>
-  {% endfor %}
+  {% endmacro %}
+  <template id="token-row">{{ token_row() }}</template>
+  {% for token in tokens %}{{ token_row(token) }}{% endfor %}
 </section>
-{% endif %}
 {% if g.admin %}
 <section>
   <h2>Browser access for all users</h2>
-  <form method="post" action="{{ url_for('.origins') }}">
+  <form method="post" action="{{ url_for('.origins') }}" id="save-origins">
     {{ csrf() }}
     <p>Enter one trusted web origin per line. Use HTTPS or a local development address such as http://localhost:8000. Leave blank to disable cross-origin access.</p>
     <label class="field">Allowed origins<textarea id="api-origins" name="origins" rows="4" spellcheck="false">{{ origins|join('\n') }}</textarea></label>
@@ -54,4 +52,5 @@
   </form>
 </section>
 {% endif %}
+<script type="module" src="/static/access.js"></script>
 {% endblock %}

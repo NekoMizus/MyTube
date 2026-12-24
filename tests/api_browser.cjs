@@ -18,6 +18,44 @@ async function save(page, button, endpoint, expected = 204) {
   assert.equal(response.status(), expected);
 }
 
+async function checkMember(browser, invite) {
+  const member = await browser.newPage();
+  member.setDefaultTimeout(7000);
+  await member.route('https://**', route => route.abort());
+  await member.goto(root + '/signup?next=/settings/search');
+  await member.fill('[name=invite]', invite);
+  await member.fill('[name=username]', 'guest');
+  await member.fill('[name=password]', 'test password 123');
+  await member.fill('[name=confirm]', 'test password 123');
+  await save(member, '.auth .primary', '/auth/signup', 201);
+  assert.equal(member.url(), root + '/settings/search');
+  await member.check('[name=layout][value=tabbed]');
+  await save(member, '#search-layout .primary', '/me/search');
+  assert.ok(await member.isChecked('[name=layout][value=tabbed]'));
+  await member.goto(root + '/settings/appearance');
+  await member.fill('#css', 'body { color: red }');
+  await save(member, '#appearance .primary', '/me/appearance');
+  assert.equal(await member.inputValue('#css'), 'body { color: red }');
+  await member.goto(root + '/settings');
+  await member.fill('[name=current]', 'test password 123');
+  await member.fill('[name=password]', 'changed password 123');
+  await member.fill('[name=confirm]', 'changed password 123');
+  await save(member, '#change-password .primary', '/me/password');
+  await member.waitForSelector('text=Password changed.');
+  await member.goto(root + '/settings/delete');
+  await member.fill('[name=current]', 'changed password 123');
+  await member.check('[name=confirm]');
+  await save(member, '#delete-account button[type=submit]', '/me', 200);
+  await member.waitForSelector('text=Deletion scheduled.');
+  await member.fill('[name=username]', 'guest');
+  await member.fill('[name=password]', 'changed password 123');
+  await save(member, '.auth .primary', '/auth/login', 200);
+  await member.waitForSelector('text=Account deletion canceled.');
+  await save(member, '[data-logout] button', '/auth/logout');
+  assert.equal(member.url(), root + '/login');
+  await member.close();
+}
+
 async function run() {
   const browser = await chromium.launch();
   const errors = [];
@@ -29,7 +67,7 @@ async function run() {
     await settings.goto(root + '/login');
     await settings.fill('input[name=username]', 'owner');
     await settings.fill('input[name=password]', 'test password 123');
-    await settings.click('.auth .primary');
+    await save(settings, '.auth .primary', '/auth/login', 200);
     await settings.goto(root + '/settings');
     const exported = settings.waitForResponse(response => response.url() === root + '/api/v1/me/export');
     const file = settings.waitForEvent('download');
@@ -110,6 +148,10 @@ async function run() {
     await settings.selectOption('[name=download]', 'deny');
     await save(settings, 'form[data-member] .primary', '/admin/users/2');
     await settings.waitForSelector('text=Custom permissions');
+    await settings.goto(root + '/settings/signups');
+    await settings.click('#create-invite button');
+    await settings.waitForSelector('#invite-code:visible');
+    await checkMember(browser, await settings.inputValue('#invite-code'));
     await settings.goto(root + '/settings/limits');
     const limit = '.limit-form:has(input[name=user_id])';
     await settings.fill(limit + ' input[name=weekly]', '23');
@@ -142,12 +184,15 @@ async function run() {
     await settings.waitForSelector('text=YouNiverse channels import queued');
     await settings.goto(root + '/settings/api');
     await settings.fill('[name=origins]', ui);
-    await settings.getByText('Save origins').click();
+    await save(settings, '#save-origins .primary', '/admin/origins');
     await settings.fill('[name=name]', 'Library viewer');
     for (const scope of ['downloads:write', 'search:remote', 'playlists:write']) {
       await settings.check('[value="' + scope + '"]');
     }
+    const app = settings.waitForResponse(root + '/api/v1/me/tokens');
     await settings.getByText('Create token').click();
+    assert.equal((await app).status(), 201);
+    await settings.waitForSelector('#app-token:visible');
     const token = await settings.inputValue('#app-token');
     await checkWidths(settings);
 
@@ -189,7 +234,7 @@ async function run() {
       document.querySelector('video').currentTime > 0);
     const url = await page.evaluate(() => document.querySelector('video').src);
     await settings.goto(root + '/settings/api');
-    await settings.getByText('Revoke', {exact:true}).click();
+    await save(settings, '[data-token] button', '/me/tokens/1');
     await settings.waitForSelector('text=App access revoked');
     assert.equal((await page.request.get(url)).status(), 401);
     assert.deepEqual(errors, []);

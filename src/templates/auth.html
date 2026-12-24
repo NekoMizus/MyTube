@@ -20,7 +20,8 @@
   {% endif %}
   {{ notices(error) }}
   {% if login or mode != "closed" %}
-  <form method="post">
+  <form method="post" data-auth="{{ 'login' if login else 'signup' }}"
+        data-next="{{ target }}" data-pending="{{ url_for('auth.login', next=target) }}">
     {{ csrf() }}
     {% if not login %}
     <input type="hidden" name="mode" value="{{ mode }}">

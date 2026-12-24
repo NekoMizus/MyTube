@@ -40,6 +40,10 @@ class ViewsTest(SessionTest):
         token = csrf(self.client)
         same.set_cookie("mytube", self.client.get_cookie("mytube").value)
         self.assertEqual(same.get(ROOT + "/me", headers={"X-CSRF-Token": token}).status_code, 401)
+        browser_login = same.post(ROOT + "/auth/login", headers={"X-CSRF-Token": token},
+                                  json={"username": "owner", "password": "test password 123"})
+        self.assertEqual(browser_login.status_code, 403)
+        self.assertNotIn("Set-Cookie", browser_login.headers)
         self.assertEqual(self.client.get("/").status_code, 200)
         self.assertEqual(self.client.get("/api/docs").status_code, 200)
         self.assertEqual(self.login("owner").status_code, 200)

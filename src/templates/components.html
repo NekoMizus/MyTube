@@ -17,7 +17,7 @@
 {%- endmacro %}
 
 {% macro logout(style="pill") -%}
-<form method="post" action="{{ url_for('auth.logout') }}">
+<form method="post" action="{{ url_for('auth.logout') }}" data-logout>
   {{ csrf() }}
   <button class="{{ style }}">{{ icon("logout") }}Sign out</button>
 </form>

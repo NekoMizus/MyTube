@@ -229,7 +229,7 @@ def identity_routes(route):
     route("/auth/logout", "End this session", None, method="post", scope="session", status=204)
     route("/me", "Check access", obj(id=integer, username=string, permissions=array(string), scopes=array(string),
           category=nullable, category_id={"type": ["integer", "null"]}, admin=boolean), scope="session or library:read")
-    route("/me/password", "Change a member password and sign out everywhere", None, method="put",
+    route("/me/password", "Change a member password and revoke existing credentials", None, method="put",
           scope="session", status=204, payload=dict(obj(current=password, password=password, confirm=password),
           required=["current", "password", "confirm"]), example={"current": "", "password": "", "confirm": ""})
     route("/me", "Delete a member account", obj(deadline=nullable), method="delete", scope="session",
@@ -244,11 +244,11 @@ def identity_routes(route):
     route("/me/search", "Get search layout", layout, scope="session")
     route("/me/search", "Save search layout", None, method="put", status=204, scope="session",
           payload=layout, example={"layout": "tabbed"})
-    tokens = collection(obj(id=integer, name=string, scopes=array(string), created=string,
-                            expires=nullable, expired=boolean))
+    app = obj(id=integer, name=string, scopes=array(string), created=string, expires=nullable, expired=boolean)
+    tokens = collection(app)
     tokens["properties"]["available"] = array(string)
     route("/me/tokens", "List connected apps and available scopes", tokens, query=paging, scope="session")
-    route("/me/tokens", "Issue an app token", obj(id=integer, token=string), method="post", status=201,
+    route("/me/tokens", "Issue an app token", obj(**app["properties"], token=string), method="post", status=201,
           scope="session", payload=dict(obj(name=string, scopes=array(choice(*SCOPES)),
           days=dict(integer, minimum=1, maximum=3650)), required=["name"]), example={"name": "TV", "days": 30})
     route("/me/tokens/{token_id}", "Revoke an app token", None, method="delete", scope="session", status=204)

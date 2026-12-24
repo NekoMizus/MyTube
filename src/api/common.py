@@ -66,6 +66,17 @@ def session_access(key=None):
     g.scopes = available_scopes() | {"session"}
 
 
+def website_session():
+    """The built-in website opts into HttpOnly cookies with its own CSRF token."""
+    token = request.headers.get("X-CSRF-Token")
+    if token is None:
+        return False
+    if (current_app.config["API_ONLY"] or "Authorization" in request.headers or not token
+            or not secrets.compare_digest(token.encode(), session.get("csrf", "").encode())):
+        abort(403)
+    return True
+
+
 @api.before_request
 def authenticate():
     if request.method == "OPTIONS" or request.endpoint in (
@@ -91,10 +102,7 @@ def authenticate():
             session_access(bytes.fromhex(key))
         else:
             app_token("id", key)
-    elif not current_app.config["API_ONLY"] and (token := request.headers.get("X-CSRF-Token")):
-        # Explicit same-origin opt-in, even for reads. Never fall back from a bad bearer.
-        if not secrets.compare_digest(token.encode(), session.get("csrf", "").encode()):
-            abort(403)
+    elif not current_app.config["API_ONLY"] and website_session():
         session_access()
     else:
         abort(401)

@@ -42,6 +42,52 @@ class SessionTest(AppTest):
 
 
 class IdentityTest(SessionTest):
+    def test_website_login_requires_csrf_and_never_returns_a_bearer_secret(self):
+        login_url = ROOT + "/auth/login"
+        data = {"username": "owner", "password": PASSWORD}
+        guest = csrf(self.client, "/login")
+        for headers in ({"X-CSRF-Token": ""}, {"X-CSRF-Token": "bad"}, {**self.owner, "X-CSRF-Token": guest}):
+            result = self.client.post(login_url, json=data, headers=headers)
+            self.assertEqual(result.status_code, 403)
+            self.assertNotIn("token", result.json)
+        login_result = self.client.post(login_url, json=data, headers={"X-CSRF-Token": guest})
+        self.assertEqual(login_result.status_code, 200)
+        self.assertIn("HttpOnly", login_result.headers["Set-Cookie"])
+        self.assertEqual(set(login_result.json), {"expires", "restored"})
+        self.assertEqual(self.client.get("/settings").status_code, 200)
+        self.assertEqual(self.client.get(ROOT + "/me", headers={"X-CSRF-Token": guest}).status_code, 403)
+        header = {"X-CSRF-Token": csrf(self.client)}
+        self.assertEqual(self.client.get(ROOT + "/me", headers=header).json["username"], "owner")
+        self.assertEqual(self.client.post(ROOT + "/auth/logout", headers=header).status_code, 204)
+        self.assertEqual(self.client.get("/settings").status_code, 302)
+
+    def test_website_signup_and_password_change_rotate_cookies_and_revoke_mobile_sessions(self):
+        with self.app.app_context(), database() as db:
+            db.execute("UPDATE settings SET signup = 'open'")
+        headers = {"X-CSRF-Token": csrf(self.client, "/signup")}
+        result = self.client.post(ROOT + "/auth/signup", json=dict(credentials("browser"), mode="open"),
+                                  headers=headers)
+        self.assertEqual(result.status_code, 201)
+        self.assertNotIn("token", result.json)
+        mobile = {"Authorization": "Bearer " + self.login("browser").json["token"]}
+        old = csrf(self.client)
+        data = {"current": PASSWORD, "password": "new password 123", "confirm": "new password 123"}
+        changed = self.client.put(ROOT + "/me/password", json=data, headers={"X-CSRF-Token": old})
+        self.assertEqual(changed.status_code, 204)
+        self.assertNotEqual(csrf(self.client), old)
+        self.assertEqual(self.get("/me", mobile).status_code, 401)
+        self.assertEqual(self.client.get("/settings").status_code, 200)
+
+    def test_credentials_do_not_cross_requests_in_one_app_context(self):
+        member = self.member()
+        login(self.client, "owner")
+        header = {"X-CSRF-Token": csrf(self.client)}
+        with self.app.app_context():
+            self.assertEqual(self.get("/me", member).json["username"], "member")
+            self.assertEqual(self.client.get(ROOT + "/me", headers=header).json["username"], "owner")
+            self.assertEqual(self.remote.get("/settings").status_code, 302)
+            self.assertEqual(self.get("/me", {}).status_code, 401)
+
     def test_setup_login_logout_and_media(self):
         self.assertEqual(self.get("/info", {}).json["signup"], "closed")
         self.assertEqual(self.send("/auth/signup", {**credentials("other"), "mode": "setup"}).status_code, 403)

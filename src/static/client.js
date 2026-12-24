@@ -32,7 +32,13 @@ export function submitWithApi(form, operation, success = saved) {
         await success(data, task);
         return;
       }
-      message.textContent = data.error.message;
+      if (response.status === 401 && path === '/auth/login') {
+        message.textContent = 'Incorrect username or password.';
+      } else if (response.status === 429) {
+        message.textContent = 'Too many attempts. Try again in a minute.';
+      } else {
+        message.textContent = data.error.message;
+      }
     } catch {
       message.textContent = 'Couldn’t confirm the change. Reload to check your connection.';
     } finally {
@@ -44,14 +50,16 @@ export function submitWithApi(form, operation, success = saved) {
   });
 }
 
-function saved(data, {next, message}) {
+function saved(data, {next, message, top}) {
+  if (typeof next === 'function') next = next(data);
+  if (typeof message === 'function') message = message(data);
   if (message) {
-    if (typeof message === 'function') message = message(data);
     try {
-      sessionStorage.setItem('mytube:notice', JSON.stringify({page:next || location.pathname, message}));
+      const page = new URL(next || location.href, location.href).pathname;
+      sessionStorage.setItem('mytube:notice', JSON.stringify({page, message}));
     } catch { /* Navigation still works with browser storage disabled. */ }
   }
-  if (next) location.assign(next);
+  if (next) (top ? window.top : window).location.assign(next);
   else location.reload();
 }
 
@@ -66,5 +74,5 @@ export function showNotice() {
   status.setAttribute('role', 'status');
   status.className = 'notice';
   status.textContent = notice.message;
-  document.querySelector('.settings .title-row')?.after(status);
+  document.querySelector('.settings .title-row, .auth h1')?.after(status);
 }

@@ -17,9 +17,9 @@ storage, background workers and OpenAPI document. HTML, static files, the
 interactive explorer, cookie authentication and legacy routes are disabled.
 Use one server mode at a time for your library.
 
-The default server adds the website to this API. Initial pages and ordinary
-forms use the same operations in process. Interactive controls use the JSON
-API. The website keeps its existing deep links and form fallbacks.
+The default server adds the website to this API. Initial pages and form
+fallbacks use the same operations in process. Interactive controls and
+settings use the JSON API. The website keeps its existing deep links.
 
 ## Sign in from a trusted frontend
 
@@ -41,11 +41,13 @@ Use `/api/v1` as the base URL. Send JSON objects with
    administration features. End it with `POST /auth/logout`. Sessions
    expire after 30 days. Sign in again after a 401.
 
-The built-in website keeps its session in an HttpOnly cookie and sends
-its session's `X-CSRF-Token` header on API calls, including reads. Cookies
-alone never authenticate an API request. A bearer header takes precedence.
-Login and signup via the API never set a website cookie. All frontends
-share the [password attempt limit](accounts.md#local-data).
+The built-in website sends its page's `X-CSRF-Token` header even on reads.
+Only this explicit opt-in with a valid cookie lets login and signup set
+an HttpOnly session cookie and omit the bearer token from the response.
+Cookies alone never authenticate an API request. A bearer header takes
+precedence on protected endpoints. External clients should omit cookies
+and the CSRF header. All frontends share the
+[password attempt limit](accounts.md#local-data).
 
 ### Account settings
 
@@ -62,8 +64,9 @@ These operations require a full session. See the explorer for JSON examples.
 | `PUT /me/password` | Send `current`, `password` and `confirm`. Sign in again after success. |
 | `DELETE /me` | Send `current`, `confirm` set to `delete` and `days` from 1 to 365. Zero permanently deletes immediately. |
 
-The last two operations are for members only. Both revoke all sessions and
-app tokens. See [account recovery](accounts.md#delete-your-account).
+The last two operations are for members only. Both revoke existing
+sessions and app tokens. The built-in website receives a fresh cookie
+after a password change. See [account recovery](accounts.md#delete-your-account).
 
 ## Connect a scoped app
 

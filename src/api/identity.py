@@ -7,7 +7,7 @@ from ..auth import (MAX_CSS_LENGTH, MAX_RECOVERY_DAYS, change_password, export_a
                     personal_css, remove_account, save_css)
 from ..search import search_layout, set_search_layout
 from .access import app_tokens, available_scopes, issue_token, revoke_token, save_origins
-from .common import account, admin_only, api, body, page, require, strings
+from .common import account, admin_only, api, body, page, require, strings, website_session
 
 
 def limit_attempts():
@@ -15,24 +15,29 @@ def limit_attempts():
         abort(429, retry_after=60)
 
 
-def credentials(token, restored=False):
+def credentials(token, restored=False, *, native):
     if not token:
         abort(401)
     row = database().execute("SELECT expires FROM sessions WHERE digest = ?", (digest(token),)).fetchone()
     if not row:
         abort(401)
-    return {"token": token, "expires": row["expires"], "restored": restored}
+    result = {"expires": row["expires"], "restored": restored}
+    if native:
+        result["token"] = token
+    return result
 
 
 @api.post("/v1/auth/login")
 def login():
+    native = not website_session()
     data = strings("username", "password")
     limit_attempts()
-    return credentials(*login_session(data, native=True))
+    return credentials(*login_session(data, native=native), native=native)
 
 
 @api.post("/v1/auth/signup")
 def signup():
+    native = not website_session()
     data = strings("username", "password", "confirm", "mode", "invite",
                    required=("username", "password", "confirm", "mode"))
     limit_attempts()
@@ -41,7 +46,7 @@ def signup():
     uid = create_account(data)
     if uid is None:
         return {"pending": True}, 202
-    return credentials(sign_in(uid, native=True)), 201
+    return credentials(sign_in(uid, native=native), native=native), 201
 
 
 @api.post("/v1/auth/logout")
@@ -57,8 +62,6 @@ def password():
     data = strings("current", "password", "confirm")
     limit_attempts()
     change_password(data)
-    if not g.get("native"):
-        session.clear()
     return "", 204
 
 
@@ -112,12 +115,14 @@ def update_layout():
     return "", 204
 
 
+def token_data(row):
+    return {**row, "scopes": row["scopes"].split(), "expired": bool(row["expired"])}
+
+
 @api.get("/v1/me/tokens")
 @account
 def tokens():
-    def describe(row):
-        return {**row, "scopes": row["scopes"].split(), "expired": bool(row["expired"])}
-    return {"available": sorted(available_scopes()), **page(app_tokens(), describe)}
+    return {"available": sorted(available_scopes()), **page(app_tokens(), token_data)}
 
 
 @api.post("/v1/me/tokens")
@@ -129,8 +134,8 @@ def create_token():
             or not all(isinstance(v, str) for v in scopes)
             or ("days" in data and type(data["days"]) is not int)):
         abort(400)
-    key, secret = issue_token(data["name"], str(data.get("days", "")), scopes)
-    return {"id": key, "token": secret}, 201
+    details, secret = issue_token(data["name"], str(data.get("days", "")), scopes)
+    return {**token_data(details), "token": secret}, 201
 
 
 @api.delete("/v1/me/tokens/<int:token_id>")

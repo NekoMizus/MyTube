@@ -52,7 +52,7 @@
 {% if not g.admin %}
 <section>
   <h2>Change password</h2>
-  <form method="post">
+  <form method="post" id="change-password">
     {{ csrf() }}
     {{ password("Current password", "current", False) }}
     {{ password("New password") }}

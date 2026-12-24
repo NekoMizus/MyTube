@@ -42,14 +42,15 @@ def issue_token(name, days, scopes):
             VALUES (?, ?, ?, ?, datetime('now', ?))
         """, (g.user["id"], name, digest(secret), " ".join(sorted(scopes)),
               f"+{days} days" if days else None)).lastrowid
-    return key, secret
+        details = app_tokens(key).fetchone()
+    return details, secret
 
 
-def app_tokens():
+def app_tokens(key=None):
     return database().execute("""
         SELECT id, name, scopes, created, expires, expires <= CURRENT_TIMESTAMP AS expired
-        FROM api_tokens WHERE user_id = ? ORDER BY id DESC
-    """, (g.user["id"],))
+        FROM api_tokens WHERE user_id = ? AND (? IS NULL OR id = ?) ORDER BY id DESC
+    """, (g.user["id"], key, key))
 
 
 @settings.route("/settings/api", methods=["GET", "POST"])

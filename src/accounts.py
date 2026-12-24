@@ -47,6 +47,14 @@ def transaction():
 
 def init_accounts(app):
     app.teardown_appcontext(close_database)
+
+    @app.before_request
+    def reset_access():
+        # A caller may serve several requests within the same application context.
+        for key in ("user", "admin", "permissions", "session_digest", "native", "signed_in_id",
+                    "token_id", "scopes", "media_link", "media_signer"):
+            g.pop(key, None)
+
     Path(app.config["DATABASE"]).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with app.app_context():
         database().executescript(Path(__file__).with_suffix(".sql").read_text(encoding="utf-8"))

@@ -159,7 +159,9 @@ def change_password(form):
     with transaction() as db:
         revoke_member_sessions(db, current)
         db.execute("UPDATE users SET password_hash = ? WHERE id = ?", (hashed, g.user["id"]))
-    return hashed
+    # The built-in site rotates its HttpOnly cookie. Native apps sign in again.
+    if not g.get("native") and not sign_in(g.user["id"], hashed):
+        abort(409)
 
 
 @auth.route("/settings", methods=["GET", "POST"])
@@ -167,12 +169,10 @@ def account():
     error = None
     if request.method == "POST":
         try:
-            hashed = change_password(request.form)
+            change_password(request.form)
         except FormError as exc:
             error = str(exc)
         else:
-            if not sign_in(g.user["id"], hashed):
-                abort(409)
             flash("Password changed. Other sessions have been signed out.")
             return redirect(url_for("auth.account"))
     return render_template("account.html", permissions=PERMISSIONS, error=error)

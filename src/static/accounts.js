@@ -1,8 +1,13 @@
 import { setupRanking } from './preferences.js';
-import { api, showNotice } from './client.js';
+import { api, showNotice, submitWithApi } from './client.js';
 import { browserData } from './storage.js';
 
 showNotice();
+
+const layout = document.querySelector('#search-layout');
+if (layout) submitWithApi(layout, fields => ({
+  path:'/me/search', method:'PUT', json:{layout:fields.get('layout')}, message:'Search settings saved.'
+}));
 
 const accountExport = document.querySelector('#account-export');
 if (accountExport) {
@@ -93,6 +98,10 @@ if (category) {
 
 const appearance = document.querySelector('#appearance');
 if (appearance) {
+  submitWithApi(appearance, fields => ({
+    path:'/me/appearance', method:'PUT', json:{css:fields.get('css')},
+    message:fields.get('css').trim() ? 'Custom CSS saved.' : 'Default appearance restored.'
+  }));
   const editor = appearance.elements.css;
   const preview = document.querySelector('#style-preview');
   const frame = preview.querySelector('iframe').contentDocument;

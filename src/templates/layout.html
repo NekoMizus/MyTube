@@ -8,6 +8,7 @@
   <title>{% block title %}MyTube{% endblock %}{{ title_suffix }}</title>
   <link rel="icon" href="/static/logo.svg">
   <link rel="stylesheet" href="/static/watch.css">
+  <script type="module" src="/static/session.js"></script>
   {% if can_browse %}
   <link rel="stylesheet" href="/static/sidebar.css">
   <script type="module" src="/static/sidebar.js"></script>
@@ -15,7 +16,7 @@
   {% block styles %}{% endblock %}
 </head>
 <body{% if body_class %} class="{{ body_class }}"{% endif %}
-      {% if g.user %}data-user="{{ g.user.id }}" data-csrf="{{ csrf_token() }}"{% endif %}>
+      {% if g.user %}data-user="{{ g.user.id }}"{% endif %} data-csrf="{{ csrf_token() }}">
 {% if g.user %}
 <header>
   <div class="header-group">
