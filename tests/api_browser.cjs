@@ -126,6 +126,20 @@ async function run() {
       assert.equal(await settings.inputValue(location + ' select'), id);
     }
     await save(settings, '[data-storage] .danger', '/admin/storage/1');
+    await settings.goto(root + '/settings/downloader?config=watch');
+    await settings.fill('input[name=socket_timeout]', '48');
+    await save(settings, '#downloader .primary', '/admin/downloader/watch');
+    assert.equal(await settings.inputValue('input[name=socket_timeout]'), '48');
+    await settings.goto(root + '/settings/sources');
+    await settings.selectOption('select[name=provider]', 'youtube-js');
+    await save(settings, '#source-policy .primary', '/admin/sources');
+    assert.equal(await settings.inputValue('select[name=provider]'), 'youtube-js');
+    await settings.fill('#import-metadata input[name=limit]', '0');
+    await settings.click('#import-metadata .primary');
+    await settings.waitForSelector('text=Confirm the full dataset import');
+    await settings.fill('#import-metadata input[name=limit]', '1');
+    await save(settings, '#import-metadata .primary', '/admin/youniverse', 202);
+    await settings.waitForSelector('text=YouNiverse channels import queued');
     await settings.goto(root + '/settings/api');
     await settings.fill('[name=origins]', ui);
     await settings.getByText('Save origins').click();

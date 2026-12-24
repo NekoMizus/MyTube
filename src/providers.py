@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import subprocess
 
-from flask import current_app
+from flask import abort, current_app
 from yt_dlp.utils import YoutubeDLError
 
 from .accounts import database
@@ -17,6 +17,13 @@ PROVIDERS = {"yt-dlp": "yt-dlp", "youtube-js": "YouTube.js"}
 
 def preferred():
     return database().execute("SELECT provider FROM download_preferences WHERE id = 1").fetchone()[0]
+
+
+def set_preferred(provider):
+    if provider not in PROVIDERS:
+        abort(400)
+    with database() as db:
+        db.execute("UPDATE download_preferences SET provider = ? WHERE id = 1", (provider,))
 
 
 def youtube_js(kind, key, mode):

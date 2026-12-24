@@ -416,3 +416,28 @@ Category limits are shared by all members.
 ```json
 {"category_id": 1, "hourly": 5, "daily": 25, "weekly": null, "monthly": null}
 ```
+
+### Data sources and downloader
+
+`GET /admin/sources` lists the available providers and datasets. Set
+the preferred metadata reader with `PUT /admin/sources` and a `provider`
+of `yt-dlp` or `youtube-js`.
+
+Read `GET /admin/downloader` for each profile's regular and extra
+options, descriptions, defaults and bounds. Resolve each option using
+`values`, then `inherited`, then its `default`. Send only changed
+options to `PATCH /admin/downloader/{config}` as strings. Null clears
+an override. For example, to change the first watch timeout and reset
+the video format, send this body to `/admin/downloader/watch`.
+
+```json
+{"socket_timeout": "45", "format": null}
+```
+
+To import [YouNiverse metadata](downloads.md#youniverse-batch-import), send `dataset`
+(`channels` or `videos`) and an input row `limit` to
+`POST /admin/youniverse`. Start with a small limit such as 1000.
+Zero requests the entire file and requires `entire: true`. The full
+import needs substantial disk space. Poll the returned job URL using
+the admin session. Completed jobs return `processed`, `inserted` and
+`invalid` counts in `result`.

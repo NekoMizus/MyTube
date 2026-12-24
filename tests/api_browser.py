@@ -58,6 +58,8 @@ def run():
         stack.enter_context(patch("app.download", download))
         stack.enter_context(patch("src.api.catalog.sponsor_segments", return_value=[]))
         stack.enter_context(patch.dict(case.app.extensions["downloads"].handlers, thumbnail=lambda **params: None))
+        stack.enter_context(patch.dict(case.app.extensions["bulk"].handlers,
+                                      youniverse=lambda **params: {"processed": 1, "inserted": 1, "invalid": 0}))
         stack.enter_context(patch("src.search.youtube_search", return_value=[{"id": "22222222222", "title": "Remote demo"}]))
         handler = partial(SimpleHTTPRequestHandler, directory="examples/client")
         ui = stack.enter_context(running(ThreadingHTTPServer(("127.0.0.1", 0), handler)))

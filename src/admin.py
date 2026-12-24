@@ -207,14 +207,10 @@ def limits():
 
 @admin.route("/sources", methods=["GET", "POST"])
 def sources():
-    from .providers import PROVIDERS, preferred
+    from .providers import PROVIDERS, preferred, set_preferred
 
     if request.method == "POST":
-        provider = request.form.get("provider")
-        if provider not in PROVIDERS:
-            abort(400)
-        with database() as db:
-            db.execute("UPDATE download_preferences SET provider = ? WHERE id = 1", (provider,))
+        set_preferred(request.form.get("provider"))
         return saved("sources", "Preferred metadata provider saved.")
     return render_template("sources.html", providers=PROVIDERS, preferred=preferred())
 
@@ -249,16 +245,15 @@ def downloader():
 @admin.post("/youniverse")
 def youniverse():
     from .jobs import submit
-    from .youniverse import FILES
+    from .youniverse import request_import
 
     dataset = request.form.get("dataset")
     limit = request.form.get("limit", type=int)
-    if dataset not in FILES or limit is None or not 0 <= limit <= 100_000_000:
-        abort(400)
-    if not limit and request.form.get("entire") != "yes":
-        flash("Confirm the full dataset import or set a positive row limit.", "error")
+    try:
+        result, status, _ = request_import(dataset, limit, request.form.get("entire") == "yes", submit)
+    except FormError as exc:
+        flash(str(exc), "error")
         return redirect(url_for("admin.sources"))
-    result, status, _ = submit("youniverse", dataset=dataset, limit=limit)
     if status != 202:
         abort(status)
     flash(f"YouNiverse {dataset} import queued as job #{result['id']}.")

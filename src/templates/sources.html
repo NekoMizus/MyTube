@@ -2,7 +2,7 @@
 {% set active = "admin.sources" %}
 {% set heading = "Data sources" %}
 {% block content %}
-<form method="post">
+<form method="post" id="source-policy">
   {{ csrf() }}
   <label class="field">Preferred YouTube metadata provider
     <select name="provider">
@@ -17,7 +17,7 @@
 <section>
   <h2>YouNiverse</h2>
   <p>Import historical metadata from <a href="https://zenodo.org/records/4650046" rel="noreferrer">Zenodo</a>. Start with channels for names and subscriber counts, then add videos. The full video file is about 13.6 GB compressed. The database needs considerably more space.</p>
-  <form method="post" action="{{ url_for('admin.youniverse') }}">
+  <form method="post" id="import-metadata" action="{{ url_for('admin.youniverse') }}">
     {{ csrf() }}
     <label class="field">Dataset
       <select name="dataset"><option value="channels">Channels</option><option value="videos">Videos</option></select>

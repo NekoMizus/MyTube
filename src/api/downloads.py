@@ -2,12 +2,12 @@
 
 import json
 
-from flask import abort, current_app, g, url_for
+from flask import abort, g, url_for
 
 from ..accounts import FormError, database
 from ..channels import request_channel
 from ..download import request_video
-from ..jobs import VISIBLE_JOB, availability, queue_entries, request_job
+from ..jobs import VISIBLE_JOB, availability, queue_entries, request_job, worker_for
 from ..library import canonical_id
 from ..playlists import request_playlist
 from ..sources import VIDEO_ID
@@ -22,7 +22,7 @@ def queue(kind, **params):
     except FormError as exc:
         data, status = error(429, str(exc))
         return data, status, {"Retry-After": "60"}
-    current_app.extensions["downloads"].start()
+    worker_for(kind).start()
     location = url_for(".job", job_id=job_id)
     return {"id": job_id, "url": location}, 202, {"Location": location, "Retry-After": "2"}
 
@@ -67,21 +67,19 @@ def download():
 def visible_jobs(job_id=None):
     require("downloads:write")
     limit, offset = bounds() if job_id is None else (1, 0)
-    if job_id is not None and job_id >= 2**63:
-        abort(404)
     return database().execute(f"""
         SELECT j.id, j.kind, j.state, j.created, j.payload, j.result, j.status FROM jobs j
-        WHERE {VISIBLE_JOB} AND j.kind != 'youniverse' AND (:comments OR j.kind != 'comments')
+        WHERE {VISIBLE_JOB} AND (:bulk OR j.kind != 'youniverse') AND (:comments OR j.kind != 'comments')
           AND (:job IS NULL OR j.id = :job) ORDER BY j.id DESC LIMIT :limit OFFSET :offset
     """, {"uid": g.user["id"], "admin": g.admin, "comments": "comments:read" in g.scopes,
-          "job": job_id, "limit": limit + 1, "offset": offset})
+          "bulk": g.admin and "session" in g.scopes, "job": job_id, "limit": limit + 1, "offset": offset})
 
 
 def job_data(row):
     payload = json.loads(row["payload"])
     item = {field: row[field] for field in ("id", "state", "created")}
     item["kind"] = {"watch": "video", "shorts": "channel"}.get(row["kind"], row["kind"])
-    for field in ("video_id", "language", "action"):
+    for field in ("video_id", "language", "action", "dataset", "limit"):
         if field in payload:
             item[field] = payload[field]
     if "key" in payload:
@@ -111,7 +109,7 @@ def job(job_id):
         abort(404)
     data = job_data(row)
     if row["state"] in ("queued", "running"):
-        current_app.extensions["downloads"].start()
+        worker_for(row["kind"]).start()
         return data, 200, {"Retry-After": "2"}
     return data
 

@@ -105,3 +105,27 @@ for (const form of document.querySelectorAll('form.limit-form')) {
     return {method:'PUT', path:'/admin/limits', message:'Download limits saved.', json};
   });
 }
+
+const source = document.querySelector('#source-policy');
+if (source) submitWithApi(source, fields => ({
+  method:'PUT', path:'/admin/sources', message:'Preferred metadata provider saved.', json:Object.fromEntries(fields)
+}));
+
+const metadata = document.querySelector('#import-metadata');
+if (metadata) submitWithApi(metadata, fields => {
+  const dataset = fields.get('dataset');
+  return {
+    method:'POST', path:'/admin/youniverse',
+    json:{dataset, limit:Number(fields.get('limit')), entire:fields.has('entire')},
+    message:data => 'YouNiverse ' + dataset + ' import queued as job #' + data.id + '.'
+  };
+});
+
+const downloader = document.querySelector('#downloader');
+if (downloader) submitWithApi(downloader, fields => {
+  const config = fields.get('config');
+  fields.delete('config');
+  const json = {};
+  for (const [key, value] of fields) json[key] = value || null;
+  return {method:'PATCH', path:'/admin/downloader/' + config, message:'Downloader settings saved.', json};
+});

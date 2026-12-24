@@ -1,10 +1,16 @@
 """Server configuration available only to full administrator sessions."""
 
+from dataclasses import asdict
+
 from flask import abort, request
 
+from ..downloader import CONFIGS, overrides, save_options
 from ..jobs import WINDOWS, limit_targets, set_limits
+from ..providers import PROVIDERS, preferred, set_preferred
 from ..storage import PURPOSES, add_location, assign_location, remove_location, storage_settings
+from ..youniverse import FILES, request_import
 from .common import admin_only, api, body, page, strings
+from .downloads import queue
 
 
 @api.get("/v1/admin/storage")
@@ -51,3 +57,46 @@ def set_download_limits():
         abort(400)
     set_limits(data.get("user_id"), data.get("category_id"), data)
     return "", 204
+
+
+@api.get("/v1/admin/sources")
+@admin_only
+def sources():
+    return {"provider": preferred(), "providers": PROVIDERS, "datasets": list(FILES)}
+
+
+@api.put("/v1/admin/sources")
+@admin_only
+def change_provider():
+    set_preferred(strings("provider")["provider"])
+    return "", 204
+
+
+@api.get("/v1/admin/downloader")
+@admin_only
+def downloader():
+    configs = {}
+    for kind, profile in CONFIGS.items():
+        values, inherited = overrides(kind)
+        configs[kind] = {**asdict(profile), "values": values, "inherited": inherited}
+    return {"configs": configs}
+
+
+@api.patch("/v1/admin/downloader/<config>")
+@admin_only
+def configure_downloader(config):
+    if config not in CONFIGS:
+        abort(404)
+    changes = body(*CONFIGS[config].options)
+    if not changes or any(value is not None and (not isinstance(value, str) or not value)
+                          for value in changes.values()):
+        abort(400)
+    save_options(config, changes)
+    return "", 204
+
+
+@api.post("/v1/admin/youniverse")
+@admin_only
+def import_metadata():
+    data = body("dataset", "limit", "entire", required=("dataset", "limit"))
+    return request_import(data["dataset"], data["limit"], data.get("entire", False), queue)

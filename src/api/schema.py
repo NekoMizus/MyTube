@@ -76,7 +76,9 @@ schemas = {
                     expires_in=integer, tracks=array(track), audio=array(track),
                     sources=array(obj(url=string, height={"type": ["integer", "null"]}))),
     "Error": obj(code=string, message=string),
-    "Job": obj(id=integer, kind=kind, state=choice("queued", "running", "done", "failed"), created=string,
+    "Job": obj(id=integer, kind=choice(*kind["enum"], "youniverse"),
+               state=choice("queued", "running", "done", "failed"), created=string,
+               dataset=choice("channels", "videos"), limit=integer,
                downloaded=boolean, has_info=boolean, video_id=string, channel=string, playlist_id=string,
                action=string, language=string, result=obj(), status=integer, error=ref("Error")),
     "Download": obj(kind=kind, video_id=string, language=string, channel=string, playlist_id=string,
@@ -442,3 +444,23 @@ def configuration_routes(admin):
     admin("limits", "Replace all limits for one category or member", method="put", status=204,
           payload=limits, example={"category_id": 1, "hourly": 5, "daily": 25, "weekly": None, "monthly": None},
           note="Null leaves a window unlimited. Zero blocks new downloads.")
+    provider = choice("yt-dlp", "youtube-js")
+    dataset = choice("channels", "videos")
+    admin("sources", "Get source preferences and available imports",
+          obj(provider=provider, providers=mapping(string), datasets=array(dataset)))
+    admin("sources", "Set the preferred metadata provider", method="put", status=204,
+          payload=dict(obj(provider=provider), required=["provider"]), example={"provider": "yt-dlp"})
+    option = obj(label=string, hint=string, default=string, minimum=integer, maximum=integer,
+                 choices={"type": ["object", "null"], "additionalProperties": string})
+    config = obj(label=string, description=string, parent=nullable, fields=mapping(option), extra=mapping(option),
+                 values=mapping(string), inherited=mapping(string))
+    admin("downloader", "Read downloader profiles, options and defaults", obj(configs=mapping(config)))
+    admin("downloader/{config}", "Change downloader options", method="patch", status=204,
+          payload=dict(mapping(nullable), minProperties=1), example={"socket_timeout": "45", "retries": None},
+          note="Use a key from configs. Send values as strings or null to restore inheritance.")
+    command = obj(dataset=dataset, limit=dict(integer, minimum=0, maximum=100000000), entire=boolean)
+    replies = admin("youniverse", "Queue a historical metadata import", obj(id=integer, url=string),
+                    method="post", status=202, payload=dict(command, required=["dataset", "limit"]),
+                    example={"dataset": "channels", "limit": 1000},
+                    note="A zero limit requires entire=true. Poll the returned URL with your admin session.")
+    replies["202"]["headers"] = {"Location": {"schema": string}, "Retry-After": {"schema": integer}}

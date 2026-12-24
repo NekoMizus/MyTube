@@ -46,6 +46,7 @@ export function submitWithApi(form, operation, success = saved) {
 
 function saved(data, {next, message}) {
   if (message) {
+    if (typeof message === 'function') message = message(data);
     try {
       sessionStorage.setItem('mytube:notice', JSON.stringify({page:next || location.pathname, message}));
     } catch { /* Navigation still works with browser storage disabled. */ }

@@ -11,10 +11,10 @@ import random
 import re
 
 import click
-from flask import current_app, url_for
+from flask import abort, current_app, url_for
 import requests
 
-from .accounts import database, transaction
+from .accounts import FormError, database, transaction
 from .catalog import CHANNEL_ID, number, text
 from .events import record
 from .sources import YOUTUBE_ID, remote_thumbnail
@@ -23,6 +23,15 @@ ZENODO = "https://zenodo.org/records/4650046/files/"
 FILES = {"channels": "df_channels_en.tsv.gz", "videos": "yt_metadata_en.jsonl.gz"}
 BATCH = 1000
 PAGE = 240
+
+
+def request_import(dataset, limit, entire, queue):
+    if (not isinstance(dataset, str) or dataset not in FILES or type(limit) is not int
+            or not 0 <= limit <= 100_000_000 or not isinstance(entire, bool)):
+        abort(400)
+    if limit == 0 and not entire:
+        raise FormError("Confirm the full dataset import or set a positive row limit.")
+    return queue("youniverse", dataset=dataset, limit=limit)
 
 
 def init_youniverse(app):

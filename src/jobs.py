@@ -140,12 +140,16 @@ def request_job(kind, params):
         return enqueue(db, uid, user["category_id"], kind, params)
 
 
+def worker_for(kind):
+    return current_app.extensions["bulk" if kind == "youniverse" else "downloads"]
+
+
 def submit(kind, **params):
     try:
         job_id, existing = request_job(kind, params)
     except FormError as exc:
         return {"error": str(exc)}, 429, {"Retry-After": "60"}
-    queue = current_app.extensions["bulk" if kind == "youniverse" else "downloads"]
+    queue = worker_for(kind)
     if existing or kind == "youniverse" or "respond-async" in request.headers.get("Prefer", ""):
         queue.start()
         return waiting(job_id)
@@ -169,7 +173,7 @@ def status(job_id):
     if not job:
         abort(404)
     if job["state"] in ("queued", "running"):
-        current_app.extensions["bulk" if job["kind"] == "youniverse" else "downloads"].start()
+        worker_for(job["kind"]).start()
         if job["kind"] == "watch" and "download" in g.permissions:
             video_id = json.loads(job["payload"])["video_id"]
             row = database().execute("SELECT has_info, original FROM videos WHERE id = ?", (video_id,)).fetchone()
