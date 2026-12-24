@@ -1,12 +1,29 @@
 {% extends "base.html" %}
+{% from "components.html" import csrf %}
 {% block head %}
   <link rel="stylesheet" href="/static/home.css">
+  <link rel="stylesheet" href="/static/home-blocks.css">
   <script id="home-data" type="application/json">{{ data|tojson }}</script>
   <script type="module" src="/static/home.js"></script>
 {% endblock %}
 {% block main %}
 <main id="home">
-  {{ topics("Filter videos") }}
+  <div id="home-tools" hidden>
+    {{ topics("Filter videos") }}
+    <button id="customize-home" class="pill" aria-label="Customize Home" title="Customize Home" aria-haspopup="dialog">
+      {{ icon("tune") }}<span>Customize</span>
+    </button>
+  </div>
+  <template id="block-settings">
+    <form method="post" action="{{ url_for('recommendations.home_blocks') }}">
+      {{ csrf() }}
+      {% include "home-blocks.html" %}
+      <div class="block-actions">
+        <a href="{{ url_for('recommendations.preferences', _anchor='home-blocks') }}">More settings</a>
+        <button class="pill white">Save changes</button>
+      </div>
+    </form>
+  </template>
   {{ telemetry_notice() }}
   <div class="feed-heading" hidden>
     <div>

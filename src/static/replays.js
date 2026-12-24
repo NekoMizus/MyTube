@@ -2,16 +2,27 @@
 // fixed upper bound on browser storage even for multi-hour videos.
 const columns = 120, maxSamples = 720;
 
+function replayCounts(storage, id) {
+  const saved = storage.get('replays:' + id, []);
+  if (Array.isArray(saved) && saved.length >= columns && saved.length <= maxSamples &&
+      saved.every(n => Number.isSafeInteger(n) && n >= 0)) return saved;
+  return [];
+}
+
+// A repeated chorus alone shouldn't count as another listen. Count a pass
+// when at least half the sampled portions have been played that many times.
+export function estimatedPlays(storage, id) {
+  const counts = replayCounts(storage, id);
+  return counts.slice().sort((a,b) => a - b)[Math.floor(counts.length / 2)] || 0;
+}
+
 export function trackReplays(video, {id, storage, storagePrefix, watchHistory, draw, events = window}) {
   const key = 'replays:' + id;
   let counts, peak, previous = null;
   let writable = true;
 
   function read() {
-    const saved = storage.get(key, []);
-    if (Array.isArray(saved) && saved.length >= columns && saved.length <= maxSamples &&
-        saved.every(n => Number.isSafeInteger(n) && n >= 0)) return saved;
-    return [];
+    return replayCounts(storage, id);
   }
 
   function render(next) {

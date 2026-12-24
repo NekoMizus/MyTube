@@ -10,6 +10,9 @@ import { subscriptionFeed } from './subscriptions.js';
 import { setupTabs } from './search-tabs.js';
 import { channelVideos, uploadSection } from './channel-videos.js';
 import { setupLoadMore } from './pagination.js';
+import { homeBlocks } from './home-blocks.js';
+import { estimatedPlays } from './replays.js';
+import { creatorKey } from './ranking.js';
 
 const { videos } = data;
 const params = new URLSearchParams(location.search);
@@ -217,6 +220,8 @@ const choices = ['All', ...topics, ...presets.slice(1)];
 let selected = choices.includes(params.get('topic')) ? params.get('topic') : 'All';
 let recommendations, rankedWithHistory;
 if (videos.length && feed === 'home') {
+  $('#customize-home').onclick = () => modal('Home blocks', $('#block-settings').content.cloneNode(true));
+  window.addEventListener('bellschange', render);
   for (const name of choices) {
     filters.append(button(name,event => {
       selected = name;
@@ -256,6 +261,15 @@ function renderHome(grid, recent, saved) {
     recommendations = homeSuggestions(videos);
     rankedWithHistory = recent.length > 0;
   }
+  const subscriptions = storage.get('subscriptions', []);
+  const size = feedSettings.weights.page_size;
+  const blocks = homeBlocks(feedSettings.blocks, {
+    recent, byId, pageSize:size,
+    creator:item => item.unknown_channel ? null : creatorKey(channels.get(directory.owner(item)) || item),
+    subscribed:item => isSubscribed(subscriptions, item),
+    plays:id => estimatedPlays(storage, id)
+  });
+  const all = selected === 'All';
   let filter, compare;
   if (topics.has(selected)) filter = item => item.topic === selected;
   else if (selected === 'Recently uploaded') compare = newest;
@@ -264,14 +278,16 @@ function renderHome(grid, recent, saved) {
     const seen = new Set(recent);
     filter = item => !seen.has(item.id);
   }
+  const include = item => blocks.include(item) && (!filter || filter(item));
   grid.replaceChildren();
+  homeBatches.length = 0;
   function showPage(manual) {
     // A redraw (e.g. hiding a suggestion) must restore all pages already visible.
-    const result = recommendations(page, filter, compare, infinite && !grid.childElementCount);
+    const result = recommendations(page, include, compare, infinite && !grid.childElementCount, all ? blocks.select : null);
     page = result.page;
-    const size = feedSettings.weights.page_size;
     for (let i = 0; i < result.items.length; i += size) {
-      appendHome(grid, result.items.slice(i, i + size), saved, manual);
+      const batch = blocks.layout(result.items.slice(i, i + size), all);
+      appendHome(grid, batch, blocks.count, saved, manual);
     }
     if (infinite) {
       offerNextPage(page < result.pages, showPage);
@@ -289,7 +305,7 @@ function render() {
   $('#restore').hidden = feed !== 'home' || !hasHidden();
   if (!videos.length) {
     $('#welcome').hidden = feed !== 'home';
-    $('#topics').hidden = true;
+    $('#home-tools').hidden = true;
   }
   if (!videos.length && feed === 'home') return;
   const saved = storage.get('saved', []);
@@ -330,9 +346,9 @@ function render() {
       break;
     default:
       heading = '';
-      if (selected === 'All') hint = 'Review your hidden suggestions in Settings or search the library.';
+      if (selected === 'All') hint = 'Check Customize Home and your hidden suggestions, or search the library.';
   }
-  $('#topics').hidden = feed !== 'home';
+  $('#home-tools').hidden = feed !== 'home';
   for (const option of filters.children) option.ariaPressed = String(option.textContent === selected);
   $('.feed-heading').hidden = !heading;
   $('#heading').textContent = heading;
@@ -356,23 +372,72 @@ function render() {
   else $('#no-results p').textContent = hint;
 }
 
-function appendHome(grid, items, saved, manual) {
-  const cards = [];
-  const shorts = el('div', 'shorts-row');
+function homeRow(key, items, count, saved) {
+  const {label, icon:symbol, mode} = feedSettings.blocks[key];
+  const row = el('div', key === 'block_shorts' ? 'block-row shorts-row' : 'block-row');
   for (const item of items) {
     const card = videoCard(item, saved, feed, render);
-    if (item.is_short) shorts.append(card);
-    else cards.push(card);
+    const n = ['listens','least','plays'].includes(mode) ? count(item) : 0;
+    if (n) {
+      const unit = mode === 'plays' ? 'play' : 'listen';
+      const estimate = el('span', 'play-estimate', '≈ ' + n.toLocaleString() + ' ' + unit + (n === 1 ? '' : 's'));
+      estimate.title = 'Estimated from how often you played at least half of this video';
+      card.querySelector('.caption').append(estimate);
+    }
+    row.append(card);
   }
-  if (shorts.childElementCount) {
-    const link = el('a', '', icon('shorts'), 'Shorts', icon('chevron'));
-    link.href = '/shorts';
-    const shelf = el('section', 'shorts-shelf', el('h2', '', link), shorts);
-    if (!grid.childElementCount && cards.length) shelf.classList.add('featured');
-    cards.push(shelf);
+  const title = el('h2');
+  const url = {block_shorts:'/shorts', block_again:'/?feed=history', block_subscriptions:'/?feed=subscriptions'}[key];
+  if (url) {
+    const link = el('a', '', icon(symbol), label, icon('chevron'));
+    link.href = url;
+    title.append(link);
+  } else title.append(icon(symbol), label);
+  const move = direction => row.scrollBy({left:direction * row.clientWidth});
+  const back = button('Previous ' + label, () => move(-1), 'circle pill', icon('chevron', 'flip'));
+  const next = button('More ' + label, () => move(1), 'circle pill', icon('chevron'));
+  function updateArrows() {
+    back.hidden = next.hidden = row.scrollWidth <= row.clientWidth;
+    back.disabled = row.scrollLeft < 2;
+    next.disabled = row.scrollLeft + row.clientWidth >= row.scrollWidth - 2;
   }
+  row.onscroll = updateArrows;
+  const section = el('section', 'home-block', el('div', 'block-heading', title, back, next), row);
+  if (key === 'block_shorts') section.classList.add('shorts-shelf');
+  section.ariaLabel = label;
+  return {section, updateArrows};
+}
+
+// Keep rows between complete lines of cards, including when the sidebar changes width.
+const homeBatches = [];
+function arrangeBlocks(grid) {
+  if (!homeBatches.length) return;
+  const columns = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+  for (const batch of homeBatches) {
+    const {cards, shelves, end} = batch;
+    if (batch.columns !== columns) {
+      batch.columns = columns;
+      for (const [index, shelf] of shelves.entries()) {
+        grid.insertBefore(shelf.section, cards[columns * (1 + 2 * index)] || end);
+      }
+    }
+    for (const shelf of shelves) shelf.updateArrows();
+  }
+}
+
+if (feed === 'home') new ResizeObserver(() => arrangeBlocks($('#grid'))).observe($('#grid'));
+
+function appendHome(grid, {regular, rows}, count, saved, manual) {
+  const cards = regular.map(item => videoCard(item, saved, feed, render));
+  const shelves = Array.from(rows, ([key, items]) => homeRow(key, items, count, saved));
   grid.append(...cards);
-  if (manual) cards[0].querySelector('.title').focus({preventScroll:true});
+  if (shelves.length) {
+    const end = document.createComment('End of Home page');
+    grid.append(end);
+    homeBatches.push({cards, shelves, end});
+    arrangeBlocks(grid);
+  }
+  if (manual) (cards[0] || shelves[0].section).querySelector('.title').focus({preventScroll:true});
 }
 
 function renderLibrary(grid, items, saved) {

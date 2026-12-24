@@ -1,6 +1,10 @@
 {% extends "settings.html" %}
 {% set active = "admin.algorithm" if managed else "recommendations.preferences" %}
 {% set heading = "Recommendation policy" if managed else "Recommendations" %}
+{% block styles %}
+  {{ super() }}
+  {% if not managed %}<link rel="stylesheet" href="/static/home-blocks.css">{% endif %}
+{% endblock %}
 {% block content %}
 {% if managed %}
 <form class="defaults">

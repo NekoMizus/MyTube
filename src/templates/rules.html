@@ -17,12 +17,12 @@
     <div class="policy-bounds">
       <select name="enabled_{{ key }}" aria-label="{{ rule.label }} policy">
         <option value="inherit" {% if not setting %}selected{% endif %}>Inherit</option>
-        {% if key not in ("infinite_scroll", "diversity") %}
+        {% if key not in ("infinite_scroll", "diversity") and key not in blocks %}
         <option value="allow" {% if setting and setting.enabled %}selected{% endif %}>Allow</option>
         {% endif %}
         <option value="deny" {% if setting and not setting.enabled %}selected{% endif %}>Disable</option>
       </select>
-      {% if key not in ("infinite_scroll", "diversity") %}
+      {% if key not in ("infinite_scroll", "diversity") and key not in blocks %}
       <label>Min<input type="number" name="min_{{ key }}" min="{{ rule.minimum }}" max="{{ rule.maximum }}" step="{{ rule.step }}" required value="{{ setting.minimum if setting else rule.minimum }}"></label>
       <label>Max<input type="number" name="max_{{ key }}" min="{{ rule.minimum }}" max="{{ rule.maximum }}" step="{{ rule.step }}" required value="{{ setting.maximum if setting else rule.maximum }}"></label>
       {% endif %}
@@ -105,6 +105,14 @@
   </div>
   {% endif %}
   {{ rules(options, "Home", "Home can use recent plays and liked videos. Watch compares suggestions with the current video and ignores your history, likes, subscriptions, playback positions and telemetry.") }}
+  {% if managed %}
+  {{ rules(blocks, "Home blocks", "Choose which blocks members can enable on Home.") }}
+  {% else %}
+  <section id="home-blocks">
+    <h2>Home blocks</h2>
+    {% include "home-blocks.html" %}
+  </section>
+  {% endif %}
   {{ rules(basic, "Scoring rules", "Positive points promote a match. Zero turns a rule off. Negative points reduce its rank.") }}
   {{ rules(telemetry, "Optional telemetry", "These rules are off by default. Allow a rule here to offer it to members. Each person must also opt in. All members includes the admin for telemetry." if managed else "Each rule needs your permission and admin approval. Data is saved in this MyTube instance. Leave a rule off to collect nothing for it.") }}
   <div class="buttons save-rules">

@@ -23,6 +23,10 @@ to apply your choice across devices.
 automatically. Turn it off in **Settings → Recommendations** to use page
 buttons instead.
 
+Select **Customize** beside the topic filters to turn
+[Home blocks](recommendations.md#home-blocks) on or off and choose which
+videos each one shows. On phones, look for the sliders icon.
+
 With library access, you can use the same sidebar on every page. On desktop,
 **Menu** switches between full and compact views on Home, Watch and Playlists
 and remembers your choice. On smaller screens, in theater mode, and in

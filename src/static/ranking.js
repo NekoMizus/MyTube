@@ -154,20 +154,30 @@ export function homePages(ranked, weights, random = Math.random, adjustGroup) {
   const groupSize = weights.shuffle_count || 1;
   const pageSize = weights.page_size;
   const ordered = weights.random || (!adjustGroup && groupSize === 1) ? ranked : [];
-  return (page, include, compare, fromStart = false) => {
-    const total = include ? ranked.filter(include).length : ranked.length;
+  // Diversity mutates the rank order as each page loads. Keep the same
+  // starting order for block selection on redraws and manual page changes.
+  const initial = adjustGroup ? ranked.slice() : ranked;
+  return (page, include, compare, fromStart = false, selectBlocks) => {
+    const candidates = include ? initial.filter(include) : initial;
+    const total = candidates.length;
+    const featured = selectBlocks?.(candidates);
     const pages = Math.ceil(total / pageSize);
     page = Math.max(1, Math.min(page, pages));
     const end = Math.min(page * pageSize, total);
     // An explicit sort can display any candidate, so finalize its scores first.
     const needed = compare ? (adjustGroup ? total : 0) : end;
     let matches = include ? ordered.filter(include).length : ordered.length;
-    while (matches < needed && ordered.length < ranked.length) {
+    // A block can bring a video forward from a later group. Finalize its
+    // diversity score before showing it, without changing the original rank.
+    const pending = adjustGroup && featured?.size ? new Set(featured) : null;
+    if (pending) for (const item of ordered) pending.delete(item);
+    while ((matches < needed || pending?.size) && ordered.length < ranked.length) {
       const start = ordered.length;
       adjustGroup?.(start);
       const next = Math.min(start + groupSize, ranked.length);
       for (let i = start; i < next; i++) {
         ordered.push(ranked[i]);
+        pending?.delete(ranked[i]);
         if (!include || include(ranked[i])) matches++;
       }
       shuffleRange(ordered, start, next, random);
@@ -177,6 +187,7 @@ export function homePages(ranked, weights, random = Math.random, adjustGroup) {
     if (compare) {
       items = items.slice().sort(compare);
     }
+    if (featured?.size) items = [...featured, ...items.filter(item => !featured.has(item))];
     return {page, pages, items:items.slice(fromStart ? 0 : (page - 1) * pageSize, end)};
   };
 }

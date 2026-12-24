@@ -1,0 +1,38 @@
+/* Shared by Customize Home and Settings → Recommendations. */
+#home-blocks {scroll-margin-top:64px}
+.block-option {
+  display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;
+  gap:8px 16px;padding:16px 0;
+}
+.block-option+.block-option {border-top:1px solid var(--chip)}
+.block-option>.icon {color:var(--accent)}
+.block-option strong {font-weight:500;font-size:16px}
+.block-option small {display:block;font-size:13px;color:#bbb;line-height:1.45;margin-top:3px}
+.block-option select {
+  width:172px;height:40px;padding:0 8px;border:1px solid #555;border-radius:10px;
+  color:var(--fg);background:#191919;font:inherit;cursor:pointer;
+}
+.block-option select:hover {border-color:#888}
+.block-option>span {display:flex;align-items:center;gap:6px;font-size:13px;color:#bbb;grid-column:3/-1}
+.block-option>span .icon {width:16px;height:16px}
+.block-option label {display:grid;align-items:center;min-height:40px;cursor:pointer}
+.block-option input[role=switch] {
+  appearance:none;width:40px;height:24px;padding:3px;margin:0;
+  border-radius:20px;background:#666;cursor:pointer;
+}
+.block-option input[role=switch]::after {
+  content:"";display:block;width:18px;height:18px;border-radius:50%;background:white;
+}
+.block-option input:checked {background:var(--accent)}
+.block-option input:checked::after {margin-left:auto;background:#111}
+.block-option:has([role=switch]:not(:checked))>.icon {color:var(--muted)}
+@media(forced-colors:active) {
+  .block-option input[role=switch] {appearance:auto}
+  .block-option input[role=switch]::after {display:none}
+}
+@media(max-width:620px),(min-width:801px) and (max-width:950px) {
+  .block-option {grid-template-columns:auto 1fr auto;gap:8px 10px}
+  .block-option>.icon {width:20px;height:20px;align-self:start;margin-top:2px}
+  .block-option select,.block-option>span {grid-row:2;grid-column:2/-1;width:100%;font-size:15px}
+  .block-option label {grid-row:1;grid-column:3;align-self:start;margin-top:-8px}
+}

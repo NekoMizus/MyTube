@@ -11,6 +11,32 @@ counts such as total likes. Your watch history, likes, subscriptions,
 playback positions and telemetry only affect Home scores. **Next** and
 autoplay use the top suggestion unless a playlist supplies the queue.
 
+## Home blocks
+
+On Home, select **Customize** beside the topics, change a switch or
+recommendation option, then select **Save changes**. The same choices
+appear under **Settings → Recommendations → Home blocks**. All five
+blocks start on. Your choices follow your account.
+
+| Block | How it picks videos |
+| --- | --- |
+| Shorts | Show recommended, newest, most viewed or unwatched Shorts. Turning this off hides Shorts on Home. The [Shorts page](browsing.md#shorts) stays available. |
+| Music | Match a music topic or tag. Choose most or least listened, recommended or newest. |
+| Watch again | Start with the videos you watched most recently, longest ago or most often. |
+| Discover new creators | Pick one video per channel outside your history and subscriptions. Choose recommendations, smaller channels, fewer views or newer uploads. |
+| From your subscriptions | Show the newest uploads, unwatched videos or recommendations from channels you follow. |
+
+**Most listened**, **Least listened** and **Most played** use the replay
+counts already saved in this browser. For example, **≈ 3 listens** means
+you played at least half the sections of the video three or more times.
+Repeating a short chorus alone won't add another listen. Pausing history
+pauses counting. Clearing history erases the counts.
+
+On **All**, blocks can bring videos forward from later pages. Each video
+uses one place on the page and appears once. Empty blocks disappear.
+Topic filters and explicit sorts keep their own order, with Shorts grouped
+separately. Admins can disable individual blocks under **Feed policy**.
+
 ## Hover previews
 
 Hover over a downloaded video’s thumbnail to play it without sound.
@@ -44,9 +70,10 @@ applies again once all restrictions are lifted.
 
 ## Home pages
 
-Home ranks videos by points, shuffles the top 200 and shows 50 per page.
-On page 5 it shuffles ranks 201–400, and so on. Pages keep the same
-order until you reload Home.
+By default, Home ranks videos by points, shuffles groups of 200 and shows
+50 videos per page, including any [Home blocks](#home-blocks).
+With blocks off, page 5 starts the next group of 200. Pages keep the
+same order until you reload Home.
 
 Under **Settings → Recommendations → Home**, set **Shuffle count** and
 **Videos per page** independently. A page can finish one group and start

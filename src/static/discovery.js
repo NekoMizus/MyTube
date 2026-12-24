@@ -63,9 +63,9 @@ export function homeSuggestions(candidates) {
   const items = candidates.filter(visible);
   const state = settings.weights.random ? {} : viewerState(items);
   const pages = rankedHomePages(items, settings.weights, {...state, scores, explanations});
-  return (page, filter, compare, fromStart) => {
+  return (page, filter, compare, fromStart, selectBlocks) => {
     const include = hidden.size || muted.size ? item => visible(item) && (!filter || filter(item)) : filter;
-    return pages(page, include, compare, fromStart);
+    return pages(page, include, compare, fromStart, selectBlocks);
   };
 }
 

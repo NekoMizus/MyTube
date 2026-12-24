@@ -125,6 +125,53 @@ class RecommendationTest(SignedInTest):
     def weights(self, client):
         return page_data(client.get("/"), "recommendation")["weights"]
 
+    def test_home_blocks_have_personal_modes_independent_of_scores_and_watch(self):
+        defaults = page_data(self.viewer.get("/"), "recommendation")
+        self.assertEqual(set(defaults["blocks"]), {"block_music", "block_shorts", "block_creators",
+                                                  "block_subscriptions", "block_again"})
+        self.assertFalse(defaults["blocks"].keys() & defaults["weights"].keys())
+        self.assertNotIn("blocks", page_data(self.viewer.get("/watch?v=11111111111"), "recommendation"))
+        self.assertNotIn("blocks", self.viewer.get("/library/recommendations").json)
+        self.assertIn('role="switch" name="block_music"', self.viewer.get(self.settings).text)
+        post(self.viewer, self.settings, block_music=0, block_music_mode="least", block_again_mode="plays",
+             block_creators_mode="small", block_subscriptions_mode="unwatched", block_shorts_mode="popular",
+             advanced="on")
+        saved = page_data(self.viewer.get("/"), "recommendation")
+        self.assertEqual(saved["weights"], defaults["weights"])
+        self.assertEqual({key: block["mode"] for key, block in saved["blocks"].items()},
+                         {"block_again": "plays", "block_creators": "small",
+                          "block_subscriptions": "unwatched", "block_shorts": "popular"})
+        self.assertEqual(page_data(self.client.get("/"), "recommendation")["blocks"], defaults["blocks"])
+        response = post(self.viewer, "/settings/home-blocks", block_music=1, channel=15)
+        self.assertEqual(response.location, "/")
+        exported = post(self.viewer, "/settings/export").json["recommendations"]["preferences"]
+        self.assertEqual(exported["advanced"], 1)
+        self.assertEqual(exported["block_music_mode"], "least")
+        self.assertEqual(self.weights(self.viewer), defaults["weights"])
+        post(self.viewer, self.settings, views=3)
+        self.assertEqual(page_data(self.viewer.get("/"), "recommendation")["blocks"]["block_music"]["mode"], "least")
+
+    def test_invalid_block_form_rolls_back_and_requires_csrf(self):
+        path = "/settings/home-blocks"
+        self.assertEqual(self.viewer.post(path, data={"block_shorts": 0}).status_code, 403)
+        response = post(self.viewer, path, block_shorts=0, block_music_mode="small")
+        self.assertEqual(response.location, self.settings + "#home-blocks")
+        self.assertIn("Choose an available option for Music", self.viewer.get(self.settings).text)
+        post(self.viewer, self.settings, block_shorts=0, block_again=2)
+        self.assertIn("block_shorts", page_data(self.viewer.get("/"), "recommendation")["blocks"])
+
+    def test_feed_policy_locks_blocks_and_restores_the_saved_mode(self):
+        policy = "/settings/algorithm?scope=category:1"
+        self.assertIn('name="enabled_block_music"', self.client.get(policy).text)
+        post(self.viewer, self.settings, block_music_mode="latest")
+        post(self.client, policy, enabled_block_music="deny")
+        self.assertNotIn('name="block_music"', self.viewer.get(self.settings).text)
+        post(self.viewer, "/settings/home-blocks", block_music=0, block_music_mode="least")
+        self.assertNotIn("block_music", page_data(self.viewer.get("/"), "recommendation")["blocks"])
+        self.assertIn("block_music", page_data(self.client.get("/"), "recommendation")["blocks"])
+        post(self.client, policy, enabled_block_music="inherit")
+        self.assertEqual(page_data(self.viewer.get("/"), "recommendation")["blocks"]["block_music"]["mode"], "latest")
+
     def test_low_view_count_is_optional_and_independent_of_view_count(self):
         self.assertEqual(self.weights(self.viewer)["low_views"], 0)
         self.assertIn('name="low_views"', self.viewer.get(self.settings).text)

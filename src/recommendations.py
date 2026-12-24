@@ -10,8 +10,8 @@ from .admin import admin
 from .catalog import CHANNEL_ID
 from .sources import VIDEO_ID
 from .telemetry import SENTIMENT, collect
-from .rules import (AVAILABILITY_MODES, BASIC, MAX_PREVIEW_DELAY, OPTIONS, PENALTIES, SCORE_DETAILS, TELEMETRY, effective,
-                    policy_rows, save_policy, save_preferences, saved_preferences)
+from .rules import (AVAILABILITY_MODES, BASIC, HOME_BLOCKS, MAX_PREVIEW_DELAY, OPTIONS, PENALTIES, SCORE_DETAILS,
+                    TELEMETRY, effective, policy_rows, save_home_blocks, save_policy, save_preferences, saved_preferences)
 
 recommendations = Blueprint("recommendations", __name__, url_prefix="/settings")
 
@@ -168,7 +168,7 @@ def preferences():
     """, (g.user["id"],)))
     return render_template("recommendations.html", counts=counts, scope=personal(), limits=effective(values),
                            preferences=values, score_details=SCORE_DETAILS, availability_modes=AVAILABILITY_MODES,
-                           max_preview_delay=MAX_PREVIEW_DELAY,
+                           max_preview_delay=MAX_PREVIEW_DELAY, blocks=HOME_BLOCKS,
                            options=OPTIONS, basic=BASIC, telemetry=TELEMETRY, blocked=[row for row in exclusions() if row["visible"]])
 
 
@@ -186,8 +186,19 @@ def algorithm():
         return redirect(url_for("admin.algorithm", scope=scope))
     blocked = database().execute("SELECT * FROM exclusions WHERE scope = ? ORDER BY kind, label", (scope,))
     rules = {key: row for (_, key), row in policy_rows([scope]).items()}
-    return render_template("recommendations.html", scope=scope, choices=scope_options(), limits=rules,
+    return render_template("recommendations.html", scope=scope, choices=scope_options(), limits=rules, blocks=HOME_BLOCKS,
                            options=OPTIONS, basic=BASIC, telemetry=TELEMETRY, managed=True, blocked=blocked.fetchall())
+
+
+@recommendations.post("/home-blocks")
+def home_blocks():
+    try:
+        with transaction() as db:
+            save_home_blocks(db, request.form, effective())
+    except FormError as error:
+        flash(str(error), "error")
+        return redirect(url_for("recommendations.preferences", _anchor="home-blocks"))
+    return redirect(url_for("home"))
 
 
 @recommendations.post("/telemetry")
@@ -225,7 +236,8 @@ def scoring_settings(rules=None, *, watch=False):
     return {
         "rule_labels": {key: rule.label for key, rule in scoring.items()
                         if key in rules and rules[key]["points"]},
-        "weights": {key: rule["points"] for key, rule in rules.items() if key != "infinite_scroll"},
+        "weights": {key: rule["points"] for key, rule in rules.items()
+                    if key != "infinite_scroll" and key not in HOME_BLOCKS},
     }
 
 
@@ -249,6 +261,12 @@ def feed_settings():
         "tracking": {key: rule["tracking"] for key, rule in rules.items() if rule.get("tracking")},
         "pending": any(rule.get("mode") == "pending" for rule in rules.values())
     }
+    if request.endpoint == "home":
+        settings["blocks"] = {
+            key: {"label": block.label, "icon": block.icon, "mode": values[key + "_mode"]}
+            for key, block in HOME_BLOCKS.items() if rules[key]["value"]
+        }
+        return {"recommendation_settings": settings, "blocks": HOME_BLOCKS, "preferences": values, "limits": rules}
     if request.endpoint in ("watch", "playback.shorts"):
         settings["rule_descriptions"] = {key: rule.description for key, rule in (BASIC | TELEMETRY | PENALTIES).items()}
         if "sentiment" in settings["tracking"]:

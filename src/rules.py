@@ -17,6 +17,33 @@ class Rule:
     step: int | float = 1
 
 
+@dataclass(frozen=True)
+class HomeBlock:
+    label: str
+    icon: str
+    description: str
+    # Like score details, modes are stored by index. Append new choices at the end.
+    modes: dict[str, str]
+
+
+HOME_BLOCKS = {
+    "block_shorts": HomeBlock("Shorts", "shorts", "Turn off to hide Shorts on Home. The Shorts page stays available.",
+                              {"home": "Recommended", "unwatched": "Unwatched only", "latest": "Newest first",
+                               "popular": "Most viewed"}),
+    "block_music": HomeBlock("Music", "music", "Find music by topic or tag. Listen estimates use playback in this browser.",
+                             {"listens": "Most listened", "least": "Least listened", "home": "Recommended",
+                              "latest": "Newest first"}),
+    "block_again": HomeBlock("Watch again", "replay", "Revisit videos in your watch history.",
+                             {"recent": "Recently watched", "oldest": "Longest ago", "plays": "Most played"}),
+    "block_creators": HomeBlock("Discover new creators", "users",
+                                "One video per channel outside your history and subscriptions.",
+                                {"home": "Recommended", "small": "Smaller channels", "low_views": "Fewer views",
+                                 "latest": "Newest first"}),
+    "block_subscriptions": HomeBlock("From your subscriptions", "subscriptions", "Catch up with channels you follow.",
+                                     {"latest": "Newest first", "unwatched": "Unwatched only", "home": "Recommended"}),
+}
+
+
 PENALTIES = {
     "creator_penalty": Rule("Creator repetition penalty", "Points to subtract for each earlier video by the same creator.",
                             2, 0, 20, 0.01),
@@ -70,7 +97,8 @@ TELEMETRY = {
     "audience": Rule("Audience sentiment alignment", "Learn which audience reactions match videos you enjoy.", 2),
     "conversion": Rule("Search to watch", "Favor subjects you watch after searching. Search terms stay out of this data.", 4),
 }
-RULES = OPTIONS | BASIC | TELEMETRY
+BLOCK_RULES = {key: Rule(block.label, block.description, 1, 0, 1) for key, block in HOME_BLOCKS.items()}
+RULES = OPTIONS | BLOCK_RULES | BASIC | TELEMETRY
 COMMENT_RULES = {"sentiment", "audience"}
 SCORE_DETAILS = ("low", "medium", "high")
 AVAILABILITY_MODES = ("undownloaded", "downloaded", "both", "disabled")
@@ -166,6 +194,9 @@ def saved_preferences():
     values.setdefault("preview_delay_ms", 2000)
     for key in PREVIEW_SETTINGS:
         values[key] = bool(values.get(key, True))
+    for key, block in HOME_BLOCKS.items():
+        mode = key + "_mode"
+        values[mode] = tuple(block.modes)[values.get(mode, 0)]
     return values
 
 
@@ -261,10 +292,29 @@ def save_policy(db, scope, form):
     pause_unavailable(db)
 
 
+def save_home_blocks(db, form, limits):
+    uid = g.user["id"]
+    for key, block in HOME_BLOCKS.items():
+        if not limits[key]["enabled"]:
+            continue
+        if key in form:
+            value = read_int(form[key], 0, 1)
+            db.execute("INSERT OR REPLACE INTO rule_preferences VALUES (?, ?, ?)", (uid, key, value))
+        mode = key + "_mode"
+        if mode in form:
+            if form[mode] not in block.modes:
+                raise FormError(f"Choose an available option for {block.label}.")
+            db.execute("INSERT OR REPLACE INTO rule_preferences VALUES (?, ?, ?)",
+                       (uid, mode, tuple(block.modes).index(form[mode])))
+
+
 def save_preferences(db, form):
     uid = g.user["id"]
     limits = effective()
+    save_home_blocks(db, form, limits)
     for key, rule in limits.items():
+        if key in HOME_BLOCKS:
+            continue
         value = rule["value"]
         if key in form and rule["enabled"]:
             value = read_points(key, form[key], rule["minimum"], rule["maximum"])
