@@ -169,6 +169,10 @@ def availability():
 
 @jobs.get("/settings/queue")
 def queue():
+    return render_template("queue.html", rows=queue_entries())
+
+
+def queue_entries():
     rows = database().execute(f"""
         SELECT j.id, j.kind, j.created, j.state, j.status, j.payload,
                CASE WHEN :admin OR j.user_id = :uid THEN u.username END AS username
@@ -178,11 +182,12 @@ def queue():
     """, {"admin": g.admin, "uid": g.user["id"]})
     entries = []
     for row in rows:
-        params = json.loads(row["payload"])
+        item = dict(row)
+        params = json.loads(item.pop("payload"))
         target = (params.get("video_id") or params.get("key") or params.get("expected_id")
                   or params.get("url") or params.get("dataset"))
-        entries.append({**row, "target": target, "language": params.get("language")})
-    return render_template("queue.html", rows=entries)
+        entries.append({**item, "target": target, "language": params.get("language")})
+    return entries
 
 
 def claim(lane):

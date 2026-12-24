@@ -96,3 +96,21 @@ class ViewsTest(SessionTest):
         self.assertEqual(self.get("/watch/nv:sm9").json["video"]["id"], VIDEO)
         self.assertEqual(self.get(WATCH).json["comments"], [])
         self.assertEqual(self.get(missing).status_code, 404)
+
+    def test_personal_lists_queue_and_availability(self):
+        self.send("/playlists", {"title": "Mine", "video_id": VIDEO})
+        self.assertEqual(self.get("/me/playlists").json["playlists"][0]["title"], "Mine")
+        with patch.object(self.backend.extensions["downloads"], "start"):
+            queued = self.send("/downloads", {"kind": "video", "video_id": "33333333333"})
+            self.assertEqual(queued.status_code, 202)
+            self.assertEqual(self.get("/jobs/availability").json["videos"], {"33333333333": "queued"})
+            job = self.get("/queue").json["items"][0]
+            self.assertNotIn("payload", job)
+            self.assertEqual(job["target"], "33333333333")
+            app = self.token()
+            for path in ("/queue", "/jobs/availability", "/me/playlists"):
+                self.assertEqual(self.get(path, app).status_code, 403)
+            self.headers = self.member()
+            self.assertEqual(self.get("/me/playlists").json["playlists"], [])
+            self.assertEqual(self.get("/queue").json["items"], [])
+            self.assertEqual(self.get("/jobs/availability").status_code, 403)

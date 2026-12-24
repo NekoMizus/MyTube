@@ -4,7 +4,7 @@ from flask import abort, g, request, url_for
 
 from ..features import sort_entries
 from ..library import sync_library
-from ..playlists import (can_edit, create_playlist, directory, edit_playlist, get_playlist, order_for,
+from ..playlists import (can_edit, create_playlist, directory, edit_playlist, get_playlist, mine, order_for,
                          playlist_items, save_order)
 from .catalog import summary
 from .common import api, body, error, page, require
@@ -103,3 +103,9 @@ def order(key):
     if status == 409:
         return error(status, result["error"])
     return result, status
+
+
+@api.get("/v1/me/playlists")
+def my_playlists():
+    require("playlists:write")
+    return mine()

@@ -55,9 +55,9 @@ provider = choice("youtube", "nico")
 count = {"type": ["integer", "string", "null"]}
 track = obj(url=string, lang=string, dub=boolean)
 video = obj(id=string, provider=provider, title=string, downloaded=boolean, is_short=boolean,
-            thumbnail=nullable, duration=number, view_count=integer, timestamp=number,
+            thumbnail=nullable, duration=number, view_count=integer, timestamp=number, unknown_channel=boolean,
             upload_date=string, topic=string, entry_id=integer,
-            channel=obj(id=nullable, name=nullable, handle=nullable, avatar=nullable))
+            channel=obj(id=nullable, name=nullable, handle=nullable, avatar=nullable, verified=boolean))
 channel = obj(id=string, name=string, handle=nullable, avatar=nullable, banner=nullable, description=nullable,
               layout=choice("tabs", "combined"), sources=array(ref("Channel")),
               channel_follower_count={"type": ["integer", "null"]}, channel_is_verified=boolean)
@@ -78,7 +78,7 @@ schemas = {
     "Error": obj(code=string, message=string),
     "Job": obj(id=integer, kind=kind, state=choice("queued", "running", "done", "failed"), created=string,
                downloaded=boolean, has_info=boolean, video_id=string, channel=string, playlist_id=string,
-               action=string, language=string, result=obj(), error=ref("Error")),
+               action=string, language=string, result=obj(), status=integer, error=ref("Error")),
     "Download": obj(kind=kind, video_id=string, language=string, channel=string, playlist_id=string,
                     action=choice("add", "discover", "videos", "metadata", "shorts")),
     "PlaylistInput": obj(title=string, description=string, creator=string, creator_id=string,
@@ -181,6 +181,13 @@ def document():
     replies["202"] = response(obj(id=integer, url=string), "Queued or joined an active job")
     replies["202"]["headers"] = {"Location": {"schema": string}, "Retry-After": {"schema": integer}}
     route("/jobs", "Browse visible jobs", collection(ref("Job")), query=paging, scope="downloads:write")
+    route("/jobs/availability", "Check availability of recent and active video downloads",
+          obj(user=integer, videos={"type": "object", "additionalProperties": string}), scope="downloads:write")
+    route("/queue", "Get the last 100 visible download requests", obj(items=array(obj(
+          id=integer, kind=string, state=string, created=string, target=nullable, username=nullable,
+          status={"type": ["integer", "null"]}, language=nullable))), scope="session")
+    route("/me/playlists", "List your own playlists by title", obj(playlists=array(obj(id=string, title=string))),
+          scope="playlists:write")
     route("/jobs/{job_id}", "Check a job", ref("Job"), scope="downloads:write")
     for method in ("get", "head"):
         replies = route("/media/{video_id}/{asset}", "Read media" if method == "get" else "Inspect media",

@@ -132,10 +132,9 @@ async function load(item, signal) {
     let result = await metadata();
     if (!result.video.local && !signal.aborted && $('#create')) {
       message('Downloading Short…');
-      const response = await downloadJob('/watch/download/' + item.id, null, null, signal);
+      const response = await downloadJob({kind:'video', video_id:item.id}, {signal});
       if (response.status === 429) {
-        const {error} = await response.json();
-        if (!signal.aborted) message(error, () => select(index));
+        if (!signal.aborted) message(response.error, () => select(index));
         return;
       }
       if (!response.ok || signal.aborted) throw new Error();

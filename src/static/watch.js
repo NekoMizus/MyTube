@@ -71,12 +71,11 @@ async function requestAsset(control, body) {
   control.disabled = true;
   status.textContent = 'Updating…';
   try {
-    const response = await downloadJob('/watch/' + encodeURIComponent(info.id) + '/' + control.dataset.asset, body);
+    const response = await downloadJob({kind:control.dataset.asset, video_id:info.id, language:body?.get('language')});
     if (response.ok) {
       status.replaceChildren('Saved. ', button('Reload to view', () => location.reload(), 'timestamp'));
     } else {
-      const result = await response.json().catch(() => ({}));
-      status.textContent = result.error || 'Reload to check your permissions.';
+      status.textContent = response.error || 'Reload to check your permissions.';
     }
   } catch {
     status.textContent = 'Connection lost. Check your download queue.';
@@ -258,7 +257,7 @@ export function showMetadata(updated) {
 }
 
 export function repairThumbnail() {
-  downloadJob('/watch/' + encodeURIComponent(info.id) + '/thumbnail').catch(() => {});
+  downloadJob({kind:'thumbnail', video_id:info.id}).catch(() => {});
 }
 if (data.needs_thumbnail) repairThumbnail();
 

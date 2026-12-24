@@ -14,6 +14,7 @@ async function run() {
   const errors = [];
   try {
     const settings = await browser.newPage();
+    await settings.route('https://**', route => route.abort());
     settings.on('pageerror', error => errors.push(error.message));
     settings.setDefaultTimeout(7000);
     await settings.goto(root + '/login');
@@ -30,6 +31,28 @@ async function run() {
     await settings.goto(root + '/shorts/11111111111');
     assert.equal((await short).status(), 200);
     await settings.waitForFunction(() => document.querySelector('#short-video').readyState >= 2);
+    await settings.goto(root + '/playlist?new=1&video=11111111111');
+    await settings.fill('.list-form [name=title]', 'First list');
+    const created = settings.waitForResponse(root + '/api/v1/playlists');
+    await settings.click('.list-form button');
+    assert.equal((await created).status(), 201);
+    await settings.waitForSelector('#playlist .list-items [data-entry]');
+    await settings.fill('.add-entry input[name=video_id]', '11111111111');
+    await settings.click('.add-entry button');
+    await settings.waitForSelector('.list-items li:nth-child(2)');
+    await settings.selectOption('#order-mode', 'oldest');
+    const ordered = settings.waitForResponse(response => response.url().endsWith('/order'));
+    await settings.click('#save-order');
+    assert.equal((await ordered).status(), 204);
+    await settings.waitForLoadState('load');
+    await settings.goto(root + '/?q=demo&source=youtube');
+    await settings.waitForSelector('#results-youtube .title');
+    assert.equal(await settings.textContent('#results-youtube .title'), 'Remote demo');
+    const queued = settings.waitForResponse(root + '/api/v1/downloads');
+    await settings.goto(root + '/watch?v=33333333333');
+    assert.equal((await queued).status(), 202);
+    await settings.waitForFunction(() => document.querySelector('#video').readyState >= 2 &&
+      !document.querySelector('#download'));
     await settings.goto(root + '/settings/api');
     await settings.fill('[name=origins]', ui);
     await settings.getByText('Save origins').click();

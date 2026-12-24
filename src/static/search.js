@@ -1,3 +1,4 @@
+import { api } from './client.js';
 import { $, data, el, button, feedSettings, storage, storagePrefix } from './ui.js';
 import { videoCard } from './cards.js';
 import { setupLoadMore } from './pagination.js';
@@ -6,6 +7,11 @@ import { setupSearchTabs } from './search-tabs.js';
 const query = $('#query').defaultValue;
 const results = new Map([['local', data.videos]]);
 const saved = storage.get('saved', []);
+
+function searchCard({channel, downloaded, ...item}) {
+  return {...item, url:'/watch?v=' + encodeURIComponent(item.id), local:downloaded, channel:channel.name,
+    channel_id:channel.id, uploader_id:channel.handle, avatar:channel.avatar, channel_is_verified:channel.verified};
+}
 
 function cards(items) {
   return items.map(item => videoCard(item, saved, 'search', render));
@@ -30,13 +36,14 @@ async function loadLocal(manual) {
   more.textContent = 'Loading…';
   try {
     const params = new URLSearchParams({q:query, offset:data.videos.length});
-    const response = await fetch('/search/local?' + params, {mode:'same-origin', redirect:'error'});
+    const response = await api('/search?' + params);
     if (!response.ok) throw new Error();
     const page = await response.json();
-    const rows = cards(page.videos);
-    data.videos.push(...page.videos);
+    const videos = page.items.map(searchCard);
+    const rows = cards(videos);
+    data.videos.push(...videos);
     $('#results-local .result-list').append(...rows);
-    setNextPage(page.more ? loadLocal : null);
+    setNextPage(page.pagination.more ? loadLocal : null);
     more.textContent = 'Show more local results';
     if (manual) rows[0]?.querySelector('.title').focus({preventScroll:true});
   } catch {
@@ -52,12 +59,9 @@ async function showSource(source, label) {
   status.textContent = 'Searching ' + label + '…';
   panel.ariaBusy = 'true';
   try {
-    const response = await fetch('/search/' + source, {
-      method:'POST', mode:'same-origin', redirect:'error',
-      headers:{'X-CSRF-Token':document.body.dataset.csrf}, body:new URLSearchParams({q:query})
-    });
+    const response = await api('/search/' + source, {method:'POST', json:{q:query}});
     if (!response.ok) throw new Error();
-    const {videos} = await response.json();
+    const videos = (await response.json()).items.map(searchCard);
     panel.querySelector('.result-list').replaceChildren(...cards(videos));
     results.set(source, videos);
     status.textContent = videos.length ? '' : 'No results on ' + label + '.';

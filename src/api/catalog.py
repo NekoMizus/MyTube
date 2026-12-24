@@ -20,13 +20,14 @@ from .common import MEDIA_LIFETIME, api, body, bounds, error, number, page, requ
 
 def summary(item):
     key = item["id"]
-    data = {k: item[k] for k in ("timestamp", "upload_date", "duration", "view_count", "topic", "entry_id")
+    data = {k: item[k] for k in ("timestamp", "upload_date", "duration", "view_count", "topic", "entry_id", "unknown_channel")
             if k in item}
     return dict(data, id=key, provider="nico" if key.startswith("nv:") else "youtube",
                 title=item["title"], downloaded=item["local"], is_short=bool(item.get("is_short")),
                 thumbnail=item.get("thumbnail") or None,
                 channel={"id": item.get("channel_id"), "name": item.get("channel"),
-                         "handle": item.get("uploader_id"), "avatar": item.get("avatar")})
+                         "handle": item.get("uploader_id"), "avatar": item.get("avatar"),
+                         "verified": bool(item.get("channel_is_verified"))})
 
 
 def flag(name):

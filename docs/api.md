@@ -248,9 +248,15 @@ Stop on either terminal state. Check `error.message` for failures. Video
 jobs may report `downloaded: true` before previews finish. See
 [queue limits](downloads.md#queue-and-limits).
 
+`GET /jobs/availability` maps video IDs to their latest active or recent
+download state for thumbnail badges. A full session can also read
+`GET /queue` for the last 100 visible requests, including shared jobs.
+The original requester's name is omitted for other members.
+
 ## Manage playlists
 
 Create a shared list with `POST /playlists` and `{"title":"Weekend"}`.
+Use `GET /me/playlists` for a title-sorted picker of your own lists.
 Use the returned `id` as the playlist key. Append a library video by
 posting `{"video_id":"nv:sm9"}` to `/playlists/{key}/items`.
 Remove an occurrence with `DELETE /playlists/{key}/items/{entry_id}`.

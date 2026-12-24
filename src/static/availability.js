@@ -1,3 +1,4 @@
+import { api } from './client.js';
 import { el, feedSettings, icon } from './ui.js';
 import { watchQueue } from './jobs.js';
 
@@ -26,7 +27,7 @@ async function refresh() {
   recheck = false;
   pending = true;
   try {
-    const response = await fetch('/jobs/availability', {mode:'same-origin', redirect:'error'});
+    const response = await api('/jobs/availability');
     if (!response.ok) return;
     const result = await response.json();
     if (String(result.user) !== document.body.dataset.user) return;

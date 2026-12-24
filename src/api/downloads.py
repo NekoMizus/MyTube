@@ -7,7 +7,7 @@ from flask import abort, current_app, g, url_for
 from ..accounts import FormError, database
 from ..channels import request_channel
 from ..download import request_video
-from ..jobs import VISIBLE_JOB, request_job
+from ..jobs import VISIBLE_JOB, availability, queue_entries, request_job
 from ..library import canonical_id
 from ..playlists import request_playlist
 from ..sources import VIDEO_ID
@@ -89,6 +89,7 @@ def job_data(row):
     if "expected_id" in payload:
         item["channel"] = payload["expected_id"] or payload["url"]
     if row["state"] == "failed":
+        item["status"] = row["status"]
         item["error"] = {"code": "download_failed", "message": json.loads(row["result"])["error"]}
     elif row["state"] == "done":
         item["result"] = json.loads(row["result"]) or {}
@@ -113,3 +114,15 @@ def job(job_id):
         current_app.extensions["downloads"].start()
         return data, 200, {"Retry-After": "2"}
     return data
+
+
+@api.get("/v1/jobs/availability")
+def job_availability():
+    require("downloads:write")
+    return availability()
+
+
+@api.get("/v1/queue")
+def recent_requests():
+    require("session")
+    return {"items": queue_entries()}

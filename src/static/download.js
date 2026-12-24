@@ -38,15 +38,15 @@ async function download() {
   status.textContent = message;
   action.onclick = download;
   try {
-    const response = await downloadJob(panel.dataset.url, null, async job => {
-      if ((job.has_info && !data.has_info) || (job.local && !info.local)) await refresh();
-    });
+    const response = await downloadJob({kind:'video', video_id:info.id}, {waiting:async job => {
+      if ((job.has_info && !data.has_info) || (job.downloaded && !info.local)) await refresh();
+    }});
     if (response.status === 401 || response.status === 403) {
       status.textContent = 'Reload to check your sign-in and download permissions.';
       action.textContent = 'Reload';
       action.onclick = () => location.reload();
     } else if (response.status === 429) {
-      status.textContent = (await response.json()).error;
+      status.textContent = response.error;
     } else {
       // A short transfer can finish or fail before the first status check.
       await refresh();

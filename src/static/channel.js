@@ -64,11 +64,9 @@ export function setupSubscription(item) {
     let id = item.channel_id;
     const enabled = !hasBell(id);
     if (enabled && !data.channels.some(channel => channel.channel_id === id)) {
-      const response = await downloadJob('/channels', new URLSearchParams({
-        mode:'discover', channel:id || item.uploader_id
-      }));
+      const response = await downloadJob({kind:'channel', action:'discover', channel:id || item.uploader_id});
       if (!response.ok) throw new Error();
-      id = (await response.json()).channel_id;
+      id = response.result.channel_id;
       item.channel_id = id;
     }
     await setBell(id, enabled);
@@ -88,23 +86,23 @@ export function setupSubscription(item) {
   refreshSubscription();
 }
 
-async function update(container, url, body) {
+async function update(container, channel, action = 'add') {
   const status = container.querySelector('[role=status]');
   const controls = container.querySelectorAll('input, select, button[data-update], .channel-form button');
-  const shorts = url.endsWith('/shorts') || body?.get('mode') === 'shorts';
+  const shorts = action === 'shorts';
   for (const control of controls) control.disabled = true;
   status.textContent = shorts ? 'Getting Shorts and saving thumbnails…' :
-    url.endsWith('/metadata') || body?.get('mode') === 'discover' ? 'Updating channel details…' :
+    action === 'metadata' || action === 'discover' ? 'Updating channel details…' :
     'Loading videos and saving thumbnails. Large channels can take a few minutes.';
   try {
-    const response = await downloadJob(url, body);
+    const response = await downloadJob({kind:'channel', channel, action});
     if ([401, 403].includes(response.status)) {
       status.textContent = 'Reload to check your sign-in and download permissions.';
       return;
     }
-    const result = await response.json();
+    const result = response.result;
     if (!response.ok) {
-      status.textContent = result.error || 'Couldn’t update this channel.';
+      status.textContent = response.error || 'Couldn’t update this channel.';
       return;
     }
     if (container.matches('form') && (!container.isConnected || !$('#dialog').open)) {
@@ -136,9 +134,7 @@ function channelForm(mode) {
   const form = $('#add-channel').content.firstElementChild.cloneNode(true);
   form.onsubmit = event => {
     event.preventDefault();
-    const body = new FormData(form);
-    if (mode) body.set('mode', mode);
-    update(form, form.action, body);
+    update(form, form.elements.channel.value, mode);
   };
   return form;
 }
@@ -194,7 +190,7 @@ export function showProfile(item, photo, total, updateSource) {
   }
   for (const control of profile.querySelectorAll('[data-update]')) {
     control.hidden = !item.channel_id;
-    control.onclick = () => update(profile, '/channels/' + encodeURIComponent(updateSource()) + '/' + control.dataset.update);
+    control.onclick = () => update(profile, updateSource(), control.dataset.update);
   }
   if ($('#create') && !item.channel_id && item.uploader_id?.startsWith('@')) {
     $('.profile-actions').append(button('Add channel', () => {
@@ -207,14 +203,11 @@ export function showProfile(item, photo, total, updateSource) {
 export function discoverChannel(channel, profile) {
   if (!$('#create') || !channel || profile?.sources || profile?.profile_loaded) return;
   if (!/^(UC[\w-]{22}|@[^/]+|nv:(?:ch:?[\w-]+|\d+))$/.test(channel)) return;
-  const body = new FormData();
-  body.set('channel', channel);
-  body.set('mode', 'discover');
   const container = $('#profile');
   if (!profile) {
     container.hidden = false;
     $('.profile-actions').hidden = true;
     $('#profile h1').textContent = channel;
   }
-  update(container, '/channels', body);
+  update(container, channel, 'discover');
 }

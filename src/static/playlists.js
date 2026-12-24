@@ -1,3 +1,4 @@
+import { api, submitWithApi } from './client.js';
 import { $, data, toast } from './ui.js';
 import { downloadJob } from './jobs.js';
 import { addAvailability } from './availability.js';
@@ -31,10 +32,9 @@ async function update(control) {
   for (const item of controls) item.disabled = true;
   status.textContent = action === 'metadata' ? 'Updating playlist details…' : 'Loading videos and thumbnails…';
   try {
-    const response = await downloadJob('/playlist/' + list.dataset.id + '/' + action);
-    const result = await response.json().catch(() => ({}));
+    const response = await downloadJob({kind:'playlist', playlist_id:list.dataset.id, action});
     if (!response.ok) {
-      status.textContent = result.error || 'Reload to check your sign-in and permissions.';
+      status.textContent = response.error || 'Reload to check your sign-in and permissions.';
     } else {
       location.replace('/playlist?p=' + encodeURIComponent(list.dataset.id));
       return;
@@ -54,9 +54,24 @@ $('#new-list')?.addEventListener('click', () => {
   form.hidden = !form.hidden;
   if (!form.hidden) form.querySelector('[name=title]').focus();
 });
-$('#delete-list')?.addEventListener('submit', event => {
-  if (!confirm('Delete this playlist? Its videos will stay in the library.')) event.preventDefault();
-});
+for (const form of document.querySelectorAll('.lists-page form[method=post]')) {
+  submitWithApi(form, fields => {
+    const path = list ? '/playlists/' + encodeURIComponent(list.dataset.id) : '/playlists';
+    const action = fields.get('action');
+    fields.delete('action');
+    if (action === 'delete') {
+      if (!confirm('Delete this playlist? Its videos will stay in the library.')) return;
+      return {path, method:'DELETE'};
+    }
+    if (action === 'remove') return {path:path + '/items/' + fields.get('entry_id'), method:'DELETE'};
+    if (action === 'add') return {path:path + '/items', method:'POST', json:{video_id:fields.get('video_id')}};
+    return {path, method:list ? 'PATCH' : 'POST', json:Object.fromEntries(fields)};
+  }, (data, task) => {
+    if (!list) location.assign('/playlist?p=' + encodeURIComponent(data.id));
+    else if (task.method === 'DELETE' && !task.path.includes('/items/')) location.assign('/playlist');
+    else location.reload();
+  });
+}
 
 const order = $('#list-order');
 if (order) {
@@ -130,17 +145,15 @@ if (order) {
   save.onclick = async () => {
     save.disabled = true;
     try {
-      const response = await fetch('/playlists/' + list.dataset.id + '/order', {
-        method: 'POST', mode: 'same-origin', redirect: 'error',
-        headers: {'X-CSRF-Token': document.body.dataset.csrf, 'Content-Type': 'application/json'},
-        body: JSON.stringify({
-          mode: mode.value, scope: order.dataset.scope, revision: Number(order.dataset.revision),
-          entries: mode.value === 'custom' ? sequence() : []
-        })
+      const response = await api('/playlists/' + encodeURIComponent(list.dataset.id) + '/order', {
+        method:'PUT', json:{
+          mode:mode.value, scope:order.dataset.scope, revision:Number(order.dataset.revision),
+          entries:mode.value === 'custom' ? sequence() : []
+        }
       });
       if (!response.ok) {
         const result = await response.json().catch(() => ({}));
-        message.textContent = result.error || 'Couldn’t save. Reload to check for changes.';
+        message.textContent = result.error?.message || 'Couldn’t save. Reload to check for changes.';
         save.disabled = false;
         return;
       }

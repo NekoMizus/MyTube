@@ -43,7 +43,8 @@ def run():
             folder.mkdir()
             base = folder / folder.name
             shutil.copyfile(fixture, base.with_suffix(".webm"))
-            base.with_suffix(".info.json").write_text(json.dumps({"title": "My local demo", "channel": "Test"}))
+            title = "Website download" if folder.name == "yt33333333333" else "My local demo"
+            base.with_suffix(".info.json").write_text(json.dumps({"title": title, "channel": "Test"}))
             base.with_suffix(".en.vtt").write_text("WEBVTT\n\n00:00:00.000 --> 00:00:03.000\nHello!\n")
 
         def download(folder):
@@ -53,6 +54,8 @@ def run():
 
         write(case.root / "yt11111111111")
         stack.enter_context(patch("app.download", download))
+        stack.enter_context(patch("src.api.catalog.sponsor_segments", return_value=[]))
+        stack.enter_context(patch.dict(case.app.extensions["downloads"].handlers, thumbnail=lambda **params: None))
         stack.enter_context(patch("src.search.youtube_search", return_value=[{"id": "22222222222", "title": "Remote demo"}]))
         handler = partial(SimpleHTTPRequestHandler, directory="examples/client")
         ui = stack.enter_context(running(ThreadingHTTPServer(("127.0.0.1", 0), handler)))

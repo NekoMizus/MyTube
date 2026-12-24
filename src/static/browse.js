@@ -242,17 +242,15 @@ export async function addToPlaylist(item) {
   const body = el('div', '', 'Loading playlists…');
   modal('Save to playlist', body);
   try {
-    const response = await fetch('/playlists/mine', {mode:'same-origin', redirect:'error'});
+    const response = await api('/me/playlists');
     if (!response.ok) throw new Error();
     const { playlists } = await response.json();
     body.replaceChildren(...playlists.map(list => menuItem('save',list.title,async event => {
       const control = event.currentTarget;
       control.disabled = true;
       try {
-        const response = await fetch('/playlists/' + list.id + '/edit', {
-          method:'POST', mode:'same-origin', redirect:'error',
-          headers: {'X-CSRF-Token':document.body.dataset.csrf, 'X-MyTube':'playlist'},
-          body:new URLSearchParams({action:'add', video_id:item.id})
+        const response = await api('/playlists/' + encodeURIComponent(list.id) + '/items', {
+          method:'POST', json:{video_id:item.id}
         });
         if (!response.ok) throw new Error();
         if (body.isConnected) $('#dialog').close();
