@@ -103,12 +103,14 @@ def load_account(*, token_user=None):
     g.user = None
     g.admin = False
     g.permissions = set()
-    if token_user is None and "sid" not in session:
-        return
     # Both credentials share the same live category and override policy.
     if token_user is None:
+        if "session_digest" not in g:
+            if "sid" not in session:
+                return
+            g.session_digest = digest(session["sid"])
         selector = "u.id = (SELECT user_id FROM sessions WHERE digest = ? AND expires > CURRENT_TIMESTAMP)"
-        value = digest(session["sid"])
+        value = g.session_digest
     else:
         selector, value = "u.id = ?", token_user
     user = database().execute(f"""
@@ -125,7 +127,7 @@ def load_account(*, token_user=None):
         WHERE {selector} AND NOT EXISTS (SELECT 1 FROM account_deletions WHERE user_id = u.id)
     """, (value,)).fetchone()
     if user is None:
-        if token_user is None:
+        if token_user is None and not g.get("native"):
             session.clear()
         return
     g.user = user
@@ -135,8 +137,8 @@ def load_account(*, token_user=None):
         g.permissions.discard("custom_css")
 
 
-def sign_in(user_id, verified_hash=None, deadline=None):
-    token = secrets.token_urlsafe(32)
+def sign_in(user_id, verified_hash=None, deadline=None, *, native=False):
+    token = ("ms_" if native else "") + secrets.token_urlsafe(32)
     with transaction() as db:
         # Never undo a deletion scheduled while the password was being verified.
         if not db.execute("""
@@ -149,16 +151,18 @@ def sign_in(user_id, verified_hash=None, deadline=None):
             db.execute("DELETE FROM account_deletions WHERE user_id = ?", (user_id,))
         db.execute("DELETE FROM sessions WHERE expires <= CURRENT_TIMESTAMP")
         db.execute("INSERT INTO sessions (digest, user_id) VALUES (?, ?)", (digest(token), user_id))
-    session.clear()
-    session["sid"] = token
+    if not native:
+        session.clear()
+        session["sid"] = token
     g.signed_in_id = user_id
-    return True
+    return token
 
 
 def sign_out():
     with database() as db:
-        db.execute("DELETE FROM sessions WHERE digest = ?", (digest(session["sid"]),))
-    session.clear()
+        db.execute("DELETE FROM sessions WHERE digest = ?", (g.session_digest,))
+    if not g.get("native"):
+        session.clear()
 
 
 def password_hash(form):

@@ -20,6 +20,12 @@ async function run() {
     await settings.fill('input[name=username]', 'owner');
     await settings.fill('input[name=password]', 'test password 123');
     await settings.click('.auth .primary');
+    await settings.goto(root + '/settings');
+    const exported = settings.waitForResponse(response => response.url() === root + '/api/v1/me/export');
+    const file = settings.waitForEvent('download');
+    await settings.click('#account-export button');
+    assert.equal((await exported).status(), 200);
+    assert.equal((await file).suggestedFilename(), 'mytube-account.json');
     await settings.goto(root + '/settings/api');
     await settings.fill('[name=origins]', ui);
     await settings.getByText('Save origins').click();

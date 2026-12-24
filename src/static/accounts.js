@@ -1,3 +1,4 @@
+import { api } from './client.js';
 import { browserData } from './storage.js';
 
 const accountExport = document.querySelector('#account-export');
@@ -11,9 +12,7 @@ if (accountExport) {
     button.disabled = true;
     status.textContent = 'Preparing your file…';
     try {
-      const response = await fetch(accountExport.action, {
-        method:'POST', body:new FormData(accountExport), mode:'same-origin', redirect:'error'
-      });
+      const response = await api('/me/export');
       if (!response.ok) throw new Error();
       const data = await response.json();
       const userId = document.body.dataset.user;

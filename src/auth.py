@@ -8,7 +8,7 @@ from flask import Blueprint, Response, abort, flash, g, redirect, render_templat
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .account_export import account_data
-from .accounts import (PERMISSIONS, FormError, accept_attempt, create_account, database, digest, load_account,
+from .accounts import (PERMISSIONS, FormError, accept_attempt, create_account, database, load_account,
                        password_hash, sign_in, sign_out, signup_mode, transaction)
 
 auth = Blueprint("auth", __name__)
@@ -71,6 +71,23 @@ def destination():
     return url_for("home")
 
 
+def login_session(form, *, native=False):
+    username = form.get("username", "").strip()
+    password = form.get("password", "")
+    user = database().execute("""
+        SELECT u.id, u.password_hash, d.deadline FROM users u
+        LEFT JOIN account_deletions d ON d.user_id = u.id WHERE u.username = ?
+    """, (username,)).fetchone()
+    if not user:
+        # Unknown names should still incur the cost of hashing a password.
+        generate_password_hash(password)
+    elif check_password_hash(user["password_hash"], password):
+        token = sign_in(user["id"], user["password_hash"], user["deadline"], native=native)
+        if token:
+            return token, bool(user["deadline"])
+    return None, False
+
+
 @auth.route("/login", methods=["GET", "POST"])
 def login():
     mode = signup_mode()
@@ -78,21 +95,12 @@ def login():
         return redirect(url_for("auth.signup", next=destination()))
     error = None
     if request.method == "POST":
-        username = request.form.get("username", "").strip()
-        password = request.form.get("password", "")
-        user = database().execute("""
-            SELECT u.id, u.password_hash, d.deadline FROM users u
-            LEFT JOIN account_deletions d ON d.user_id = u.id WHERE u.username = ?
-        """, (username,)).fetchone()
-        if not user:
-            # Unknown names should still incur the cost of hashing a password.
-            generate_password_hash(password)
-        elif check_password_hash(user["password_hash"], password):
-            if sign_in(user["id"], user["password_hash"], user["deadline"]):
-                if user["deadline"]:
-                    flash("Account deletion canceled. Your account is active again.")
-                    return redirect(url_for("auth.account"))
-                return redirect(destination())
+        token, restored = login_session(request.form)
+        if restored:
+            flash("Account deletion canceled. Your account is active again.")
+            return redirect(url_for("auth.account"))
+        if token:
+            return redirect(destination())
         error = "Incorrect username or password."
     return render_template("auth.html", mode=mode, login=True, error=error, target=destination())
 
@@ -123,9 +131,9 @@ def logout():
     return redirect(url_for("auth.login"))
 
 
-def verify_current_password():
+def verify_current_password(form):
     row = database().execute("SELECT password_hash FROM users WHERE id = ?", (g.user["id"],)).fetchone()
-    if not row or not check_password_hash(row["password_hash"], request.form.get("current", "")):
+    if not row or not check_password_hash(row["password_hash"], form.get("current", "")):
         raise FormError("Incorrect current password.")
     return row["password_hash"]
 
@@ -137,29 +145,33 @@ def revoke_member_sessions(db, verified_hash):
         SELECT 1 FROM sessions s JOIN users u ON s.user_id = u.id
         WHERE u.id = ? AND u.id != 1 AND u.password_hash = ?
           AND s.digest = ? AND s.expires > CURRENT_TIMESTAMP
-    """, (uid, verified_hash, digest(session["sid"]))).fetchone():
+    """, (uid, verified_hash, g.session_digest)).fetchone():
         abort(409)
     db.execute("DELETE FROM sessions WHERE user_id = ?", (uid,))
     db.execute("DELETE FROM api_tokens WHERE user_id = ?", (uid,))
+
+
+def change_password(form):
+    if g.admin:
+        abort(403)
+    current = verify_current_password(form)
+    hashed = password_hash(form)
+    with transaction() as db:
+        revoke_member_sessions(db, current)
+        db.execute("UPDATE users SET password_hash = ? WHERE id = ?", (hashed, g.user["id"]))
+    return hashed
 
 
 @auth.route("/settings", methods=["GET", "POST"])
 def account():
     error = None
     if request.method == "POST":
-        if g.admin:
-            abort(403)
-        uid = g.user["id"]
         try:
-            current = verify_current_password()
-            hashed = password_hash(request.form)
-            with transaction() as db:
-                revoke_member_sessions(db, current)
-                db.execute("UPDATE users SET password_hash = ? WHERE id = ?", (hashed, uid))
+            hashed = change_password(request.form)
         except FormError as exc:
             error = str(exc)
         else:
-            if not sign_in(uid, hashed):
+            if not sign_in(g.user["id"], hashed):
                 abort(409)
             flash("Password changed. Other sessions have been signed out.")
             return redirect(url_for("auth.account"))
@@ -190,6 +202,22 @@ def recovery_days(form):
     return int(values[0])
 
 
+def remove_account(form, days):
+    if g.admin:
+        abort(403)
+    if form.get("confirm") != "delete":
+        raise FormError("Confirm that you understand deletion is permanent.")
+    current = verify_current_password(form)
+    uid = g.user["id"]
+    with transaction() as db:
+        revoke_member_sessions(db, current)
+        if days:
+            deadline = db.execute("SELECT datetime('now', ?)", (f"+{days} days",)).fetchone()[0]
+            db.execute("INSERT INTO account_deletions (user_id, deadline) VALUES (?, ?)", (uid, deadline))
+            return deadline
+        db.execute("DELETE FROM users WHERE id = ?", (uid,))
+
+
 @auth.route("/settings/delete", methods=["GET", "POST"])
 def delete_account():
     if g.admin:
@@ -198,17 +226,7 @@ def delete_account():
     if request.method == "POST":
         try:
             days = recovery_days(request.form)
-            if request.form.get("confirm") != "delete":
-                raise FormError("Confirm that you understand deletion is permanent.")
-            current = verify_current_password()
-            uid = g.user["id"]
-            with transaction() as db:
-                revoke_member_sessions(db, current)
-                if days:
-                    deadline = db.execute("SELECT datetime('now', ?)", (f"+{days} days",)).fetchone()[0]
-                    db.execute("INSERT INTO account_deletions (user_id, deadline) VALUES (?, ?)", (uid, deadline))
-                else:
-                    db.execute("DELETE FROM users WHERE id = ?", (uid,))
+            deadline = remove_account(request.form, days)
         except FormError as exc:
             error = str(exc)
         else:
@@ -236,30 +254,38 @@ def custom_css():
     return response
 
 
+def save_css(css):
+    css = css.replace("\r\n", "\n").replace("\r", "\n")
+    if len(css) > MAX_CSS_LENGTH:
+        raise FormError(f"Use at most {MAX_CSS_LENGTH:,} characters.")
+    if "\0" in css:
+        raise FormError("Remove null characters from your stylesheet.")
+    with transaction() as db:
+        # Recheck access in case it changed while the form was uploading.
+        load_account()
+        if "custom_css" not in g.permissions:
+            abort(403)
+        uid = g.user["id"]
+        if css.strip():
+            db.execute("""
+                INSERT INTO user_styles (user_id, css) VALUES (?, ?)
+                ON CONFLICT(user_id) DO UPDATE SET css = excluded.css
+            """, (uid, css))
+        else:
+            db.execute("DELETE FROM user_styles WHERE user_id = ?", (uid,))
+
+
 @auth.route("/settings/appearance", methods=["GET", "POST"])
 def appearance():
     css = personal_css()
     error = None
     if request.method == "POST":
-        css = request.form["css"].replace("\r\n", "\n").replace("\r", "\n")
-        if len(css) > MAX_CSS_LENGTH:
-            error = f"Use at most {MAX_CSS_LENGTH:,} characters."
-        elif "\0" in css:
-            error = "Remove null characters from your stylesheet."
+        css = request.form["css"]
+        try:
+            save_css(css)
+        except FormError as exc:
+            error = str(exc)
         else:
-            with transaction() as db:
-                # Recheck access in case it changed while the form was uploading.
-                load_account()
-                if "custom_css" not in g.permissions:
-                    abort(403)
-                uid = g.user["id"]
-                if css.strip():
-                    db.execute("""
-                        INSERT INTO user_styles (user_id, css) VALUES (?, ?)
-                        ON CONFLICT(user_id) DO UPDATE SET css = excluded.css
-                    """, (uid, css))
-                else:
-                    db.execute("DELETE FROM user_styles WHERE user_id = ?", (uid,))
             flash("Custom CSS saved." if css.strip() else "Default appearance restored.")
             return redirect(url_for("auth.appearance"))
     return render_template("appearance.html", css=css, limit=MAX_CSS_LENGTH, error=error)

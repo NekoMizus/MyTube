@@ -9,7 +9,51 @@ startup. No separate service or catalog copy is needed.
 - [OpenAPI 3.1](http://127.0.0.1:5000/api/v1/openapi.json) lists operations, parameters, bodies and responses.
 - [Example web client](../examples/client/) demonstrates browsing, search, downloads and playback.
 
-## Connect an app
+## Sign in from a trusted frontend
+
+Use `/api/v1` as the base URL. Send JSON objects with
+`Content-Type: application/json`. Use HTTPS outside local development.
+
+1. Read `GET /info` for the signup mode. If it is `setup`, the first
+   successful signup creates the locked administrator. Do this locally.
+2. Send `username` and `password` to `POST /auth/login`. To register, use
+   `POST /auth/signup` with those fields, `confirm` and the current `mode`.
+   Include `invite` for invite-only registration. A 202 means approval is
+   pending. Closed signups return 403.
+3. A successful login or signup returns a session `token` (`ms_…`),
+   `expires` in UTC and `restored` if sign-in canceled a scheduled deletion.
+   Store the token in the device's secure credential store. Send it as
+   `Authorization: Bearer <token>` on subsequent requests.
+4. Read `GET /me` for the current account, admin status, permissions and
+   scopes. A session has full access to that account, including its
+   administration features. End it with `POST /auth/logout`. Sessions
+   expire after 30 days. Sign in again after a 401.
+
+The built-in website keeps its session in an HttpOnly cookie and sends
+its session's `X-CSRF-Token` header on API calls, including reads. Cookies
+alone never authenticate an API request. A bearer header takes precedence.
+Login and signup via the API never set a website cookie. All frontends
+share the [password attempt limit](accounts.md#local-data).
+
+### Account settings
+
+These operations require a full session. See the explorer for JSON examples.
+
+| Endpoint | Use |
+|---|---|
+| `GET /me/export` | Download the account's server records as JSON. |
+| `GET` and `PUT /me/search` | Read or replace the search layout. |
+| `GET` and `PUT /me/appearance` | Read or replace personal CSS when allowed. |
+| `GET` and `POST /me/tokens` | List apps and available scopes or create an app token. Copy the secret immediately. |
+| `DELETE /me/tokens/{token_id}` | Revoke one of your app tokens. |
+| `GET` and `PUT /admin/origins` | As admin, read or replace the browser allowlist. |
+| `PUT /me/password` | Send `current`, `password` and `confirm`. Sign in again after success. |
+| `DELETE /me` | Send `current`, `confirm` set to `delete` and `days` from 1 to 365. Zero permanently deletes immediately. |
+
+The last two operations are for members only. Both revoke all sessions and
+app tokens. See [account recovery](accounts.md#delete-your-account).
+
+## Connect a scoped app
 
 Sign in and open [Settings → API access](http://127.0.0.1:5000/settings/api).
 Enter an app name, optionally set an expiration in days, choose permissions
@@ -24,12 +68,12 @@ its digest. Use a separate token for each trusted app.
 | `search:remote` | Search YouTube and Nico | Add videos |
 | `downloads:write` | Request downloads and view jobs | Add videos |
 
-All access requires **Watch videos**. Each request checks the current
+App tokens require **Watch videos**. Each request checks the current
 [account permissions](accounts.md#set-permissions). Use `GET /me` to read
 the account's video permissions and the token's effective `scopes`.
 A token for an admin can edit other users' local playlists or see other
 users' jobs when granted the relevant scope. Use a member account to limit
-access. Site administration and token management stay on the website.
+access. App tokens cannot manage credentials or administer the site.
 
 Use **Revoke** to disconnect an app. Password changes and scheduling account
 deletion revoke all tokens. Signing out of the website leaves apps connected.
@@ -56,7 +100,7 @@ curl --fail-with-body -H "Authorization: Bearer $MYTUBE_TOKEN" \
 
 An empty library returns an empty `items` array. The API base is
 `/api/v1`. The explorer, specification and `GET /info` are public.
-Protected endpoints ignore website cookies. Send JSON for request bodies.
+The sign-in and registration endpoints are public too.
 
 This Python example uses the same environment variable and the project's
 `requests` dependency.

@@ -1,10 +1,11 @@
 """Shared HTTP contract for the versioned API."""
 
 import re
+import secrets
 from http import HTTPStatus
 from itertools import islice
 
-from flask import Blueprint, abort, current_app, g, request, url_for
+from flask import Blueprint, abort, current_app, g, request, session, url_for
 from itsdangerous import BadData, URLSafeTimedSerializer
 
 from ..accounts import FormError, database, digest, load_account
@@ -28,26 +29,18 @@ def media_link(video_id, asset):
     return url_for("api.media", video_id=video_id, asset=asset, ticket=ticket)
 
 
-@api.before_request
-def authenticate():
-    if request.method == "OPTIONS" or request.endpoint in ("api.docs", "api.specification", "api.info"):
-        return
-    auth = request.headers.get("Authorization")
-    if auth is not None:
-        match = re.fullmatch(r"Bearer (mt_[A-Za-z0-9_-]{43})", auth, re.I)
-        if not match:
-            abort(401)
-        selector, key = "digest", digest(match[1])
-    elif request.endpoint == "api.media" and request.args.get("ticket"):
-        try:
-            token_id, video, asset = media_signer().loads(request.args["ticket"], max_age=MEDIA_LIFETIME)
-        except (BadData, ValueError):
-            abort(401)
-        if video != request.view_args["video_id"] or asset != request.view_args["asset"]:
-            abort(401)
-        selector, key = "id", token_id
-    else:
-        abort(401)
+def account(view):
+    """A full account session, including members who can't browse the library."""
+    view.account_only = True
+    return view
+
+
+def admin_only(view):
+    view.admin_only = True
+    return account(view)
+
+
+def app_token(selector, key):
     token = database().execute(f"""
         SELECT id, user_id, scopes FROM api_tokens WHERE {selector} = ?
         AND (expires IS NULL OR expires > CURRENT_TIMESTAMP)
@@ -59,7 +52,58 @@ def authenticate():
         abort(401)
     g.token_id = token["id"]
     g.scopes = available_scopes().intersection(token["scopes"].split())
-    require("library:read")
+
+
+def session_access(key=None):
+    if key is not None:
+        g.native = True
+        g.session_digest = key
+    load_account()
+    if not g.user:
+        abort(401)
+    g.token_id = g.session_digest.hex()
+    g.scopes = available_scopes() | {"session"}
+
+
+@api.before_request
+def authenticate():
+    if request.method == "OPTIONS" or request.endpoint in (
+            "api.docs", "api.specification", "api.info", "api.login", "api.signup"):
+        return
+    auth = request.headers.get("Authorization")
+    if auth is not None:
+        match = re.fullmatch(r"Bearer ((mt_|ms_)[A-Za-z0-9_-]{43})", auth, re.I)
+        if not match:
+            abort(401)
+        if match[2] == "ms_":
+            session_access(digest(match[1]))
+        else:
+            app_token("digest", digest(match[1]))
+    elif request.endpoint == "api.media" and request.args.get("ticket"):
+        try:
+            key, video, asset = media_signer().loads(request.args["ticket"], max_age=MEDIA_LIFETIME)
+        except (BadData, ValueError):
+            abort(401)
+        if video != request.view_args["video_id"] or asset != request.view_args["asset"]:
+            abort(401)
+        if isinstance(key, str):
+            session_access(bytes.fromhex(key))
+        else:
+            app_token("id", key)
+    elif token := request.headers.get("X-CSRF-Token"):
+        # Explicit same-origin opt-in, even for reads. Never fall back from a bad bearer.
+        if not secrets.compare_digest(token.encode(), session.get("csrf", "").encode()):
+            abort(403)
+        session_access()
+    else:
+        abort(401)
+    view = current_app.view_functions[request.endpoint]
+    if getattr(view, "account_only", False):
+        require("session")
+        if getattr(view, "admin_only", False) and not g.admin:
+            abort(403)
+    elif request.endpoint != "api.me" or "session" not in g.scopes:
+        require("library:read")
     g.media_signer = media_signer()
     g.media_link = media_link
 
@@ -108,6 +152,13 @@ def body(*fields, required=()):
     if any(isinstance(v, str) and re.search(r"[\ud800-\udfff]", v) for v in value.values()):
         abort(400)
     return value
+
+
+def strings(*fields, required=None):
+    data = body(*fields, required=fields if required is None else required)
+    if not all(isinstance(value, str) for value in data.values()):
+        abort(400)
+    return data
 
 
 def number(name, default, maximum, minimum=0):

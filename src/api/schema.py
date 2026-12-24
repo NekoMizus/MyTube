@@ -2,22 +2,27 @@
 
 from flask import g, render_template, url_for
 
+from ..accounts import signup_mode
 from .access import SCOPES
 from .common import api
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 
 @api.get("/v1/info")
 def info():
     return {"server": "MyTube", "version": VERSION, "api_version": "v1", "providers": ["youtube", "nico"],
-            "scopes": list(SCOPES), "openapi": url_for(".specification")}
+            "signup": signup_mode(), "scopes": list(SCOPES), "openapi": url_for(".specification")}
 
 
 @api.get("/v1/me")
 def me():
-    return {"id": g.user["id"], "username": g.user["username"], "scopes": sorted(g.scopes),
-            "permissions": sorted(g.permissions & {"watch", "comments", "download"})}
+    result = {"id": g.user["id"], "username": g.user["username"], "scopes": sorted(g.scopes),
+              "permissions": sorted(g.permissions & {"watch", "comments", "download"})}
+    if "session" in g.scopes:
+        result.update(admin=g.admin, category=g.user["category"], category_id=g.user["category_id"],
+                      permissions=sorted(g.permissions))
+    return result
 
 
 @api.get("/docs")
@@ -107,7 +112,7 @@ def document():
     def route(path, summary, output, *, method="get", query=None, scope="library:read",
               status=200, payload=None, example=None, note=""):
         params = [{"name": part[1:-1], "in": "path", "required": True,
-                   "schema": integer if part in ("{job_id}", "{entry_id}") else
+                   "schema": integer if part in ("{job_id}", "{entry_id}", "{token_id}") else
                    provider if part == "{provider}" else string}
                   for part in path.split("/") if part.startswith("{")]
         for name, schema in (query or {}).items():
@@ -123,8 +128,9 @@ def document():
         return operation["responses"]
 
     route("/info", "Discover server capabilities", obj(server=string, version=string, api_version=string,
-          scopes=array(string), providers=array(provider), openapi=string), scope=None)
-    route("/me", "Check your token", obj(id=integer, username=string, permissions=array(string), scopes=array(string)))
+          scopes=array(string), providers=array(provider), openapi=string,
+          signup=choice("setup", "invite", "approval", "closed", "open")), scope=None)
+    identity_routes(route)
     route("/videos", "Browse videos", collection(ref("Video")), query=dict(paging, **filters, channel=string))
     base = "/videos/{video_id}"
     route(base, "Get a video", {"allOf": [ref("Video"), obj(description=string, like_count=integer,
@@ -189,3 +195,48 @@ def document():
             "components": {"securitySchemes": {"Bearer": {"type": "http", "scheme": "bearer"},
                                                "MediaTicket": {"type": "apiKey", "in": "query", "name": "ticket"}},
                            "schemas": schemas}}
+
+
+def identity_routes(route):
+    creds = obj(token=string, expires=string, restored=boolean)
+    password = {"type": "string", "format": "password"}
+    route("/auth/login", "Sign in to a trusted client", creds, method="post", scope=None,
+          payload=dict(obj(username=string, password=password), required=["username", "password"]),
+          example={"username": "", "password": ""}, note="Returns a full account session. Expires in 30 days.")
+    replies = route("/auth/signup", "Register or request an account", creds, method="post", scope=None, status=201,
+                    payload=dict(obj(username=string, password=password, confirm=password, invite=string,
+                                     mode=choice("setup", "open", "approval", "invite")),
+                                 required=["username", "password", "confirm", "mode"]),
+                    example={"mode": "open", "username": "", "password": "", "confirm": ""},
+                    note="Use the signup mode in /info. Setup creates the only administrator.")
+    replies["202"] = response(obj(pending=boolean), "Awaiting approval")
+    route("/auth/logout", "End this session", None, method="post", scope="session", status=204)
+    route("/me", "Check access", obj(id=integer, username=string, permissions=array(string), scopes=array(string),
+          category=nullable, category_id={"type": ["integer", "null"]}, admin=boolean), scope="session or library:read")
+    route("/me/password", "Change a member password and sign out everywhere", None, method="put",
+          scope="session", status=204, payload=dict(obj(current=password, password=password, confirm=password),
+          required=["current", "password", "confirm"]), example={"current": "", "password": "", "confirm": ""})
+    route("/me", "Delete a member account", obj(deadline=nullable), method="delete", scope="session",
+          payload=dict(obj(current=password, days=dict(integer, minimum=0, maximum=365), confirm=choice("delete")),
+                       required=["current", "days", "confirm"]), example={"current": "", "days": 30, "confirm": "delete"},
+          note="Zero days deletes immediately. Sign in before the UTC deadline to cancel scheduled deletion.")
+    route("/me/export", "Download your server data", obj(), scope="session")
+    route("/me/appearance", "Read your stylesheet", obj(css=string, limit=integer), scope="session")
+    route("/me/appearance", "Replace your stylesheet", None, method="put", status=204, scope="session",
+          payload=dict(obj(css=string), required=["css"]), example={"css": ""})
+    layout = dict(obj(layout=choice("tabbed", "side-by-side", "sequential")), required=["layout"])
+    route("/me/search", "Get search layout", layout, scope="session")
+    route("/me/search", "Save search layout", None, method="put", status=204, scope="session",
+          payload=layout, example={"layout": "tabbed"})
+    tokens = collection(obj(id=integer, name=string, scopes=array(string), created=string,
+                            expires=nullable, expired=boolean))
+    tokens["properties"]["available"] = array(string)
+    route("/me/tokens", "List connected apps and available scopes", tokens, query=paging, scope="session")
+    route("/me/tokens", "Issue an app token", obj(id=integer, token=string), method="post", status=201,
+          scope="session", payload=dict(obj(name=string, scopes=array(choice(*SCOPES)),
+          days=dict(integer, minimum=1, maximum=3650)), required=["name"]), example={"name": "TV", "days": 30})
+    route("/me/tokens/{token_id}", "Revoke an app token", None, method="delete", scope="session", status=204)
+    origins = dict(obj(origins=array(string)), required=["origins"])
+    route("/admin/origins", "List allowed browser origins", origins, scope="admin session")
+    route("/admin/origins", "Replace allowed browser origins", None, method="put", status=204, scope="admin session",
+          payload=origins, example={"origins": ["http://127.0.0.1:8000"]})

@@ -40,9 +40,9 @@ def log_request(response):
     elif endpoint in ("api.media", "api.job", "api.chat", "media", "chat_replay", "sponsors", "channels.thumbnail", "admin.logs",
                       "jobs.status", "auth.custom_css"):
         return response
-    elif request.blueprint == "admin":
+    elif request.blueprint == "admin" or request.path.startswith("/api/v1/admin/"):
         kind = "admin"
-    elif request.blueprint == "auth":
+    elif request.blueprint == "auth" or request.path.startswith(("/api/v1/auth/", "/api/v1/me/")) or endpoint == "api.delete_account":
         kind = "account"
     elif endpoint in ("download_video", "channels.update", "playlists.refresh", "update_asset"):
         kind = "download"

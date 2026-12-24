@@ -29,17 +29,20 @@ def search_layout():
     return row["layout"] if row else "side-by-side"
 
 
+def set_search_layout(layout):
+    if layout not in LAYOUTS:
+        abort(400)
+    with database() as db:
+        db.execute("""
+            INSERT INTO search_preferences (user_id, layout) VALUES (?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET layout = excluded.layout
+        """, (g.user["id"], layout))
+
+
 @search.route("/settings/search", methods=["GET", "POST"])
 def preferences():
     if request.method == "POST":
-        layout = request.form.get("layout")
-        if layout not in LAYOUTS:
-            abort(400)
-        with database() as db:
-            db.execute("""
-                INSERT INTO search_preferences (user_id, layout) VALUES (?, ?)
-                ON CONFLICT(user_id) DO UPDATE SET layout = excluded.layout
-            """, (g.user["id"], layout))
+        set_search_layout(request.form.get("layout"))
         flash("Search layout saved.")
         return redirect(url_for("search.preferences"))
     return render_template("search-settings.html", layouts=LAYOUTS, selected=search_layout())
