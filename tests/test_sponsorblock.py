@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 import requests
 
-from src.sponsorblock import _lookup
+from backend.sponsorblock import _lookup
 from support import SignedInTest, post, signup
 
 
@@ -17,14 +17,14 @@ class SponsorBlockTest(SignedInTest):
             folder.mkdir()
             (folder / (name + ".webm")).write_bytes(b"video")
         self.addCleanup(_lookup.cache_clear)
-        get = patch("src.sponsorblock.requests.get")
+        get = patch("backend.sponsorblock.requests.get")
         self.get = get.start()
         self.addCleanup(get.stop)
         self.response = self.get.return_value.__enter__.return_value
         self.response.status_code = 200
         self.page = self.client.get("/watch?v=" + self.key)
 
-    @patch("src.sponsorblock.monotonic")
+    @patch("backend.sponsorblock.monotonic")
     def test_only_sponsor_skips_for_the_exact_video_are_returned_and_cached(self, clock):
         clock.return_value = 100
         self.assertIn('id="skip-sponsor"', self.page.text)
@@ -59,7 +59,7 @@ class SponsorBlockTest(SignedInTest):
         for key in ("nv:sm9", "invalid", "22222222222"):
             self.assertEqual(self.client.get(f"/watch/{key}/sponsors").status_code, 404)
         post(self.client, "/settings/signups", signup="open", category=1)
-        member = self.app.test_client()
+        member = self.web.test_client()
         self.assertEqual(member.get(self.url).status_code, 302)
         signup(member, "viewer", "open")
         post(self.client, "/settings/categories/1", name="Members", comments="on")

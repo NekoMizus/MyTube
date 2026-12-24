@@ -33,7 +33,7 @@ class SidebarTest(SignedInTest):
                 info["channel_id"] = "UC" + "r" * 22
             base.with_suffix(".info.json").write_text(json.dumps(info))
         post(self.client, "/settings/signups", signup="open", category=1)
-        viewer = self.app.test_client()
+        viewer = self.web.test_client()
         signup(viewer, "viewer", "open")
         for path in ("/playlist", "/settings"):
             with self.subTest(path=path):
@@ -44,7 +44,7 @@ class SidebarTest(SignedInTest):
                 self.assertNotIn("Video title", html)
 
     def test_library_navigation_requires_access(self):
-        visitor = self.app.test_client()
+        visitor = self.web.test_client()
         self.assertNotIn('id="sidebar"', visitor.get("/login").text)
         post(self.client, "/settings/signups", signup="open", category=1)
         signup(visitor, "viewer", "open")

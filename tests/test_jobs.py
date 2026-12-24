@@ -4,8 +4,8 @@ import sqlite3
 import time
 from unittest.mock import patch
 
-from app import create_app
-from support import SignedInTest, csrf, post, signup
+from backend.app import create_api_app
+from support import SignedInTest, csrf, post, signup, website_for
 
 
 class QueueTest(SignedInTest):
@@ -13,9 +13,9 @@ class QueueTest(SignedInTest):
         super().setUp()
         post(self.client, "/settings/signups", signup="open", category=1)
         post(self.client, "/settings/categories/1", name="Members", watch="on", download="on")
-        self.viewer = self.app.test_client()
+        self.viewer = self.web.test_client()
         signup(self.viewer, "alice", "open")
-        self.other = self.app.test_client()
+        self.other = self.web.test_client()
         signup(self.other, "bob", "open")
         self.db = sqlite3.connect(self.db_path)
         self.addCleanup(self.db.close)
@@ -43,7 +43,7 @@ class QueueTest(SignedInTest):
             folder.mkdir()
             (folder / (folder.name + ".mp4")).touch()
 
-        with patch("app.download", side_effect=download) as mock:
+        with patch("backend.app.download", side_effect=download) as mock:
             result = self.request(self.viewer, background=True)
             self.assertEqual(result.status_code, 202)
             self.assertTrue(started.wait(2))
@@ -102,7 +102,7 @@ class QueueTest(SignedInTest):
         post(self.client, url, user_id=2, hourly=1, daily=4)
         self.assertIn("alice", self.client.get(url).text)
         self.assertIn('role="alert"', post(self.client, url, user_id=2, daily=-1).text)
-        with patch("app.download", side_effect=OSError):
+        with patch("backend.app.download", side_effect=OSError):
             self.assertEqual(self.request(self.viewer).status_code, 502)
             self.assertEqual(self.request(self.viewer, 2).status_code, 429)
             self.assertEqual(self.request(self.other).status_code, 502)
@@ -118,9 +118,10 @@ class QueueTest(SignedInTest):
                 INSERT INTO jobs (user_id, kind, payload, state, heartbeat) VALUES
                 (1, 'watch', '{"video_id":"11111111111"}', 'running', datetime('now', '-10 minutes'))
             """)
-        with patch("app.download", side_effect=OSError):
-            self.app = create_app(self.app.config.copy())
-            client = self.app.test_client()
+        with patch("backend.app.download", side_effect=OSError):
+            self.app = create_api_app(self.app.config.copy())
+            self.web = website_for(self.app)
+            client = self.web.test_client()
             client.set_cookie("mytube", self.client.get_cookie("mytube").value)
             self.assertEqual(self.finish("/jobs/1", client).status_code, 502)
         with closing(sqlite3.connect(self.db_path)) as db:
@@ -131,7 +132,7 @@ class QueueTest(SignedInTest):
             self.db.executemany("""
                 INSERT INTO jobs (user_id, kind, payload, state) VALUES (?, 'watch', '{}', 'done')
             """, [(1,), (2,)] * 10)
-        with patch("app.download", side_effect=OSError):
+        with patch("backend.app.download", side_effect=OSError):
             self.assertEqual(self.request(self.viewer).status_code, 429)
             self.assertEqual(self.request(self.client).status_code, 502)
 

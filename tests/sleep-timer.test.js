@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createSleepTimer } from '../src/static/sleep-timer.js';
+import { createSleepTimer } from '../website/static/sleep-timer.js';
 
 function player(t, storage = new Map(), key = 'account:sleepTimer') {
   const events = new EventTarget();

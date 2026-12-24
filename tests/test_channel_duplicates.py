@@ -1,9 +1,9 @@
 from urllib.parse import parse_qs, urlsplit
 
-from app import create_app
-from src.accounts import database, transaction
-from src.channels import save_uploads
-from support import SignedInTest, login, post, signup
+from backend.app import create_api_app
+from backend.accounts import database, transaction
+from backend.channels import save_uploads
+from support import SignedInTest, login, post, signup, website_for
 from test_channels import CHANNEL, page_data
 
 
@@ -27,7 +27,7 @@ class ChannelDuplicatesTest(SignedInTest):
             """, [("11111111111", "First", CHANNEL, "one.webm"), ("nv:sm2", "Second", NICO, "two.webm"),
                   ("33333333333", "Third", THIRD, None)])
         post(self.client, "/settings/signups", signup="open", category=1)
-        self.member = self.app.test_client()
+        self.member = self.web.test_client()
         signup(self.member, "viewer", "open")
 
     def report(self, first=CHANNEL, second=NICO, client=None):
@@ -86,8 +86,9 @@ class ChannelDuplicatesTest(SignedInTest):
         self.review("tabs", THIRD, 2)  # The old report no longer refers to the original pair.
         self.assertIn("Report #3", self.client.get(QUEUE).text)
         self.review("tabs", THIRD, 3)
-        self.app = create_app(self.app.config.copy())
-        self.member = self.app.test_client()
+        self.app = create_api_app(self.app.config.copy())
+        self.web = website_for(self.app)
+        self.member = self.web.test_client()
         self.assertEqual(login(self.member, "viewer").status_code, 302)
         old_tab = self.member.get("/?channel=" + CHANNEL + "&source=" + NICO)
         self.assertEqual(parse_qs(urlsplit(old_tab.location).query), {"channel": [THIRD], "source": [NICO]})

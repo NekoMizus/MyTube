@@ -1,10 +1,10 @@
 import json
 from unittest.mock import patch
 
-from src.accounts import database
-from src.catalog import is_short
-from src.channels import uploads
-from src.library import sync_library
+from backend.accounts import database
+from backend.catalog import is_short
+from backend.channels import uploads
+from backend.library import sync_library
 from support import SignedInTest, post, signup
 
 
@@ -43,7 +43,7 @@ class ShortsTest(SignedInTest):
         self.assertNotIn("is_short", entries[1])
 
     def test_related_shorts_shelf_keeps_only_public_card_fields(self):
-        from src.youtube import YoutubeDL, YoutubeTabIE, suggestions
+        from backend.youtube import YoutubeDL, YoutubeTabIE, suggestions
 
         short = {
             "entityId": "shorts-11111111111",
@@ -74,7 +74,7 @@ class ShortsTest(SignedInTest):
         self.assertEqual({key for key, item in videos.items() if item.get("is_short")}, keys)
         self.assertEqual(videos["11111111111"]["title"], "Updated title")
 
-    @patch("app.download")
+    @patch("backend.app.download")
     def test_links_and_get_do_not_download(self, download):
         path = "/shorts/11111111111"
         link = "https://m.youtube.com" + path + "?si=example"
@@ -86,7 +86,7 @@ class ShortsTest(SignedInTest):
         self.assertFalse(page["videos"][0]["local"])
         self.assertEqual(self.client.get("/shorts/nv:sm9").status_code, 404)
         self.assertEqual(self.client.get("/shorts/invalid").status_code, 404)
-        self.assertEqual(self.app.test_client().get(path).status_code, 302)
+        self.assertEqual(self.web.test_client().get(path).status_code, 302)
         download.assert_not_called()
 
     def test_watch_download_and_comments_permissions(self):
@@ -102,7 +102,7 @@ class ShortsTest(SignedInTest):
         self.assertTrue(result["sources"])
         self.assertNotIn("related", result)
         post(self.client, "/settings/signups", signup="open", category=1)
-        member = self.app.test_client()
+        member = self.web.test_client()
         signup(member, "viewer", "open")
         post(self.client, "/settings/categories/1", name="Viewers", watch="on")
         self.assertEqual([row["id"] for row in self.feed(client=member)["videos"]], [key])

@@ -1,4 +1,2 @@
-flask
-itsdangerous
-requests
-yt-dlp[default]
+-r backend/requirements.txt
+-r website/requirements.txt

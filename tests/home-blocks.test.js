@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { homeBlocks } from '../src/static/home-blocks.js';
-import { homePages, rankedHomePages } from '../src/static/ranking.js';
-import { estimatedPlays } from '../src/static/replays.js';
+import { homeBlocks } from '../website/static/home-blocks.js';
+import { homePages, rankedHomePages } from '../website/static/ranking.js';
+import { estimatedPlays } from '../website/static/replays.js';
 
 const video = (id, channel = id, fields = {}) => ({id, channel, ...fields});
 const viewer = {

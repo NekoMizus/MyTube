@@ -1,8 +1,8 @@
 import json
 
-from src.accounts import database
-from src.channels import save_uploads
-from src.library import sync_library
+from backend.accounts import database
+from backend.channels import save_uploads
+from backend.library import sync_library
 from test_api_sessions import SessionTest
 from test_channels import CHANNEL, entry
 

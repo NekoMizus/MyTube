@@ -4,14 +4,14 @@ import re
 import sqlite3
 from unittest.mock import patch
 
-from app import create_app
-from support import AppTest, PASSWORD, SignedInTest, credentials, csrf, login, post, signup
+from backend.app import create_api_app
+from support import AppTest, PASSWORD, SignedInTest, credentials, csrf, login, post, signup, website_for
 
 
 class SetupTest(AppTest):
     def test_first_account_is_exclusive_even_with_concurrent_submissions(self):
         self.assertIn("/signup", self.client.get("/").location)
-        clients = [self.app.test_client() for _ in range(2)]
+        clients = [self.web.test_client() for _ in range(2)]
         tokens = [csrf(client, "/signup") for client in clients]
 
         def create(index):
@@ -41,7 +41,7 @@ class SetupTest(AppTest):
 class AccountsTest(SignedInTest):
     def setUp(self):
         super().setUp()
-        self.guest = self.app.test_client()
+        self.guest = self.web.test_client()
         self.db = sqlite3.connect(self.db_path)
         self.addCleanup(self.db.close)
 
@@ -74,7 +74,7 @@ class AccountsTest(SignedInTest):
         self.assertNotIn(b'id="create"', home.data)
         self.assertNotIn(b"Admin panel", home.data)
         self.assertNotIn(b"Admin panel", self.guest.get("/settings").data)
-        self.assertIn(b"unavailable", signup(self.app.test_client(), "meMber", "open").data)
+        self.assertIn(b"unavailable", signup(self.web.test_client(), "meMber", "open").data)
         for page in ("users", "signups", "users/new", "users/1", "categories", "categories/1"):
             self.assertEqual(self.guest.get("/settings/" + page).status_code, 403)
         for action in ("signups", "users/new", "users/2", "categories/new", "categories/1",
@@ -109,7 +109,7 @@ class AccountsTest(SignedInTest):
         self.assertIn(b"invalid", signup(self.guest, "member", "invite").data)
         self.assertIn(b"unavailable", signup(self.guest, "owner", "invite", invite=code).data)
         self.assertEqual(signup(self.guest, "member", "invite", invite=code).status_code, 302)
-        self.assertIn(b"invalid", signup(self.app.test_client(), "other", "invite", invite=code).data)
+        self.assertIn(b"invalid", signup(self.web.test_client(), "other", "invite", invite=code).data)
         self.assertEqual(self.db.execute("SELECT count(*) FROM invites").fetchone(), (0,))
 
     def test_expired_and_revoked_invites(self):
@@ -148,7 +148,7 @@ class AccountsTest(SignedInTest):
         self.assertIn("SameSite=Lax", signed_in.headers["Set-Cookie"])
         self.assertEqual(self.guest.post("/logout", data={"csrf": token}).status_code, 403)
         cookie = self.guest.get_cookie("mytube")
-        second_app = create_app(self.app.config.copy()).test_client()
+        second_app = website_for(create_api_app(self.app.config.copy())).test_client()
         second_app.set_cookie("mytube", cookie.value)
         self.assertEqual(second_app.get("/settings/signups").status_code, 200)
         self.assertEqual(post(self.guest, "/logout").status_code, 302)
@@ -158,22 +158,23 @@ class AccountsTest(SignedInTest):
     def test_member_password_change_invalidates_other_sessions(self):
         self.policy("open")
         signup(self.guest, "member", "open")
-        other = self.app.test_client()
+        other = self.web.test_client()
         login(other, "member")
         new = credentials("member", "different password")
         self.assertIn(b"Incorrect", post(self.guest, "/settings", current="wrong", **new).data)
         self.assertEqual(post(self.guest, "/settings", current=PASSWORD, **new).status_code, 302)
-        self.assertIn(b"Password changed", self.guest.get("/settings").data)
+        self.assertIn("/login", self.guest.get("/settings").location)
+        self.assertIn(b"Password changed", self.guest.get("/login").data)
         self.assertIn("/login", other.get("/settings").location)
         self.assertIn(b"Incorrect", login(other, "member").data)
         self.assertEqual(login(other, "member", new["password"]).status_code, 302)
 
     def test_password_attempt_limit_applies_across_sessions_and_expires(self):
-        with patch("src.auth.generate_password_hash") as hash_unknown:
+        with patch("backend.auth.generate_password_hash") as hash_unknown:
             # Initial setup used one attempt from this address.
             for _ in range(19):
                 self.assertEqual(login(self.guest, "unknown").status_code, 200)
-            result = login(self.app.test_client(), "unknown")
+            result = login(self.web.test_client(), "unknown")
             self.assertEqual(result.status_code, 429)
             self.assertEqual(hash_unknown.call_count, 19)
         with self.db:
@@ -191,7 +192,7 @@ class AccountsTest(SignedInTest):
         result = self.guest.post(login_url, data={**credentials("owner"), "csrf": csrf(self.guest, login_url)})
         self.assertEqual(result.location, "/")
 
-    @patch("app.download")
+    @patch("backend.app.download")
     def test_permissions_apply_to_existing_sessions_and_direct_requests(self, download):
         video_id = "Abc-d_12345"
         folder = self.root / ("yt" + video_id)

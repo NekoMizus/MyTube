@@ -3,16 +3,16 @@ from unittest.mock import patch
 
 from werkzeug.security import check_password_hash
 
-from app import create_app
-from src.notifications import queue_channel_checks
-from support import PASSWORD, SignedInTest, csrf, login, post, signup
+from backend.app import create_api_app
+from backend.notifications import queue_channel_checks
+from support import PASSWORD, SignedInTest, csrf, login, post, signup, website_for
 
 
 class DeletionTest(SignedInTest):
     def setUp(self):
         super().setUp()
         post(self.client, "/settings/signups", signup="open", category=1)
-        self.member = self.app.test_client()
+        self.member = self.web.test_client()
         signup(self.member, "member", "open")
         self.db = sqlite3.connect(self.db_path)
         self.addCleanup(self.db.close)
@@ -26,7 +26,7 @@ class DeletionTest(SignedInTest):
         self.assertEqual(self.client.get("/settings/delete").status_code, 403)
         self.assertEqual(post(self.client, "/settings/delete", **self.form).status_code, 403)
         self.assertEqual(self.member.post("/settings/delete", data=self.form).status_code, 403)
-        guest = self.app.test_client()
+        guest = self.web.test_client()
         self.assertEqual(guest.post("/settings/delete", data={**self.form, "csrf": csrf(guest, "/login")}).status_code, 401)
         self.assertIn(b"/settings/delete", self.member.get("/settings").data)
         self.assertIn(b"permanently", self.member.get("/settings/delete").data)
@@ -45,7 +45,7 @@ class DeletionTest(SignedInTest):
         self.assertEqual(self.member.get("/settings").status_code, 200)
 
     def test_immediate_deletion_removes_member_data_and_keeps_shared_content(self):
-        other = self.app.test_client()
+        other = self.web.test_client()
         login(other, "member")
         self.db.executescript("""
             INSERT INTO user_styles VALUES (2, 'body {}');
@@ -83,7 +83,7 @@ class DeletionTest(SignedInTest):
         self.assertEqual(signup(other, "member", "open").status_code, 302)
 
     def test_recovery_requires_fresh_login_and_preserves_data_across_restart(self):
-        other = self.app.test_client()
+        other = self.web.test_client()
         login(other, "member")
         post(self.member, "/settings/appearance", css="body {}")
         self.assertEqual(self.delete().location, "/login")
@@ -96,7 +96,7 @@ class DeletionTest(SignedInTest):
         self.assertIn(b"unavailable", signup(other, "member", "open").data)
         self.assertIn(b"Incorrect", login(other, "member", "wrong").data)
         self.assertEqual(self.db.execute("SELECT deadline FROM account_deletions").fetchone(), (deadline,))
-        fresh = create_app(self.app.config.copy()).test_client()
+        fresh = website_for(create_api_app(self.app.config.copy())).test_client()
         self.assertEqual(login(fresh, "member").location, "/settings")
         self.assertIn(b"deletion canceled", fresh.get("/settings").data)
         self.assertEqual(fresh.get("/settings/custom.css").data, b"body {}")
@@ -116,7 +116,7 @@ class DeletionTest(SignedInTest):
             with self.db:
                 self.db.execute("UPDATE account_deletions SET deadline = datetime('now', '-1 second')")
             if startup:
-                create_app(self.app.config.copy())
+                create_api_app(self.app.config.copy())
             else:
                 with self.app.app_context():
                     queue_channel_checks()
@@ -125,12 +125,12 @@ class DeletionTest(SignedInTest):
 
     def test_login_started_before_deletion_cannot_cancel_it(self):
         def schedule_during_login(hashed, password):
-            with patch("src.auth.check_password_hash", check_password_hash):
+            with patch("backend.auth.check_password_hash", check_password_hash):
                 self.assertEqual(self.delete().location, "/login")
             return check_password_hash(hashed, password)
 
-        with patch("src.auth.check_password_hash", schedule_during_login):
-            self.assertIn(b"Incorrect", login(self.app.test_client(), "member").data)
+        with patch("backend.auth.check_password_hash", schedule_during_login):
+            self.assertIn(b"Incorrect", login(self.web.test_client(), "member").data)
         self.assertIsNotNone(self.db.execute("SELECT deadline FROM account_deletions").fetchone())
         self.assertIsNone(self.db.execute("SELECT * FROM sessions WHERE user_id = 2").fetchone())
 
@@ -140,7 +140,7 @@ class DeletionTest(SignedInTest):
                 self.db.execute("DELETE FROM sessions WHERE user_id = 2")
             return check_password_hash(hashed, password)
 
-        with patch("src.auth.check_password_hash", revoke_during_verification):
+        with patch("backend.auth.check_password_hash", revoke_during_verification):
             self.assertEqual(self.delete(timing="now").status_code, 409)
         self.assertIsNotNone(self.db.execute("SELECT 1 FROM users WHERE id = 2").fetchone())
         self.assertIsNone(self.db.execute("SELECT * FROM account_deletions").fetchone())
@@ -159,8 +159,8 @@ class DeletionTest(SignedInTest):
             INSERT INTO jobs VALUES (41,2,1,'watch','{}','done',CURRENT_TIMESTAMP,NULL,1,'""',204);
             INSERT INTO job_followers VALUES (41,1);
         """)
-        app = create_app(self.app.config.copy())
-        member = app.test_client()
+        app = create_api_app(self.app.config.copy())
+        member = website_for(app).test_client()
         member.set_cookie("mytube", self.member.get_cookie("mytube").value)
         self.assertEqual(post(member, "/settings/delete", **{**self.form, "timing": "now"}).location, "/login")
         self.assertEqual(self.db.execute("SELECT id, user_id, status FROM jobs").fetchall(), [(41, None, 204)])

@@ -8,7 +8,7 @@ class HomeTest(SignedInTest):
     def setUp(self):
         super().setUp()
         self.extras = self.root / "extras"
-        extras = patch("src.library.EXTRAS", self.extras)
+        extras = patch("backend.library.EXTRAS", self.extras)
         extras.start()
         self.addCleanup(extras.stop)
 
@@ -36,7 +36,7 @@ class HomeTest(SignedInTest):
         start = '<script id="home-data" type="application/json">'
         return json.loads(html.split(start)[1].split("</script>")[0])["videos"]
 
-    @patch("app.download")
+    @patch("backend.app.download")
     def test_empty_library_keeps_watch_form(self, download):
         self.assertEqual(self.feed(), [])
         html = self.client.get("/").data
@@ -94,7 +94,7 @@ class HomeTest(SignedInTest):
         self.assertEqual(item["channel"], "Local video")
         self.assertTrue(item["thumbnail"].endswith(".poster.webp"))
 
-    @patch("app.download")
+    @patch("backend.app.download")
     def test_metadata_can_be_browsed_before_downloading(self, download):
         base = self.add_video("11111111111", title="Preview", channel="Example", upload_date="20240101")
         base.with_suffix(".webm").unlink()

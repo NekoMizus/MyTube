@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Server unavailable · MyTube</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='watch.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='accounts.css') }}">
+</head>
+<body class="account-page">
+  <main class="auth">
+    <a href="/" class="brand"><img src="{{ url_for('static', filename='logo.svg') }}" alt="">MyTube</a>
+    <h1>Server unavailable</h1>
+    <p role="alert">{{ message }}</p>
+    {% if request.method == 'GET' %}<a class="pill white" href="">Try again</a>
+    {% else %}<p>Check whether your change was saved before submitting again.</p><a href="/">Return home</a>{% endif %}
+  </main>
+</body>
+</html>

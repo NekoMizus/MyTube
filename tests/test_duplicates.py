@@ -2,11 +2,11 @@ import json
 from urllib.parse import parse_qs, urlsplit
 from unittest.mock import patch
 
-from src.accounts import database, transaction
-from src.channels import save_uploads
-from src.library import sync_library
-from src.playlists import replace_items
-from src.sources import folder_name
+from backend.accounts import database, transaction
+from backend.channels import save_uploads
+from backend.library import sync_library
+from backend.playlists import replace_items
+from backend.sources import folder_name
 from support import PASSWORD, SignedInTest, post, signup
 from test_channels import CHANNEL, page_data
 
@@ -25,7 +25,7 @@ class DuplicateTest(SignedInTest):
                    comments=[{"id": "x", "text": "Nico comment"}], formats=[{"url": "private-url"}])
         self.client.get("/")
         post(self.client, "/settings/signups", signup="open", category=1)
-        self.viewer = self.app.test_client()
+        self.viewer = self.web.test_client()
         signup(self.viewer, "member", "open")
 
     def video(self, key, title, **details):
@@ -116,7 +116,7 @@ class DuplicateTest(SignedInTest):
         self.assertEqual([v["id"] for v in items], [NV, NV])
         self.assertEqual([v["entry_id"] for v in items], [v["entry_id"] for v in old])
         self.assertEqual(page_data(self.viewer.get("/watch"), "watch")["video"]["id"], NV)
-        with patch("src.search.youtube_search", return_value=[{"id": YT}]):
+        with patch("backend.search.youtube_search", return_value=[{"id": YT}]):
             self.assertEqual(post(self.client, "/search/youtube", q="studio").json["videos"][0]["id"], NV)
 
     def test_overlapping_reports_and_chained_merge(self):
@@ -160,7 +160,7 @@ class DuplicateTest(SignedInTest):
         self.report(NV, THIRD)
         deleted = post(self.viewer, "/settings/delete", current=PASSWORD, confirm="delete", timing="now")
         self.assertEqual(deleted.location, "/login")
-        with patch("src.duplicates.PAGE_SIZE", 1):
+        with patch("website.routes.admin.REPORTS_PER_PAGE", 1):
             first = self.client.get(QUEUE).text
             self.assertIn("a former user", first)
             self.assertIn("Next reports", first)

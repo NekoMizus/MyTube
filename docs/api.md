@@ -1,40 +1,35 @@
 # MyTube API v1
 
 Build a client against the same library, providers and download queue as the
-website. Start MyTube with the [setup guide](../README.md#setup). MyTube
-updates the existing SQLite database at startup and keeps current sign-ins.
-No separate service or catalog copy is needed.
+website. Follow the [quick setup](../README.md#setup) or
+[run the services separately](deployment.md).
 
 - [API explorer](http://127.0.0.1:5000/api/docs) sends real requests to your server.
-- [OpenAPI 3.1](http://127.0.0.1:5000/api/v1/openapi.json) lists operations, parameters, bodies and responses.
+- [OpenAPI 3.1](http://127.0.0.1:5001/api/v1/openapi.json) lists operations, parameters, bodies and responses.
 - [Recommendations, telemetry and admin endpoints](api-settings.md) cover personal and server settings.
 - [Example web client](../examples/client/) demonstrates browsing, search, downloads and playback.
 
 ## Run the backend alone
 
-After [setup](../README.md#setup), run `python -m flask --app app:create_api_app run`
-instead of `python app.py` to serve just `/api/v1`. This uses the same database,
-storage, background workers and OpenAPI document. HTML, static files, the
-interactive explorer, cookie authentication and legacy routes are disabled.
-Use one server mode at a time for your library.
-
-The default server adds the website to this API. Initial pages and form
-fallbacks use the same operations in process. Interactive controls and
-settings use the JSON API. The website keeps its existing deep links.
+Run `python -m backend.app` to serve only `/api/v1` on port 5001.
+Use the [API installation guide](deployment.md#api-only) for dependencies
+and data paths. The website on port 5000 also forwards `/api/v1` requests
+so existing clients can keep using that address.
 
 ### Where to make changes
 
 | Code | Responsibility |
 |---|---|
-| [App factories](../app.py) | Start the library, accounts, workers and v1 routes in both modes. |
-| [API](../src/api/) | Authenticate each request, validate JSON, check scopes and return client data. |
-| [Website](../src/web.py) | Register HTML pages, static UI and older routes for existing links and clients. |
-| [Browser client](../src/static/client.js) | Send same-origin API requests and handle form errors. |
+| [API server](../backend/app.py) | Start the library, accounts and workers. |
+| [API routes](../backend/api/) | Authenticate requests, validate JSON, check scopes and call library code. |
+| [Website routes](../website/routes/) | Translate page links and form submissions into [HTTP requests](../website/client.py) and render Jinja templates. |
+| [Website gateway](../website/gateway.py) | Manage browser authentication, forward JavaScript requests and stream media. |
+| [Browser client](../website/static/client.js) | Send same-origin API requests and display form errors. |
 
-Keep business rules in shared Python functions. For example, the API
-and [account pages](../src/account_pages.py) both call
-[the same password checks](../src/auth.py). Add the v1 operation to
-the [schema](../src/api/schema.py) and cover it with the
+Keep business rules in the backend. For example, both the login form and
+a native app send credentials to `POST /auth/login`. Only the API runs
+[the password checks](../backend/auth.py). Describe new operations in the
+[schema](../backend/api/schema.py) and cover them with
 [contract tests](#validate-the-contract) before wiring up a control.
 
 ## Sign in from a trusted frontend
@@ -58,14 +53,14 @@ Use `/api/v1` as the base URL. Send JSON objects with
    administration features. End it with `POST /auth/logout`. Sessions
    expire after 30 days. Sign in again after a 401.
 
-The built-in website sends its page's `X-CSRF-Token` header even on reads.
-Only this explicit opt-in with a valid cookie lets login and signup set
-an HttpOnly session cookie and omit the bearer token from the response.
-Cookies alone never authenticate an API request. A bearer header takes
-precedence on protected endpoints. The website gets the same cookie-protected
-media paths as its HTML player, so a long video can keep seeking during
-the session. External clients should omit cookies and the CSRF header.
-They receive signed media URLs. All frontends share the
+The API accepts bearer credentials and signed media links. The built-in
+website stores the session token in its own signed HttpOnly cookie.
+Its JavaScript sends the page's `X-CSRF-Token` header even on reads.
+The website validates this header, sends the bearer token to the API
+and removes session tokens from browser sign-in responses. Cookies alone
+never authorize a JSON request. Explicit bearer credentials take precedence
+on protected endpoints. External clients should omit cookies and the
+CSRF header. All clients share the
 [password attempt limit](accounts.md#local-data).
 
 ### Account settings
@@ -90,8 +85,7 @@ settings. `GET /me/tokens` includes display labels for scopes.
 | `DELETE /me` | Send `current`, `confirm` set to `delete` and `days` from 1 to 365. Zero permanently deletes immediately. |
 
 The last two operations are for members only. Both revoke existing
-sessions and app tokens. The built-in website receives a fresh cookie
-after a password change. See [account recovery](accounts.md#delete-your-account).
+sessions and app tokens. See [account recovery](accounts.md#delete-your-account).
 
 ## Connect a scoped app
 
@@ -135,7 +129,7 @@ read -rsp 'MyTube token: ' MYTUBE_TOKEN
 export MYTUBE_TOKEN
 echo
 curl --fail-with-body -H "Authorization: Bearer $MYTUBE_TOKEN" \
-  'http://127.0.0.1:5000/api/v1/videos?downloaded=true&limit=5'
+  'http://127.0.0.1:5001/api/v1/videos?downloaded=true&limit=5'
 ```
 
 An empty library returns an empty `items` array. The API base is
@@ -149,7 +143,7 @@ This Python example uses the same environment variable and the project's
 import os
 import requests
 
-api = "http://127.0.0.1:5000/api/v1"
+api = "http://127.0.0.1:5001/api/v1"
 headers = {"Authorization": "Bearer " + os.environ["MYTUBE_TOKEN"]}
 response = requests.get(api + "/search", params={"q": "demo"}, headers=headers, timeout=15)
 response.raise_for_status()
@@ -255,11 +249,14 @@ paginated resources above for smaller requests. A snapshot card uses
 and `uploader_id` for channel identity. Its `url` is a website deep link.
 In a native app navigate by ID and use the returned media URLs for playback.
 
-- `GET /navigation` supplies sidebar channels, legacy creators, merged video
-  ID redirects and the first local video. `GET /library/choices` lists compact
+- `GET /navigation` supplies sidebar channels, legacy creators, notification
+  counts, merged video ID redirects and the first local video. Use
+  `?refresh=false` to read the index without looking for new folders.
+  `GET /library/choices` lists compact
   menu entries and also works with a library token.
 - `GET /home` returns videos, channel profiles, recommendation settings and
-  scoring inputs. Use `channel` and optional `source` for a channel page.
+  scoring inputs. Use `settings.block_options` for the block editor, including
+  disabled blocks. Use `channel` and optional `source` for a channel page.
   For history, downloads, subscriptions, saved or liked views, set `feed`
   to that name and apply the device's filters. `/library/recommendations`
   returns the candidates and weights for score comparisons.
@@ -370,13 +367,16 @@ when testing writes.
 
 The optional validator runs the API tests on disposable libraries.
 It checks the specification, examples, successful request bodies,
-JSON responses and errors in both modes. Every documented operation
-must succeed on the API-only server.
+JSON responses and errors. Every documented operation must succeed on
+the standalone API.
 
 ```sh
 python -m pip install openapi-spec-validator jsonschema
 PYTHONPATH=. python tests/validate_api.py
 ```
+
+Add `--all` to check the API traffic from the full Python suite, including
+the website's HTML pages, form submissions and older links.
 
 ### Browser integration test
 

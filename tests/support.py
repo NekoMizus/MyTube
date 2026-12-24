@@ -1,9 +1,11 @@
+from functools import cached_property
 from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
 import unittest
+from urllib.parse import urlsplit
 
-from app import create_app
+from backend.app import create_api_app
 
 PASSWORD = "test password 123"
 
@@ -33,18 +35,37 @@ def post(client, url, **fields):
     return client.post(url, data={"csrf": csrf(client), **fields})
 
 
-class AppTest(unittest.TestCase):
-    factory = staticmethod(create_app)
+def website_for(api):
+    """Exercise both HTTP interfaces with isolated Flask contexts and no network."""
+    from website.app import create_app as create_website
 
+    def transport(method, url, headers, body, stream):
+        resource = urlsplit(url)
+        return api.test_client(use_cookies=False).open(resource.path, query_string=resource.query,
+                                                        method=method, headers=headers, data=body)
+
+    web = create_website({"TESTING": True, "API_URL": "http://127.0.0.1:5001", "SECRET_KEY": "test-website-key"})
+    web.extensions["api_transport"] = transport
+    return web
+
+
+class AppTest(unittest.TestCase):
     def setUp(self):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name) / "videos"
         self.root.mkdir()
         self.db_path = self.root.parent / "accounts.sqlite3"
-        self.app = self.factory({"TESTING": True, "NODE": None, "VIDEOS": self.root,
-                                 "STAGING": self.root.parent, "DATABASE": self.db_path})
-        self.client = self.app.test_client()
+        self.app = create_api_app({"TESTING": True, "NODE": None, "VIDEOS": self.root,
+                                   "STAGING": self.root.parent, "DATABASE": self.db_path})
+
+    @cached_property
+    def web(self):
+        return website_for(self.app)
+
+    @cached_property
+    def client(self):
+        return self.web.test_client()
 
 
 class SignedInTest(AppTest):

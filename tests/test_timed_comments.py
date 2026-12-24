@@ -5,9 +5,9 @@ from unittest.mock import patch
 
 from yt_dlp import parse_options
 
-from app import create_app
-from src.accounts import database
-from src.youtube import YoutubeDL, YoutubeIE
+from backend.app import create_api_app
+from backend.accounts import database
+from backend.youtube import YoutubeDL, YoutubeIE
 from support import SignedInTest, post, signup
 from test_channels import page_data
 
@@ -42,7 +42,7 @@ class TimedCommentTest(SignedInTest):
             self.assertEqual(comment["playback_time"], 1.234)
             self.assertGreater(comment["timestamp"], 1000000)
 
-    @patch("src.download.subprocess.run")
+    @patch("backend.download.subprocess.run")
     def test_comment_update_also_imports_chat_when_available(self, run):
         self.client.get("/watch")
 
@@ -78,7 +78,7 @@ class TimedCommentTest(SignedInTest):
         self.assertEqual(self.client.get(self.url + "?start=oops").status_code, 400)
         self.assertEqual(self.client.get(f"/media/{self.key}/{self.chat.name}").status_code, 404)
 
-    @patch("src.download.extract")
+    @patch("backend.download.extract")
     def test_replay_failure_keeps_the_last_chat_and_complete_comment_output(self, extract):
         self.chat.write_text(json.dumps(replay(1200, "one", "Hi")))
         self.client.get("/watch")
@@ -97,7 +97,7 @@ class TimedCommentTest(SignedInTest):
         self.assertEqual(page_data(self.client.get("/watch"), "watch")["chat_url"], self.url)
         post(self.client, "/settings/signups", signup="open", category=1)
         post(self.client, "/settings/categories/1", name="Members", watch="on")
-        member = self.app.test_client()
+        member = self.web.test_client()
         signup(member, "viewer", "open")
         page = member.get("/watch")
         self.assertNotIn('id="scroll-comments"', page.text)
@@ -115,7 +115,7 @@ class TimedCommentTest(SignedInTest):
             db.execute("INSERT INTO comments (video_id, position, id, text) VALUES (?, 4, 'extra', 'Earlier')", (self.key,))
             db.execute("ALTER TABLE comments DROP COLUMN playback_time")
             db.execute("ALTER TABLE imports DROP COLUMN live_chat")
-        upgraded = create_app(self.app.config)
+        upgraded = create_api_app(self.app.config)
         with upgraded.app_context():
             result = database().execute("SELECT id, playback_time FROM comments ORDER BY position")
             self.assertEqual([tuple(row) for row in result],

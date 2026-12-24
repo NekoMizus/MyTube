@@ -14,7 +14,7 @@ downloads update the database automatically. After manually changing files in
 environment and reload the page.
 
 ```sh
-python -m flask --app app import-library
+python -m flask --app backend.app:create_api_app import-library
 ```
 
 The importer reads changed JSON snapshots and keeps only the fields MyTube
@@ -123,7 +123,7 @@ a poster, seek previews and lower resolutions, run FFmpeg through the helper
 after downloading the video and metadata.
 
 ```sh
-python -m src.prepare DHqoavjUulU
+python -m backend.prepare DHqoavjUulU
 ```
 
 This skips existing outputs. Use `--heights 360 720` to select resolutions
@@ -199,8 +199,8 @@ The importer also accepts uncompressed TSV and JSONL files. Omit
 `--limit` to read a whole file.
 
 ```sh
-python -m flask --app app import-youniverse channels df_channels_en.tsv.gz
-python -m flask --app app import-youniverse videos yt_metadata_en.jsonl.gz --limit 10000
+python -m flask --app backend.app:create_api_app import-youniverse channels df_channels_en.tsv.gz
+python -m flask --app backend.app:create_api_app import-youniverse videos yt_metadata_en.jsonl.gz --limit 10000
 ```
 
 Home samples up to 240 listings from across the batch catalog per visit

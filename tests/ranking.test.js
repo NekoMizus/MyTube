@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createScorer, explainHome, homePages, rank, rankedHomePages, scoreBreakdown, shuffle } from '../src/static/ranking.js';
+import { createScorer, explainHome, homePages, rank, rankedHomePages, scoreBreakdown, shuffle } from '../website/static/ranking.js';
 
 const now = 1700000000;
 const reference = {id:'first', title:'The art of cooking', tags:['Food'], channel_id:'cook', duration:300,

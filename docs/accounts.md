@@ -5,7 +5,8 @@ the only admin and always has full access. Its username, password and
 permissions are locked. There is no admin password reset.
 
 Choose your avatar → **Settings** to see your access. Members can change
-their password here, which signs them out of other sessions. Usernames
+their password here, which ends all sessions and revokes app tokens.
+Sign in again with the new password. Usernames
 are case-insensitive and passwords must be 12–128 characters long.
 
 ## Signed-in devices
@@ -123,12 +124,13 @@ Deleting it loses these records and reopens first-account setup.
 Sign out from the avatar menu to end a session. Sessions expire after
 30 days at most. MyTube accepts up to 20 sign-in, signup, password change
 and account deletion submissions combined per minute from one address.
+The API sees the website server's address for requests from the website.
 
 ## Activity logs
 
 **Admin panel → Activity logs** shows the latest 100 events in UTC. Filter
 by account or check the areas you want to see. Use **Older events** to
 continue with the same filters. MyTube records application startup, account
-and admin actions, page visits, download activity, denials and errors.
+and admin actions, library API requests, download activity, denials and errors.
 Logs omit request bodies, search terms, playback positions, file contents
 and raw error messages. Keep the database private.

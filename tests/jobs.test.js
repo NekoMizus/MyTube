@@ -3,7 +3,7 @@ import test from 'node:test';
 
 globalThis.document = {body:{dataset:{user:'2', csrf:'session proof'}}};
 globalThis.BroadcastChannel = undefined;
-const {downloadJob} = await import('../src/static/jobs.js');
+const {downloadJob} = await import('../website/static/jobs.js');
 
 test('Poll a queued download with the API session header until its terminal state', async t => {
   const requests = [];

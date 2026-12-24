@@ -7,13 +7,13 @@ class ExportTest(SignedInTest):
     def setUp(self):
         super().setUp()
         post(self.client, "/settings/signups", signup="open", category=1)
-        self.member = self.app.test_client()
+        self.member = self.web.test_client()
         signup(self.member, "member", "open")
         self.db = sqlite3.connect(self.db_path)
         self.addCleanup(self.db.close)
 
     def test_download_requires_a_live_session_and_csrf(self):
-        guest = self.app.test_client()
+        guest = self.web.test_client()
         url = "/settings/export"
         self.assertEqual(guest.post(url, data={"csrf": csrf(guest, "/login")}).status_code, 401)
         self.assertEqual(self.member.get(url).status_code, 405)

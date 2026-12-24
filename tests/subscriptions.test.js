@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { subscriptionFeed } from '../src/static/subscriptions.js';
+import { subscriptionFeed } from '../website/static/subscriptions.js';
 
 const atlas = {channel_id:'a', channel:'Atlas', uploader_id:'@atlas'};
 const brook = {channel_id:'b', channel:'Brook'};

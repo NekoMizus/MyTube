@@ -2,9 +2,9 @@ import json
 from unittest.mock import patch
 from uuid import uuid4
 
-from src.accounts import database
-from src.rules import TELEMETRY
-from src.telemetry import opinion
+from backend.accounts import database
+from backend.rules import TELEMETRY
+from backend.telemetry import opinion
 from support import SignedInTest, csrf, post, signup
 from test_channels import page_data
 
@@ -25,7 +25,7 @@ class TelemetryTest(SignedInTest):
                 "comments": [{"id": "c", "text": "Love it" if n % 2 else "Terrible!"}]
             }))
         post(self.client, "/settings/signups", signup="open", category=1)
-        self.viewer = self.app.test_client()
+        self.viewer = self.web.test_client()
         signup(self.viewer, "viewer", "open")
         self.token = csrf(self.viewer)
         self.policy = "/settings/algorithm"
@@ -127,7 +127,7 @@ class TelemetryTest(SignedInTest):
         self.assertEqual(self.rows(), [])
         self.assertEqual(self.send(completion=0), 403)
 
-    @patch("src.telemetry.LIMIT", 3)
+    @patch("backend.telemetry.LIMIT", 3)
     def test_samples_are_bounded_validated_and_not_in_activity_logs(self):
         self.enable("completion", "sentiment", "time")
         sample = str(uuid4())

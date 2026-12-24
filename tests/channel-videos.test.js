@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { channelVideos, uploadSection } from '../src/static/channel-videos.js';
+import { channelVideos, uploadSection } from '../website/static/channel-videos.js';
 
 const sources = [
   {channel_id:'studio', channel:'Atlas', uploader_id:'@atlas'},

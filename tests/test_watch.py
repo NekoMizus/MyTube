@@ -81,11 +81,11 @@ class WatchTest(SignedInTest):
         with self.client.get(self.path + ".en.vtt") as response:
             self.assertEqual(response.mimetype, "text/vtt")
 
-    @patch("app.download")
+    @patch("backend.app.download")
     def test_preview_serves_the_smallest_local_video_with_range_support(self, download):
         url = f"/media/{self.id}/preview"
         self.client.get("/")
-        self.assertEqual(self.app.test_client().get(url).status_code, 401)
+        self.assertEqual(self.web.test_client().get(url).status_code, 401)
         with self.client.get(url, headers={"Range": "bytes=2-4"}) as response:
             self.assertEqual(response.status_code, 206)
             self.assertEqual(response.data, b"234")
@@ -322,7 +322,7 @@ class WatchTest(SignedInTest):
         run.assert_not_called()
 
     def test_related_videos_open_in_mytube_without_becoming_downloads(self):
-        with patch("src.library.EXTRAS", self.root):
+        with patch("backend.library.EXTRAS", self.root):
             extras = self.root / self.id
             extras.mkdir()
             (extras / "related.json").write_text('[{"id":"22222222222","title":"Next"}]')

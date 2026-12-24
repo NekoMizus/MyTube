@@ -1,8 +1,8 @@
 import sqlite3
 from unittest.mock import patch
 
-from app import create_app
-from src.notifications import queue_channel_checks
+from backend.app import create_api_app
+from backend.notifications import queue_channel_checks
 from support import SignedInTest, post, signup
 from test_channels import CHANNEL, UPDATE, entry, playlist
 
@@ -12,8 +12,8 @@ class NotificationTest(SignedInTest):
         super().setUp()
         self.db = sqlite3.connect(self.db_path)
         self.addCleanup(self.db.close)
-        self.extract = self.enter_patch("src.channels.extract_channel", return_value=playlist(entry()))
-        self.enter_patch("src.channels.fetch_image", return_value=None)
+        self.extract = self.enter_patch("backend.channels.extract_channel", return_value=playlist(entry()))
+        self.enter_patch("backend.channels.fetch_image", return_value=None)
         self.assertEqual(post(self.client, "/channels", channel=CHANNEL).status_code, 200)
 
     def enter_patch(self, *args, **kwargs):
@@ -57,7 +57,7 @@ class NotificationTest(SignedInTest):
         self.assertEqual(self.bell("yes").status_code, 400)
         self.assertEqual(post(self.client, "/channels/missing/notifications", enabled="1").status_code, 404)
         post(self.client, "/settings/signups", signup="open", category=1)
-        viewer = self.app.test_client()
+        viewer = self.web.test_client()
         signup(viewer, "viewer", "open")
         self.assertEqual(self.bell("1", viewer).status_code, 404)
         self.bell("1")
@@ -83,7 +83,7 @@ class NotificationTest(SignedInTest):
     def member(self):
         post(self.client, "/settings/signups", signup="open", category=1)
         post(self.client, "/settings/categories/1", name="Members", watch="on", download="on")
-        client = self.app.test_client()
+        client = self.web.test_client()
         signup(client, "member", "open")
         return client
 
@@ -95,7 +95,7 @@ class NotificationTest(SignedInTest):
         self.check()
         self.extract.assert_not_called()
         self.advance_day()
-        self.app = create_app(self.app.config.copy())
+        self.app = create_api_app(self.app.config.copy())
         self.extract.return_value = playlist(entry("22222222222"), entry())
         self.check()
         self.check()

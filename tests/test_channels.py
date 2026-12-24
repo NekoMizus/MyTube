@@ -5,9 +5,9 @@ from unittest.mock import call, patch
 
 from yt_dlp.utils import DownloadError
 
-from app import create_app
-from src.channels import channel_url, fetch_image, image_url
-from support import SignedInTest, post, signup
+from backend.app import create_api_app
+from backend.channels import channel_url, fetch_image, image_url
+from support import SignedInTest, post, signup, website_for
 
 CHANNEL = "UC" + "a" * 22
 PAGE = "/?channel=" + CHANNEL
@@ -43,12 +43,12 @@ class ChannelTest(SignedInTest):
         super().setUp()
         self.db = sqlite3.connect(self.db_path)
         self.addCleanup(self.db.close)
-        ydl = patch("src.channels.YoutubeDL")
+        ydl = patch("backend.channels.YoutubeDL")
         self.ydl = ydl.start()
         self.addCleanup(ydl.stop)
         self.extract = self.ydl.return_value.__enter__.return_value.extract_info
         self.extract.return_value = playlist(entry())
-        image = patch("src.channels.fetch_image", return_value=("image/jpeg", b"thumbnail"))
+        image = patch("backend.channels.fetch_image", return_value=("image/jpeg", b"thumbnail"))
         self.image = image.start()
         self.addCleanup(image.stop)
 
@@ -153,7 +153,7 @@ class ChannelTest(SignedInTest):
         self.assertFalse(short["local"])
         self.assertEqual(list(self.root.iterdir()), [])
 
-    @patch("src.channels.youtube_js")
+    @patch("backend.channels.youtube_js")
     def test_shorts_from_handle_and_failed_refresh(self, node):
         self.extract.side_effect = DownloadError("private")
         node.return_value = playlist(entry())
@@ -174,7 +174,7 @@ class ChannelTest(SignedInTest):
             self.assertEqual(post(self.client, "/channels", mode="shorts", channel=address).status_code, 400)
         self.assertEqual(post(self.client, UPDATE + "/shorts").status_code, 404)
         post(self.client, "/settings/signups", signup="open", category=1)
-        member = self.app.test_client()
+        member = self.web.test_client()
         signup(member, "viewer", "open")
         self.assertEqual(post(member, "/channels", mode="shorts", channel=CHANNEL).status_code, 403)
         self.assertEqual(post(member, UPDATE + "/shorts").status_code, 403)
@@ -207,7 +207,7 @@ class ChannelTest(SignedInTest):
                                               "uploader_id": "@example", "avatar": "/thumbnails/" + CHANNEL}])
         self.assertEqual(watch["related"], [])
         post(self.client, "/settings/signups", signup="open", category=1)
-        guest = self.app.test_client()
+        guest = self.web.test_client()
         signup(guest, "viewer", "open")
         self.assertEqual(page_data(guest.get("/watch"), "watch")["channels"], [])
 
@@ -219,7 +219,7 @@ class ChannelTest(SignedInTest):
         extras = self.root / "22222222222"
         extras.mkdir()
         (extras / "related.json").write_text('[{"id":"11111111111","title":"Old suggestion"}]')
-        with patch("src.library.EXTRAS", self.root):
+        with patch("backend.library.EXTRAS", self.root):
             item, = page_data(self.client.get("/watch"), "watch")["related"]
         self.assertEqual(item["title"], "Demo")
         self.assertEqual(item["thumbnail"], "/thumbnails/11111111111")
@@ -240,7 +240,7 @@ class ChannelTest(SignedInTest):
         self.extract.assert_not_called()
         self.add()
         self.extract.reset_mock()
-        guest = self.app.test_client()
+        guest = self.web.test_client()
         self.assertEqual(guest.get("/thumbnails/" + CHANNEL).status_code, 401)
         post(self.client, "/settings/signups", signup="open", category=1)
         signup(guest, "viewer", "open")
@@ -286,7 +286,7 @@ class ChannelTest(SignedInTest):
 
 
 class ThumbnailTest(SignedInTest):
-    @patch("src.channels.requests.get")
+    @patch("backend.channels.requests.get")
     def test_only_bounded_cdn_images_are_saved(self, get):
         self.assertIsNone(image_url({"thumbnails": [{"url": "http://localhost/file"}]}, avatar=True))
         self.assertEqual(image_url({"id": "11111111111", "thumbnail": "https://evil.test/"}),
@@ -297,7 +297,7 @@ class ThumbnailTest(SignedInTest):
         response.iter_content.return_value = [b"abc"]
         self.assertEqual(fetch_image(THUMB), ("image/webp", b"abc"))
         self.assertFalse(get.call_args.kwargs["allow_redirects"])
-        with patch("src.channels.MAX_IMAGE", 2):
+        with patch("backend.channels.MAX_IMAGE", 2):
             self.assertIsNone(fetch_image(THUMB))
         response.headers = {"Content-Type": "text/html"}
         self.assertIsNone(fetch_image(THUMB))
@@ -335,16 +335,16 @@ class CatalogTest(SignedInTest):
         extra.mkdir(parents=True)
         (extra / "chapters.json").write_text('[{"start_time":0,"title":"Chapter"}]')
         (extra / "related.json").write_text('[{"id":"22222222222","title":"Suggested"}]')
-        with patch("src.library.EXTRAS", extras):
+        with patch("backend.library.EXTRAS", extras):
             self.client.get("/")
-            with patch("src.catalog.read_json", side_effect=AssertionError("Unexpected JSON read")):
+            with patch("backend.catalog.read_json", side_effect=AssertionError("Unexpected JSON read")):
                 for _ in range(2):
                     self.assertEqual(len(page_data(self.client.get("/"))["videos"]), 2)
                     self.assertIn(b"Saved comment", self.client.get("/watch").data)
-                app = create_app(self.app.config.copy())
+                app = create_api_app(self.app.config.copy())
             for path in (*extra.glob("*.json"), *folder.glob("*.json")):
                 path.unlink()
-            client = create_app(app.config.copy()).test_client()
+            client = website_for(create_api_app(app.config.copy())).test_client()
             client.set_cookie("mytube", self.client.get_cookie("mytube").value)
             response = client.get("/watch")
             self.assertNotIn(b"/static/download.js", response.data)
@@ -358,8 +358,8 @@ class CatalogTest(SignedInTest):
 
 
 class CreatorTest(SignedInTest):
-    @patch("src.channels.fetch_image", return_value=("image/jpeg", b"avatar"))
-    @patch("src.channels.extract_channel")
+    @patch("backend.channels.fetch_image", return_value=("image/jpeg", b"avatar"))
+    @patch("backend.channels.extract_channel")
     def test_discovery_only_fetches_once_and_includes_banner(self, extract, fetch):
         extract.return_value = playlist()
         for _ in range(2):
@@ -371,8 +371,8 @@ class CreatorTest(SignedInTest):
         self.assertEqual(data["videos"], [])
         self.assertEqual(self.client.get(data["channels"][0]["banner"]).data, b"avatar")
 
-    @patch("src.channels.fetch_image", return_value=("image/jpeg", b"image"))
-    @patch("src.nico_channels.api")
+    @patch("backend.channels.fetch_image", return_value=("image/jpeg", b"image"))
+    @patch("backend.nico_channels.api")
     def test_nico_user_import(self, api, fetch):
         api.side_effect = [
             {"user": {"id": 42, "nickname": "Example", "followerCount": 10,
@@ -390,8 +390,8 @@ class CreatorTest(SignedInTest):
         self.assertFalse(data["videos"][0]["local"])
         self.assertIsNone(channel_url("https://www.nicovideo.jp.example/user/42"))
 
-    @patch("src.channels.fetch_image", return_value=("image/jpeg", b"image"))
-    @patch("src.nico_channels.channel_page")
+    @patch("backend.channels.fetch_image", return_value=("image/jpeg", b"image"))
+    @patch("backend.nico_channels.channel_page")
     def test_nico_official_channel_reuses_listing_metadata_and_images(self, page, fetch):
         address = "https://ch.nicovideo.jp/example/video"
         header = """

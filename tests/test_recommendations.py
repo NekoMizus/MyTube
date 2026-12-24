@@ -9,7 +9,7 @@ class RecommendationTest(SignedInTest):
     def setUp(self):
         super().setUp()
         self.extras = self.root / "extras"
-        context = patch("src.library.EXTRAS", self.extras)
+        context = patch("backend.library.EXTRAS", self.extras)
         context.start()
         self.addCleanup(context.stop)
         for n in range(1, 5):
@@ -29,7 +29,7 @@ class RecommendationTest(SignedInTest):
             {"id": "5" * 11, "title": "Extra", "channel": "Pets", "uploader_id": "@pets"}
         ]))
         post(self.client, "/settings/signups", signup="open", category=1)
-        self.viewer = self.app.test_client()
+        self.viewer = self.web.test_client()
         signup(self.viewer, "viewer", "open")
         self.mine = "/settings/exclusions"
         self.admin = "/settings/algorithm/exclusions"
@@ -93,7 +93,7 @@ class RecommendationTest(SignedInTest):
         self.assertIn("2" * 11, self.ids(self.viewer))
 
     def test_channel_id_matches_handle_only_on_both_pages(self):
-        from src.accounts import database
+        from backend.accounts import database
         self.client.get("/")
         with self.app.app_context(), database() as db:
             db.execute("INSERT INTO channels(id, name, handle) VALUES (?, 'Pets', '@PetS')", (CHANNEL,))
@@ -209,7 +209,7 @@ class RecommendationTest(SignedInTest):
     def test_infinite_scroll_policy_preserves_preferences_and_blocks_changes(self):
         category = "/settings/algorithm?scope=category:1"
         account = "/settings/algorithm?scope=user:2"
-        other = self.app.test_client()
+        other = self.web.test_client()
         signup(other, "other", "open")
         self.assertIn('name="enabled_infinite_scroll"', self.client.get(category).text)
         self.assertEqual(post(self.viewer, account, enabled_infinite_scroll="deny").status_code, 403)
@@ -413,7 +413,7 @@ class RecommendationTest(SignedInTest):
         self.assertEqual(self.weights(self.client)["channel"], 6)
 
     def test_ranking_fields_respect_permissions_and_playlist_order(self):
-        from src.accounts import database
+        from backend.accounts import database
         self.client.get("/")
         with self.app.app_context(), database() as db:
             db.execute("INSERT INTO playlists (id, source, title) VALUES ('ytPL', 'yt', 'List')")
@@ -457,7 +457,7 @@ class RecommendationTest(SignedInTest):
         self.assertTrue(all("description" not in item and "commenters" not in item for item in choices))
         post(self.client, "/settings/users/2", category=1, watch="deny", download="inherit", comments="deny")
         self.assertEqual(self.viewer.get("/library/choices").status_code, 403)
-        self.assertEqual(self.app.test_client().get("/library/choices").status_code, 302)
+        self.assertEqual(self.web.test_client().get("/library/choices").status_code, 302)
 
     def test_watch_score_preview_uses_only_the_viewers_home_candidates(self):
         url = "/library/recommendations"
@@ -479,6 +479,6 @@ class RecommendationTest(SignedInTest):
         self.assertEqual(preview["videos"], [])
         self.assertEqual(preview["weights"]["channel"], -2)
         self.assertNotIn("tags", preview["rule_labels"])
-        self.assertEqual(self.app.test_client().get(url).status_code, 302)
+        self.assertEqual(self.web.test_client().get(url).status_code, 302)
         post(self.client, "/settings/users/2", category=1, watch="deny", download="inherit", comments="deny")
         self.assertEqual(self.viewer.get(url).status_code, 403)

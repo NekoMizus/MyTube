@@ -7,21 +7,21 @@ from support import SignedInTest, login, post, signup
 class EventTest(SignedInTest):
     def test_filter_actor_status_and_sensitive_input(self):
         post(self.client, "/settings/signups", signup="open", category=1)
-        member = self.app.test_client()
+        member = self.web.test_client()
         signup(member, "viewer", "open")
         self.assertEqual(member.get("/settings/logs").status_code, 403)
         member.get("/?q=secret-keywords")
-        login(self.app.test_client(), "viewer", password="secret-password")
+        login(self.web.test_client(), "viewer", password="secret-password")
         logs = self.client.get("/settings/logs").text
         self.assertIn("Library initialized", logs)
         self.assertIn("Sign-in failed", logs)
-        self.assertIn("GET admin.logs", logs)
+        self.assertIn("GET api.logs", logs)
         self.assertNotIn("secret-", logs)
         self.assertNotIn(self.token, logs.partition("<main>")[2])
         filtered = self.client.get("/settings/logs?filter=1&kind=access&actor=2").text
-        self.assertIn("GET admin.logs", filtered)
+        self.assertIn("GET api.logs", filtered)
         self.assertNotIn("Library initialized", filtered)
-        self.assertNotIn("POST admin.signups", filtered)
+        self.assertNotIn("PUT api.set_signups", filtered)
         self.assertIn("No events match", self.client.get("/settings/logs?filter=1").text)
 
     def test_cursor_keeps_filters(self):
@@ -37,8 +37,8 @@ class EventTest(SignedInTest):
 
 class StorageTest(SignedInTest):
     def test_persistent_storage_and_protected_playback(self):
-        from app import create_app
-        from src.storage import staging, video_folder
+        from backend.app import create_api_app
+        from backend.storage import staging, video_folder
 
         archive = self.root.parent / "archive"
         archive.mkdir()
@@ -58,7 +58,7 @@ class StorageTest(SignedInTest):
         post(self.client, url, action="assign", purpose="yt", id=0)
         post(self.client, url, action="assign", purpose="stage", id=0)
         self.assertIn("unused locations", post(self.client, url, action="remove", id=1).text)
-        with create_app(self.app.config.copy()).app_context():
+        with create_api_app(self.app.config.copy()).app_context():
             self.assertEqual(video_folder("11111111111").parent, archive)
             self.assertEqual(video_folder("22222222222").parent, self.root)
         with self.client.get("/media/11111111111/yt11111111111.mp4") as response:
@@ -70,17 +70,17 @@ class StorageTest(SignedInTest):
     def test_validation_and_authorization(self):
         url = "/settings/storage"
         post(self.client, "/settings/signups", signup="open", category=1)
-        member = self.app.test_client()
+        member = self.web.test_client()
         signup(member, "viewer", "open")
         self.assertEqual(post(member, url, action="add", label="Test", path=self.root).status_code, 403)
-        for path in ("relative", "/does-not-exist", self.root, self.app.static_folder):
+        for path in ("relative", "/does-not-exist", self.root, self.web.static_folder):
             self.assertIn('role="alert"', post(self.client, url, action="add", label="Test", path=path).text)
         self.assertIn('role="alert"', post(self.client, url, action="assign", purpose="yt", id=777).text)
 
     def test_first_download_routes_by_new_metadata_and_stays_pinned(self):
         from pathlib import Path
         from unittest.mock import patch
-        from src.storage import video_folder
+        from backend.storage import video_folder
 
         archive = self.root.parent / "concerts"
         archive.mkdir()
@@ -100,7 +100,7 @@ class StorageTest(SignedInTest):
                 base.with_suffix(".info.json").write_text('{"title":"Clip", "topic":"Other"}')
 
         headers = {"X-CSRF-Token": self.token, "X-MyTube": "watch"}
-        with patch("src.download.extract", side_effect=fetch):
+        with patch("backend.download.extract", side_effect=fetch):
             self.assertEqual(self.client.post("/watch/download/11111111111", headers=headers).status_code, 204)
             folder = archive / "yt11111111111"
             self.assertTrue((folder / (folder.name + ".webm")).is_file())

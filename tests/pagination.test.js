@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { setupLoadMore } from '../src/static/pagination.js';
+import { setupLoadMore } from '../website/static/pagination.js';
 
 test('Automatic loading pauses until the next batch is ready and stops at the end', t => {
   let observer;

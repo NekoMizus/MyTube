@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setImmediate } from 'node:timers/promises';
-import { createSponsorBlock } from '../src/static/sponsorblock.js';
+import { createSponsorBlock } from '../website/static/sponsorblock.js';
 
 function player(t, fetch, values = {}) {
   globalThis.document = {body:{dataset:{csrf:'example'}}};

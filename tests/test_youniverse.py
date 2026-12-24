@@ -4,8 +4,8 @@ from threading import Event
 import time
 from unittest.mock import patch
 
-from src.accounts import database
-from src.youniverse import PAGE
+from backend.accounts import database
+from backend.youniverse import PAGE
 from support import SignedInTest, post, signup
 from test_channels import page_data
 
@@ -53,7 +53,7 @@ class ImportTest(SignedInTest):
         self.assertEqual(len(videos), 2)
         self.assertEqual(videos[0]["title"], "Better")
         post(self.client, "/settings/signups", signup="open", category=1)
-        member = self.app.test_client()
+        member = self.web.test_client()
         signup(member, "viewer", "open")
         self.assertEqual(page_data(member.get("/"))["videos"], [])
         self.assertEqual(post(member, "/settings/youniverse", dataset="channels", limit=1000).status_code, 403)
@@ -64,7 +64,7 @@ class ImportTest(SignedInTest):
         self.assertEqual(page_data(self.client.get("/?q=Cat+1499"))["videos"][0]["title"], "Cat 1499")
         self.assertEqual(page_data(self.client.get("/?q=00000001499"))["videos"][0]["title"], "Cat 1499")
 
-    @patch("src.youniverse.requests.get")
+    @patch("backend.youniverse.requests.get")
     def test_remote_job_confirmation_and_limited_stream(self, get):
         import io
         ready, release = Event(), Event()
@@ -99,11 +99,11 @@ class ImportTest(SignedInTest):
             self.assertEqual(database().execute("SELECT count(*) FROM seed_videos").fetchone()[0], 1)
         self.assertIn("YouNiverse videos import", self.client.get("/settings/logs").text)
 
-    @patch("src.youniverse.requests.get")
+    @patch("backend.youniverse.requests.get")
     def test_double_gzip_and_split_responses(self, get):
         from io import BytesIO
         from unittest.mock import MagicMock
-        from src.youniverse import remote_import
+        from backend.youniverse import remote_import
 
         content = gzip.compress(gzip.compress("\n".join(video(i) for i in range(6)).encode()))
         def get_chunk(url, headers, **kwargs):
@@ -123,10 +123,10 @@ class ImportTest(SignedInTest):
         self.assertGreater(get.call_count, 1)
         self.assertEqual(result, {"processed": 6, "inserted": 6, "invalid": 0})
 
-    @patch("src.youniverse.requests.get")
+    @patch("backend.youniverse.requests.get")
     def test_partial_import_rejects_skipped_bytes(self, get):
         from io import BytesIO
-        from src.youniverse import remote_import
+        from backend.youniverse import remote_import
 
         response = get.return_value.__enter__.return_value
         response.status_code = 206

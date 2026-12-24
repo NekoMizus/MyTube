@@ -13,9 +13,9 @@ from unittest.mock import patch
 
 from werkzeug.serving import make_server
 
-from app import create_api_app
-from src.library import index_download
+from backend.library import index_download
 from support import SignedInTest
+from website.app import create_app as create_website
 
 
 @contextmanager
@@ -55,17 +55,17 @@ def run():
             index_download(folder)
 
         write(case.root / "yt11111111111")
-        stack.enter_context(patch("app.download", download))
-        stack.enter_context(patch("src.api.catalog.sponsor_segments", return_value=[]))
+        stack.enter_context(patch("backend.app.download", download))
+        stack.enter_context(patch("backend.api.catalog.sponsor_segments", return_value=[]))
         stack.enter_context(patch.dict(case.app.extensions["downloads"].handlers, thumbnail=lambda **params: None))
         stack.enter_context(patch.dict(case.app.extensions["bulk"].handlers,
                                       youniverse=lambda **params: {"processed": 1, "inserted": 1, "invalid": 0}))
-        stack.enter_context(patch("src.search.youtube_search", return_value=[{"id": "22222222222", "title": "Remote demo"}]))
+        stack.enter_context(patch("backend.search.youtube_search", return_value=[{"id": "22222222222", "title": "Remote demo"}]))
         handler = partial(SimpleHTTPRequestHandler, directory="examples/client")
         ui = stack.enter_context(running(ThreadingHTTPServer(("127.0.0.1", 0), handler)))
-        website = stack.enter_context(running(make_server("127.0.0.1", 0, case.app, threaded=True)))
-        backend = create_api_app(case.app.config.copy())
-        api = stack.enter_context(running(make_server("127.0.0.1", 0, backend, threaded=True)))
+        api = stack.enter_context(running(make_server("127.0.0.1", 0, case.app, threaded=True)))
+        client = create_website({"TESTING": True, "API_URL": api, "SECRET_KEY": "test-website-key"})
+        website = stack.enter_context(running(make_server("127.0.0.1", 0, client, threaded=True)))
         subprocess.run(["node", str(Path(__file__).with_suffix(".cjs")), website, ui, api, str(archive)],
                        check=True, timeout=90)
 

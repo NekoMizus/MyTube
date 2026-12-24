@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from yt_dlp import parse_options
 
-from src.nico import NicoVideoIE
+from backend.nico import NicoVideoIE
 from support import SignedInTest, post, signup
 from test_channels import page_data
 
@@ -54,7 +54,7 @@ class AssetTest(SignedInTest):
         self.assertEqual(page["audio"][0]["lang"], "es")
         self.assertEqual(page["video"]["title"], "Original")
 
-    @patch("src.download.fetch_image", return_value=("image/jpeg", b"image"))
+    @patch("backend.download.fetch_image", return_value=("image/jpeg", b"image"))
     @patch("subprocess.run")
     def test_thumbnail_only_without_refetching_info(self, run, fetch):
         self.assertTrue(page_data(self.client.get("/watch"), "watch")["needs_thumbnail"])
@@ -68,7 +68,7 @@ class AssetTest(SignedInTest):
     def test_denials_and_failed_refresh(self, run):
         post(self.client, "/settings/signups", signup="open", category=1)
         post(self.client, "/settings/categories/1", name="Members", watch="on", download="on")
-        viewer = self.app.test_client()
+        viewer = self.web.test_client()
         signup(viewer, "viewer", "open")
         self.assertEqual(post(viewer, self.url + "comments").status_code, 403)
         self.assertEqual(viewer.post(self.url + "subtitles").status_code, 403)

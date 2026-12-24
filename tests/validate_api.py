@@ -1,5 +1,6 @@
 """Optional OpenAPI check over real v1 integration requests. See docs/api.md."""
 
+import argparse
 import re
 import unittest
 
@@ -7,7 +8,7 @@ from flask import Flask, request, request_finished
 from jsonschema import Draft202012Validator
 from openapi_spec_validator import validate
 
-from src.api.common import api
+from backend.api.common import api
 
 
 class Contract:
@@ -36,7 +37,7 @@ class Contract:
         self.checked += 1
 
     def capture(self, sender, response, **kwargs):
-        if (request.blueprint != "api" or request.endpoint in ("api.specification", "api.docs")
+        if (request.blueprint != "api" or request.endpoint == "api.specification"
                 or not request.url_rule or request.method == "OPTIONS"):
             return
         path = re.sub(r"<(?:int:)?(\w+)>", r"{\1}", request.url_rule.rule.removeprefix("/api/v1"))
@@ -45,8 +46,7 @@ class Contract:
         operation = self.operations[key]
         status = response.status_code
         if status < 400:
-            if sender.config["API_ONLY"]:
-                self.pending.discard(key)
+            self.pending.discard(key)
             if "requestBody" in operation:
                 schema = operation["requestBody"]["content"]["application/json"]["schema"]
                 self.check(key, "request", request.get_json(), schema)
@@ -63,10 +63,13 @@ class Contract:
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--all", action="store_true", help="Include website forms and legacy routes.")
+    args = parser.parse_args()
     contract = Contract()
     with request_finished.connected_to(contract.capture):
-        suite = unittest.defaultTestLoader.discover("tests", pattern="test_api*.py")
-        result = unittest.TextTestRunner().run(suite)
+        suite = unittest.defaultTestLoader.discover("tests", pattern="test*.py" if args.all else "test_api*.py")
+        result = unittest.TextTestRunner(verbosity=2 if args.all else 1).run(suite)
     if not result.wasSuccessful():
         raise SystemExit(1)
     if contract.pending:

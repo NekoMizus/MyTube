@@ -2,9 +2,8 @@ import json
 import re
 from unittest.mock import patch
 
-from app import create_api_app
-from src.accounts import database, digest
-from support import PASSWORD, SignedInTest, credentials, post, signup
+from backend.accounts import database, digest
+from support import PASSWORD, SignedInTest, credentials, login, post, signup
 from test_channels import CHANNEL, entry
 
 ROOT = "/api/v1"
@@ -15,7 +14,7 @@ PATH = "/videos/" + VIDEO
 class ApiTest(SignedInTest):
     def setUp(self):
         super().setUp()
-        self.backend = create_api_app(self.app.config.copy())
+        self.backend = self.app
         self.remote = self.backend.test_client(use_cookies=False)
         self.headers = self.issue(self.client)
 
@@ -29,7 +28,7 @@ class ApiTest(SignedInTest):
         post(self.client, "/settings/signups", signup="open", category=1)
         if download:
             post(self.client, "/settings/categories/1", name="Members", watch="on", comments="on", download="on")
-        client = self.app.test_client()
+        client = self.web.test_client()
         signup(client, "member", "open")
         return client
 
@@ -57,7 +56,7 @@ class ApiTest(SignedInTest):
         return self.remote.open(ROOT + path, method=method, headers=self.headers, json=data)
 
     def test_openapi_covers_routes_and_json_errors_are_isolated(self):
-        guest = self.app.test_client(use_cookies=False)
+        guest = self.web.test_client(use_cookies=False)
         self.assertEqual(guest.get("/api/docs").status_code, 200)
         spec = self.remote.get(ROOT + "/openapi.json").json
         self.assertEqual(spec["servers"], [{"url": ROOT}])
@@ -89,7 +88,7 @@ class ApiTest(SignedInTest):
         self.assertNotIn(token, post(self.client, "/settings/export").text)
         self.assertEqual(self.client.post("/settings/api", data={"name": "x"}).status_code, 403)
         self.assertEqual(post(self.client, "/settings/api", name="test", scope="admin").status_code, 403)
-        guest = self.app.test_client(use_cookies=False)
+        guest = self.web.test_client(use_cookies=False)
         self.assertEqual(guest.get("/settings", headers=self.headers).status_code, 302)
         for headers in ({}, {"Authorization": "Bearer bad"}):
             response = self.client.get(ROOT + "/me", headers=headers)
@@ -117,6 +116,7 @@ class ApiTest(SignedInTest):
         new = "different password"
         self.assertEqual(post(member, "/settings", current=PASSWORD, **credentials("member", new)).status_code, 302)
         self.assertEqual(self.get("/videos").status_code, 401)
+        self.assertEqual(login(member, "member", new).status_code, 302)
         self.headers = self.issue(member)
         post(member, "/settings/delete", timing="later", days="2", confirm="delete", current=new)
         self.assertEqual(self.get("/me").status_code, 401)
@@ -180,7 +180,7 @@ class ApiTest(SignedInTest):
             db.execute("INSERT INTO video_merges VALUES ('11111111111',?)", (VIDEO,))
         ids = [VIDEO, "11111111111", "22222222222", VIDEO, "nv:sm9"]
         path = "/library/resolve"
-        with patch("src.api.catalog.sync_library") as sync:
+        with patch("backend.api.catalog.sync_library") as sync:
             response = self.send(path, {"ids": ids})
             sync.assert_called_once_with()
         self.assertEqual(response.status_code, 200)
@@ -247,7 +247,7 @@ class ApiTest(SignedInTest):
         self.assertEqual(invalid.headers["Content-Range"], "bytes */10")
         self.assertEqual(self.remote.get(url.replace(".webm", ".jpg")).status_code, 401)
         self.assertEqual(self.remote.get(bare.replace(".webm", ".info.json"), headers=self.headers).status_code, 404)
-        with patch("src.api.common.MEDIA_LIFETIME", -1):
+        with patch("backend.api.common.MEDIA_LIFETIME", -1):
             self.assertEqual(self.remote.get(url).status_code, 401)
         post(self.client, "/settings/api/2/revoke")
         self.assertEqual(self.remote.get(url).status_code, 401)
@@ -277,7 +277,7 @@ class ApiTest(SignedInTest):
         self.assertEqual(self.send(path, {}, "DELETE").status_code, 204)
         self.assertEqual(self.get(path).status_code, 404)
 
-    @patch("src.search.youtube_search", return_value=[entry()])
+    @patch("backend.search.youtube_search", return_value=[entry()])
     def test_search_and_download_reuse_provider_and_queue(self, search):
         self.headers = self.issue(self.client, "search:remote", "downloads:write")
         result = self.send("/search/youtube", {"q": "cats"})
@@ -332,7 +332,7 @@ class ApiTest(SignedInTest):
             db.execute("INSERT INTO download_limits(user_id, hourly) VALUES (2, 1)")
         queue = self.backend.extensions["downloads"]
         data = {"kind": "video", "video_id": VIDEO}
-        with patch("app.download", side_effect=OSError("private")), patch.object(queue, "start", side_effect=queue.drain):
+        with patch("backend.app.download", side_effect=OSError("private")), patch.object(queue, "start", side_effect=queue.drain):
             result = self.send("/downloads", data)
         self.assertEqual(result.status_code, 202)
         job = self.remote.get(result.location, headers=self.headers)

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { setupSearchTabs } from '../src/static/search-tabs.js';
+import { setupSearchTabs } from '../website/static/search-tabs.js';
 
 function search(sources, initial) {
   const panels = {};

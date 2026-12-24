@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createSegmentLoop, parseTime, validRange } from '../src/static/segments.js';
+import { createSegmentLoop, parseTime, validRange } from '../website/static/segments.js';
 
 test('Segment inputs accept seconds and timestamps only within the video', () => {
   assert.equal(parseTime('3.5'), 3.5);

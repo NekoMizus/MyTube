@@ -3,9 +3,9 @@ from unittest.mock import patch
 
 from yt_dlp import parse_options
 
-from app import create_app
-from src.download import extract
-from src.providers import listing_options
+from backend.app import create_api_app
+from backend.download import extract
+from backend.providers import listing_options
 from support import SignedInTest, post, signup
 
 
@@ -30,7 +30,7 @@ class DownloaderTest(SignedInTest):
         values = {"config": "video", "format": "mp4"}
         self.assertEqual(self.client.post(self.url, data=values).status_code, 403)
         post(self.client, "/settings/signups", signup="open", category=1)
-        member = self.app.test_client()
+        member = self.web.test_client()
         signup(member, "viewer", "open")
         self.assertNotIn(self.url, member.get("/settings").text)
         self.assertEqual(member.get(self.url).status_code, 403)
@@ -51,8 +51,8 @@ class DownloaderTest(SignedInTest):
         self.assertIn('value="mp4" selected', page)
         self.assertIn('value="50"', page)
 
-    @patch("src.download.previews")
-    @patch("src.download.subprocess.run")
+    @patch("backend.download.previews")
+    @patch("backend.download.subprocess.run")
     def test_first_watch_inherits_video_settings_and_keeps_required_files(self, run, previews):
         self.save("video", format="mp4", height="720", limit_rate="512", socket_timeout="45")
         self.save("watch", socket_timeout="60", concurrent_fragments="3")
@@ -81,7 +81,7 @@ class DownloaderTest(SignedInTest):
 
     def options(self, kind, *args, nico=False):
         folder = self.root / ("nvsm9" if nico else "yt11111111111")
-        with self.app.app_context(), patch("src.download.subprocess.run") as run:
+        with self.app.app_context(), patch("backend.download.subprocess.run") as run:
             extract(self.root.parent, folder, kind, *args)
         command = run.call_args.args[0]
         return parse_options(command[command.index("--ignore-config"):]).ydl_opts
@@ -142,7 +142,7 @@ class DownloaderTest(SignedInTest):
     def test_listing_settings_survive_restart_and_reset(self):
         self.save("playlist", socket_timeout="40", approximate_date="off", extractor_retries="0")
         self.save("channel", socket_timeout="55", approximate_date="on")
-        with create_app(self.app.config.copy()).app_context():
+        with create_api_app(self.app.config.copy()).app_context():
             playlist = listing_options("playlist", videos=False)
             channel = listing_options("channel", videos=True)
         self.assertEqual(playlist["socket_timeout"], 40)

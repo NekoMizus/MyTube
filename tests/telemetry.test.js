@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { completion, periods, sentiment, track } from '../src/static/telemetry.js';
-import { rank } from '../src/static/ranking.js';
+import { completion, periods, sentiment, track } from '../website/static/telemetry.js';
+import { rank } from '../website/static/ranking.js';
 
 test('No consent installs no listeners and reads no player state', () => {
   assert.doesNotThrow(() => track(null, null, {tracking:{}}, null));

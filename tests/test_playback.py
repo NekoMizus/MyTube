@@ -19,7 +19,7 @@ class PlaybackTest(SignedInTest):
 
     def member(self):
         post(self.client, "/settings/signups", signup="open", category=1)
-        member = self.app.test_client()
+        member = self.web.test_client()
         signup(member, "member", "open")
         return member
 
@@ -35,7 +35,7 @@ class PlaybackTest(SignedInTest):
         self.assertIn("frame-ancestors 'none'", policy(self.watch))
         self.assertIn("frame-ancestors 'none'", policy("/login"))
 
-    @patch("src.playback.subprocess.run")
+    @patch("backend.playback.subprocess.run")
     def test_stats_probe_only_selected_playback_files(self, run):
         run.return_value.stdout = json.dumps({"streams": [
             {"codec_type": "video", "codec_name": "vp9", "color_space": "bt709", "tags": "private"},
@@ -48,7 +48,7 @@ class PlaybackTest(SignedInTest):
         run.side_effect = OSError("private")
         self.assertEqual(self.client.get(self.stats + "?file=" + self.base.name + ".360p.mp4").json, {"size": 3})
 
-    @patch("src.playback.probe")
+    @patch("backend.playback.probe")
     def test_stats_enforce_access_and_reject_private_paths(self, probe):
         for name in ("../file.webm", self.base.name + ".info.json", "channel.jpg", "https://example.org"):
             self.assertEqual(self.client.get(self.stats, query_string={"file": name}).status_code, 404)
@@ -73,7 +73,7 @@ class PlaybackTest(SignedInTest):
         self.assertIn('"start_ms": 1250', page.text)
         self.assertIn('"end_ms": 3250', page.text)
         self.assertNotIn("A <great>", page.text)
-        self.assertEqual(self.app.test_client().get(link).status_code, 302)
+        self.assertEqual(self.web.test_client().get(link).status_code, 302)
         delete = "/clips/" + link.split("clip=")[1] + "/delete"
         self.assertEqual(post(member, delete).status_code, 404)
         self.assertEqual(post(member, "/settings/export").json["clips"], [])

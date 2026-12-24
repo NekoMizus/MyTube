@@ -1,6 +1,6 @@
 import re
 
-from src.accounts import PERMISSIONS
+from backend.accounts import PERMISSIONS
 from support import PASSWORD, credentials
 from test_api_sessions import ROOT, SessionTest
 

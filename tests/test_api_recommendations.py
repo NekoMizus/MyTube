@@ -1,4 +1,4 @@
-from src.accounts import database
+from backend.accounts import database
 from test_api_sessions import SessionTest
 
 MINE = "/me/recommendations"

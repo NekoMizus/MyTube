@@ -1,9 +1,8 @@
 import json
 from unittest.mock import patch
 
-from app import create_api_app
-from src.accounts import database
-from src.library import sync_library
+from backend.accounts import database
+from backend.library import sync_library
 from support import AppTest, credentials, csrf, login
 from test_api_sessions import ROOT, SessionTest
 from test_channels import page_data
@@ -14,8 +13,6 @@ CHANNEL = "UC" + "b" * 22
 
 
 class HeadlessTest(AppTest):
-    factory = staticmethod(create_api_app)
-
     def test_first_run_from_setup_to_playback_without_a_website(self):
         self.assertEqual(set(self.app.blueprints), {"api"})
         self.assertIsNone(self.app.static_folder)
@@ -38,7 +35,7 @@ class HeadlessTest(AppTest):
             (folder / (folder.name + ".info.json")).write_text('{"title":"From API"}')
 
         worker = self.app.extensions["downloads"]
-        with patch("app.download", download), patch.object(worker, "start", side_effect=worker.drain):
+        with patch("backend.app.download", download), patch.object(worker, "start", side_effect=worker.drain):
             queued = device.post(ROOT + "/downloads", headers=headers, json={"kind": "video", "video_id": VIDEO})
         self.assertEqual(queued.status_code, 202)
         self.assertEqual(device.get(queued.location, headers=headers).json["state"], "done")
@@ -138,7 +135,7 @@ class ViewsTest(SessionTest):
         self.assertEqual(preview, "/media/" + VIDEO + "/preview")
         signed = self.browser.get(ROOT + WATCH, headers={**headers, **self.owner}).json["sources"][0]["url"]
         guest = self.browser.application.test_client(use_cookies=False)
-        with patch("src.api.common.MEDIA_LIFETIME", -1):
+        with patch("backend.api.common.MEDIA_LIFETIME", -1):
             self.assertEqual(self.browser.get(signed).status_code, 401)
             for url in (link, preview):
                 self.assertEqual(guest.get(url).status_code, 401)
@@ -150,6 +147,12 @@ class ViewsTest(SessionTest):
 
     def test_complete_snapshots_and_signed_assets(self):
         self.assertEqual(self.get("/navigation").json["first"], VIDEO)
+        with patch("backend.api.views.sync_library") as scan:
+            sidebar = self.get("/navigation?refresh=false").json
+            scan.assert_not_called()
+        self.assertEqual(sidebar["notifications"], self.get("/notifications").json)
+        self.assertEqual(sidebar["first"], VIDEO)
+        self.assertEqual(self.get("/navigation?refresh=later").status_code, 400)
         for path in ("/home", "/home?channel=" + CHANNEL, "/home?feed=saved", "/shorts?v=" + VIDEO,
                      "/library/choices", "/library/recommendations"):
             response = self.get(path)
@@ -171,12 +174,12 @@ class ViewsTest(SessionTest):
         short = self.get(WATCH + "?mode=short").json
         self.assertEqual(short["comments"], data["comments"])
         self.assertNotIn("related", short)
-        with patch("src.playback.probe", return_value={"video": "vp9"}):
+        with patch("backend.playback.probe", return_value={"video": "vp9"}):
             self.assertEqual(self.get("/videos/" + VIDEO + "/stats").json, {"size": 5, "video": "vp9"})
         self.assertEqual(self.get("/videos/" + VIDEO + "/stats?file=../test").status_code, 404)
-        with patch("src.api.catalog.sponsor_segments", return_value=[]):
+        with patch("backend.api.catalog.sponsor_segments", return_value=[]):
             self.assertEqual(self.get("/videos/" + VIDEO + "/sponsors").json["segments"], [])
-        with patch("src.api.catalog.sponsor_segments", return_value=None):
+        with patch("backend.api.catalog.sponsor_segments", return_value=None):
             self.assertEqual(self.get("/videos/" + VIDEO + "/sponsors").status_code, 502)
 
     def test_visibility_aliases_and_unknown_download_preview(self):
@@ -214,6 +217,12 @@ class ViewsTest(SessionTest):
         settings = self.get("/me/recommendations").json
         self.assertIn("block_shorts", settings["groups"]["blocks"])
         self.assertEqual(settings["rules"]["block_shorts"]["icon"], "shorts")
+        blocks = self.get("/home").json["settings"]["block_options"]
+        self.assertEqual([block["id"] for block in blocks], settings["groups"]["blocks"])
+        for block in blocks:
+            rule = settings["rules"][block["id"]]
+            for key in ("enabled", "mode", "modes", "value"):
+                self.assertEqual(block[key], rule[key])
         self.assertIn("side-by-side", self.get("/me/search").json["layouts"])
         self.assertNotIn("has_css", self.get("/me", self.token()).json)
 
@@ -233,6 +242,22 @@ class ViewsTest(SessionTest):
         self.assertEqual(updated["shared_order"], entries)
         self.assertEqual(self.get(path + "/snapshot", self.token()).status_code, 403)
         self.assertFalse(self.get(path + "/snapshot", self.member()).json["editable"])
+
+    def test_website_keeps_large_directories_and_repeated_playlist_entries(self):
+        # The JSON collection pages stop at 100. The editor needs every entry.
+        keys = [f"local-{index:032x}" for index in range(101)]
+        with self.app.app_context(), database() as db:
+            db.executemany("INSERT INTO playlists (id, source, owner_id, title) VALUES (?, 'local', 1, ?)",
+                           [(key, f"List {index}") for index, key in enumerate(keys)])
+            db.executemany("INSERT INTO playlist_items (playlist_id, video_id, position) VALUES (?, ?, ?)",
+                           [(keys[0], VIDEO, index) for index in range(105)])
+        login(self.browser, "owner")
+        directory = self.browser.get("/playlist")
+        self.assertEqual(directory.text.count('class="list-card"'), len(keys))
+        data = page_data(self.browser.get("/playlist?p=" + keys[0]), "playlist")
+        self.assertEqual(len(data["videos"]), 105)
+        self.assertEqual(len(set(data["source_order"])), 105)
+        self.assertEqual(data["source_order"], [item["entry_id"] for item in data["videos"]])
 
     def test_personal_lists_queue_and_availability(self):
         self.send("/playlists", {"title": "Mine", "video_id": VIDEO})

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createWatchHistory } from '../src/static/history.js';
-import { trackReplays } from '../src/static/replays.js';
+import { createWatchHistory } from '../website/static/history.js';
+import { trackReplays } from '../website/static/replays.js';
 
 function player(values = {}) {
   const video = Object.assign(new EventTarget(), {duration:120, currentTime:0, paused:true});

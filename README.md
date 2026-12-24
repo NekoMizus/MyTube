@@ -22,9 +22,11 @@ npm ci --ignore-scripts
 python app.py
 ```
 
-To serve only the API, use `python -m flask --app app:create_api_app run`
-in place of the last command. Follow the [first-party sign-in guide](docs/api.md#sign-in-from-a-trusted-frontend)
-to set up an account without the website.
+`python app.py` starts the website on port 5000 and the API on port 5001.
+To start them separately, use `python -m backend.app` and
+`python -m website.app` in separate terminals. The website can also use
+a remote API. See [running the services separately](docs/deployment.md)
+for smaller installs and upgrades.
 
 Open [Home](http://127.0.0.1:5000/) locally and create the first account.
 It is the only admin, and its credentials are locked. Save the password
@@ -39,12 +41,13 @@ when available. Captions and comments are optional. Later visits reuse
 the files under `src/videos/` by default. Open [/watch](http://127.0.0.1:5000/watch)
 to play the first local video.
 
-Keep the development server local. Accounts, videos and generated files
+Keep the development servers local. Accounts, videos and generated files
 stay out of Git.
 
 ## Guides
 
 - [Accounts, signup modes and permissions](docs/accounts.md)
+- [Installation, service configuration and upgrades](docs/deployment.md)
 - [API, app tokens and alternative clients](docs/api.md)
 - [Channels, search, browser history and player controls](docs/browsing.md)
 - [Playlists](docs/playlists.md)

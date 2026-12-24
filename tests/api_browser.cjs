@@ -42,6 +42,10 @@ async function checkMember(browser, invite) {
   await member.fill('[name=confirm]', 'changed password 123');
   await save(member, '#change-password .primary', '/me/password');
   await member.waitForSelector('text=Password changed.');
+  assert.equal(member.url(), root + '/login');
+  await member.fill('[name=username]', 'guest');
+  await member.fill('[name=password]', 'changed password 123');
+  await save(member, '.auth .primary', '/auth/login', 200);
   await member.goto(root + '/settings/delete');
   await member.fill('[name=current]', 'changed password 123');
   await member.check('[name=confirm]');

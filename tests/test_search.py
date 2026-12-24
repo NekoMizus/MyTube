@@ -1,6 +1,6 @@
 from unittest.mock import patch
 
-from src.accounts import database
+from backend.accounts import database
 from support import SignedInTest, post, signup
 from test_channels import CHANNEL, page_data
 
@@ -8,12 +8,12 @@ from test_channels import CHANNEL, page_data
 class SearchTest(SignedInTest):
     def member(self):
         post(self.client, "/settings/signups", signup="open", category=1)
-        member = self.app.test_client()
+        member = self.web.test_client()
         signup(member, "viewer", "open")
         return member
 
-    @patch("src.search.youtube_search")
-    @patch("src.search.nico_search")
+    @patch("backend.search.youtube_search")
+    @patch("backend.search.nico_search")
     def test_page_only_reads_matching_local_listings(self, nico, youtube):
         with self.app.app_context(), database() as db:
             db.executemany("""
@@ -64,8 +64,8 @@ class SearchTest(SignedInTest):
             self.assertEqual('id="tab-local"' in page, layout == "tabbed")
             self.assertIn('data-layout="side-by-side"', self.client.get("/?q=music").text)
 
-    @patch("src.search.youtube_search")
-    @patch("src.search.nico_search")
+    @patch("backend.search.youtube_search")
+    @patch("backend.search.nico_search")
     def test_source_validation_and_access(self, nico, youtube):
         member = self.member()
         url = "/search/youtube"
@@ -80,8 +80,8 @@ class SearchTest(SignedInTest):
         nico.assert_not_called()
         youtube.assert_not_called()
 
-    @patch("src.search.nico_search")
-    @patch("src.search.YoutubeDL")
+    @patch("backend.search.nico_search")
+    @patch("backend.search.YoutubeDL")
     def test_youtube_uses_flat_results_and_local_watch_links(self, ydl, nico):
         extract = ydl.return_value.__enter__.return_value.extract_info
         item = {"id": "1" * 11, "title": "First", "channel": "Artist", "channel_id": CHANNEL,
@@ -101,8 +101,8 @@ class SearchTest(SignedInTest):
         with self.app.app_context():
             self.assertEqual(database().execute("SELECT count(*) FROM videos").fetchone()[0], 0)
 
-    @patch("src.search.youtube_search")
-    @patch("src.nico_channels.api")
+    @patch("backend.search.youtube_search")
+    @patch("backend.nico_channels.api")
     def test_nico_listings_and_retryable_failure(self, api, youtube):
         item = {"id": "sm9", "title": "雪", "count": {"view": 18}, "owner": {"name": "雪だるま", "id": "42",
                 "type": "user"}, "thumbnail": {"nHdUrl": "https://untrusted.example/secret"}}
@@ -125,8 +125,8 @@ class SearchTest(SignedInTest):
         self.assertEqual(post(self.client, url, q="雪").json["videos"], [])
         youtube.assert_not_called()
 
-    @patch("src.search.youtube_js")
-    @patch("src.search.YoutubeDL")
+    @patch("backend.search.youtube_js")
+    @patch("backend.search.YoutubeDL")
     def test_preferred_reader_falls_back_and_reuses_downloads(self, ydl, node):
         key = "1" * 11
         with self.app.app_context(), database() as db:

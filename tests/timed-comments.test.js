@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { firstVisible, proseTokens, timedComments } from '../src/static/timed-comments.js';
+import { firstVisible, proseTokens, timedComments } from '../website/static/timed-comments.js';
 
 const cues = (...texts) => Array.from(timedComments(texts.map(text => ({text}))));
 

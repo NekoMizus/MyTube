@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { browserData } from '../src/static/storage.js';
+import { browserData } from '../website/static/storage.js';
 
 const values = new Map([
   ['mytube:history', '["one"]'],

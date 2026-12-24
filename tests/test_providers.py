@@ -15,9 +15,9 @@ class ProviderTest(SignedInTest):
         self.url = f"/watch/{self.key}/metadata"
         self.admin = "/settings/sources"
 
-    @patch("src.download.fetch_image", return_value=("image/jpeg", b"poster"))
-    @patch("src.download.youtube_js")
-    @patch("src.download.extract")
+    @patch("backend.download.fetch_image", return_value=("image/jpeg", b"poster"))
+    @patch("backend.download.youtube_js")
+    @patch("backend.download.extract")
     def test_primary_and_backup(self, dlp, node, image):
         dlp.side_effect = OSError("unavailable")
         node.return_value = self.info
@@ -44,9 +44,9 @@ class ProviderTest(SignedInTest):
         self.assertEqual(post(self.client, self.url).status_code, 204)
         self.assertEqual(page_data(self.client.get("/watch"), "watch")["video"]["title"], "Fallback")
 
-    @patch("src.channels.fetch_image", return_value=None)
-    @patch("src.channels.youtube_js")
-    @patch("src.channels.extract_channel", side_effect=ValueError)
+    @patch("backend.channels.fetch_image", return_value=None)
+    @patch("backend.channels.youtube_js")
+    @patch("backend.channels.extract_channel", side_effect=ValueError)
     def test_channel_fallback_and_admin_protection(self, dlp, node, fetch):
         node.return_value = playlist(entry())
         self.assertEqual(post(self.client, "/channels", channel="@example").status_code, 200)
@@ -55,12 +55,12 @@ class ProviderTest(SignedInTest):
         self.assertIn("yt-dlp metadata fallback", self.client.get("/settings/logs").text)
         self.assertEqual(post(self.client, self.admin, provider="unsupported").status_code, 400)
         post(self.client, "/settings/signups", signup="open", category=1)
-        member = self.app.test_client()
+        member = self.web.test_client()
         signup(member, "viewer", "open")
         self.assertEqual(post(member, self.admin, provider="youtube-js").status_code, 403)
 
     def test_yt_dlp_watch_suggestions_from_compact_cards(self):
-        from src.youtube import YoutubeDL, YoutubeTabIE, suggestions
+        from backend.youtube import YoutubeDL, YoutubeTabIE, suggestions
 
         owner = {"browseId": "UC" + "a" * 22, "canonicalBaseUrl": "/@artist"}
         avatar = {"commandContext": {"onTap": {"innertubeCommand": {"browseEndpoint": owner}}}}

@@ -1,21 +1,19 @@
 from functools import cached_property
 from unittest.mock import patch
 
-from app import create_api_app, create_app
-from src.accounts import database, digest
-from src.api.common import media_signer
+from backend.app import create_api_app
+from backend.accounts import database, digest
+from backend.api.common import media_signer
 from support import AppTest, PASSWORD, credentials, csrf, login
 
 ROOT = "/api/v1"
 
 
 class SessionTest(AppTest):
-    factory = staticmethod(create_api_app)
-
     @cached_property
     def browser(self):
         """Only mixed-client tests need the website. Both servers use the same disposable library."""
-        return create_app({**self.app.config, "API_ONLY": False}).test_client()
+        return self.web.test_client()
 
     def setUp(self):
         super().setUp()
@@ -62,7 +60,8 @@ class IdentityTest(SessionTest):
         devices = self.get("/me/sessions").json["items"]
         self.assertEqual(len(devices), 3)
         self.assertTrue(devices[0]["current"])
-        self.assertEqual(devices[1]["kind"], "browser")
+        self.assertEqual(devices[1]["kind"], "app")
+        self.assertEqual(devices[1]["name"], "MyTube website")
         self.assertEqual(devices[2]["kind"], "app")
         self.assertEqual(devices[2]["name"], name)
         self.assertEqual(set(devices[2]), {"id", "name", "kind", "created", "expires", "current"})
@@ -140,7 +139,9 @@ class IdentityTest(SessionTest):
         data = {"current": PASSWORD, "password": "new password 123", "confirm": "new password 123"}
         changed = self.browser.put(ROOT + "/me/password", json=data, headers={"X-CSRF-Token": old})
         self.assertEqual(changed.status_code, 204)
-        self.assertNotEqual(csrf(self.browser), old)
+        self.assertEqual(self.browser.get("/settings").status_code, 302)
+        self.assertNotEqual(csrf(self.browser, "/login"), old)
+        self.assertEqual(login(self.browser, "browser", data["password"]).status_code, 302)
         self.assertEqual(self.get("/me", mobile).status_code, 401)
         self.assertEqual(self.browser.get("/settings").status_code, 200)
 
@@ -271,7 +272,7 @@ class IdentityTest(SessionTest):
             db.execute("INSERT INTO invites(digest) VALUES (?)", (digest("invite"),))
         self.assertEqual(self.send("/auth/signup", dict(data, username="other")).status_code, 400)
         self.assertEqual(self.get("/me", self.register("other", "invite", invite="invite")).status_code, 200)
-        with patch("src.api.identity.accept_attempt", return_value=False):
+        with patch("backend.api.identity.accept_attempt", return_value=False):
             response = self.login("owner")
             self.assertEqual(response.status_code, 429)
             self.assertEqual(response.headers["Retry-After"], "60")

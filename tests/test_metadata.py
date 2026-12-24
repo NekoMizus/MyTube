@@ -54,7 +54,7 @@ class MetadataTest(SignedInTest):
         self.assertEqual(self.base.with_suffix(".mp4").read_bytes(), b"movie")
         self.assertNotIn(b"private-url", self.db_path.read_bytes())
 
-    @patch("src.download.extract")
+    @patch("backend.download.extract")
     def test_comment_refresh_adds_and_updates_without_losing_omitted_rows(self, extract):
         self.client.get("/watch")
         records = [{"id": "y", "text": "Edited"}, {"id": "z", "text": "New"}, {"id": "z", "text": "Duplicate"}]
@@ -73,7 +73,7 @@ class MetadataTest(SignedInTest):
         self.assertEqual(len(current["video"]["versions"]), 1)
         self.assertEqual(self.base.with_suffix(".mp4").read_bytes(), b"movie")
 
-    @patch("src.download.extract")
+    @patch("backend.download.extract")
     def test_missing_fields_survive_partial_refresh_and_explicit_empty_description_is_saved(self, extract):
         self.client.get("/watch")
         raw = {"title": "New title", "view_count": 4}

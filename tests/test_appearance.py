@@ -1,6 +1,6 @@
-from app import create_app
-from src.auth import MAX_CSS_LENGTH
-from support import SignedInTest, login, post, signup
+from backend.app import create_api_app
+from backend.auth import MAX_CSS_LENGTH
+from support import SignedInTest, login, post, signup, website_for
 
 
 class AppearanceTest(SignedInTest):
@@ -12,7 +12,7 @@ class AppearanceTest(SignedInTest):
     def setUp(self):
         super().setUp()
         post(self.client, "/settings/signups", signup="open", category=1)
-        self.member = self.app.test_client()
+        self.member = self.web.test_client()
         signup(self.member, "viewer", "open")
 
     def override(self, value, category=1):
@@ -55,7 +55,7 @@ class AppearanceTest(SignedInTest):
         self.assertEqual(self.client.get(self.sheet + "?user_id=2").text, "")
         self.assertNotIn(self.css, self.client.get(self.editor).text)
         self.assertNotIn(self.css, self.client.get("/settings/logs").text)
-        self.assertEqual(self.app.test_client().get(self.sheet).status_code, 401)
+        self.assertEqual(self.web.test_client().get(self.sheet).status_code, 401)
 
     def test_save_validation_restart_and_reset(self):
         css = "/*" + "★" * (MAX_CSS_LENGTH - 4) + "*/"
@@ -66,7 +66,7 @@ class AppearanceTest(SignedInTest):
             self.assertIn('role="alert"', post(self.member, self.editor, css=invalid).text)
         self.assertEqual(self.member.get(self.sheet).text, css)
         post(self.member, self.editor, css=self.css)
-        other = create_app(self.app.config.copy()).test_client()
+        other = website_for(create_api_app(self.app.config.copy())).test_client()
         login(other, "viewer")
         self.assertEqual(other.get(self.sheet).text, self.css)
         self.assertEqual(post(other, self.editor, css=" \r\n").status_code, 302)

@@ -8,14 +8,14 @@ from test_channels import CHANNEL, entry, page_data
 class PlaylistTest(SignedInTest):
     def setUp(self):
         super().setUp()
-        ydl = patch("src.playlists.YoutubeDL")
+        ydl = patch("backend.playlists.YoutubeDL")
         self.ydl = ydl.start()
         self.addCleanup(ydl.stop)
         self.extract = self.ydl.return_value.__enter__.return_value.extract_info
         self.result = {"id": "PL123", "title": "Songs", "description": "Listen", "channel": "Me",
                        "entries": [entry(title="First"), entry("22222222222", "Second"), entry(title="First")]}
         self.extract.return_value = self.result
-        images = patch("src.channels.fetch_image", return_value=("image/jpeg", b"thumbnail"))
+        images = patch("backend.channels.fetch_image", return_value=("image/jpeg", b"thumbnail"))
         self.image = images.start()
         self.addCleanup(images.stop)
         self.url = "/playlist/ytPL123/"
@@ -89,7 +89,7 @@ class PlaylistTest(SignedInTest):
         self.assertFalse(preview["has_info"])
         self.assertEqual(preview["sources"], [])
         post(self.client, "/settings/signups", signup="open", category=1)
-        member = self.app.test_client()
+        member = self.web.test_client()
         signup(member, "viewer", "open")
         self.assertEqual(member.get(url).status_code, 403)
         self.assertEqual(member.get(url + "&player=1", headers={"Accept": "application/json"}).status_code, 403)
@@ -118,7 +118,7 @@ class PlaylistTest(SignedInTest):
         self.discover()
         post(self.client, "/settings/signups", signup="open", category=1)
         post(self.client, "/settings/categories/1", name="Members", watch="on", download="on")
-        member = self.app.test_client()
+        member = self.web.test_client()
         signup(member, "viewer", "open")
         original = [v["entry_id"] for v in self.items()]
         reorder = [original[1], original[2], original[0]]
@@ -212,7 +212,7 @@ class PlaylistTest(SignedInTest):
     def test_local_playlist_creation_editing_and_permissions(self):
         self.discover()
         post(self.client, "/settings/signups", signup="open", category=1)
-        alice, bob = self.app.test_client(), self.app.test_client()
+        alice, bob = self.web.test_client(), self.web.test_client()
         signup(alice, "alice", "open")
         signup(bob, "bob", "open")
         post(alice, "/playlists/new", title="Can't add remote video", video_id="11111111111")

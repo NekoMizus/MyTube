@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createSearchHistory, createWatchHistory } from '../src/static/history.js';
-import { accountPrefix, removeReplays } from '../src/static/storage.js';
+import { createSearchHistory, createWatchHistory } from '../website/static/history.js';
+import { accountPrefix, removeReplays } from '../website/static/storage.js';
 
 function account(values = {}) {
   return {
