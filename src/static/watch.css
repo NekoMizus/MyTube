@@ -66,7 +66,7 @@ header>.header-group:first-child {min-width:186px}
 .upload-link {position:relative}
 .upload-link.new::before {content:"";position:absolute;left:0;width:7px;height:7px;border-radius:50%;background:var(--link)}
 .upload-link .secondary {display:block}
-.upload-link .thumb {width:28%;overflow:hidden}
+.upload-link .thumb {width:28%;display:grid;place-items:center}
 .upload-link strong {font-weight:500;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .upload-link .notification-text {flex:1;min-width:0}
 #create {padding:0 16px 0 12px;gap:6px}
@@ -142,9 +142,23 @@ h1 {margin:12px 0 10px;overflow-wrap:anywhere}
 .recommendation .vertical {width:21px;height:21px}
 .thumb {width:45%;max-width:180px;flex:none;aspect-ratio:16/9;position:relative;border-radius:9px;overflow:hidden;background:#242424}
 .thumb img {width:100%;height:100%;object-fit:cover}
+.availability {
+  display:grid;place-items:center;position:absolute;top:8px;left:8px;z-index:1;
+  color:#fff;background:#000c;padding:4px;border-radius:6px;
+}
+.availability .icon {width:20px;height:20px;stroke-width:2}
+.availability[data-state=failed] {color:#ff7272;background:#180000e6}
+.availability[data-state=running] .icon {stroke-width:2.5}
+@media (prefers-reduced-motion:no-preference) {
+  .availability[data-state=running] .icon {animation:download-spin 1s linear infinite}
+}
+@keyframes download-spin {to {transform:rotate(360deg)}}
+:is(.recommendation,.list-link,.upload-link,.result-list) .availability {top:4px;left:4px;padding:3px;border-radius:5px}
+:is(.recommendation,.list-link,.upload-link,.result-list) .availability .icon {width:18px;height:18px}
 .hover-preview {position:absolute;inset:0;background:#000;pointer-events:none}
 .hover-preview video {display:block;width:100%;height:100%;object-fit:contain}
 .hover-preview .icon {position:absolute;top:6px;left:6px;color:white;background:#000b;padding:4px;border-radius:50%}
+.thumb:has(.availability) .hover-preview .icon {left:42px;top:8px}
 .preview-progress {position:absolute;bottom:0;left:0;height:3px;background:var(--accent)}
 .duration,.score-badge {position:absolute;bottom:4px;background:#000c;font-size:12px;line-height:17px;font-weight:500;padding:0 4px;color:#fff;border-radius:4px}
 .duration {right:4px}

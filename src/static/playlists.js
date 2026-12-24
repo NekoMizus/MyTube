@@ -1,5 +1,6 @@
 import { $, data, toast } from './ui.js';
 import { downloadJob } from './jobs.js';
+import { addAvailability } from './availability.js';
 
 $('#open-list')?.addEventListener('submit', event => {
   event.preventDefault();
@@ -76,6 +77,8 @@ if (order) {
     for (const row of all) row.classList.remove('dragging');
   }
   for (const row of all) {
+    const link = row.querySelector('.list-link');
+    addAvailability(records.get(Number(row.dataset.entry)), link.querySelector('.list-cover'), link);
     row.querySelector('.move-up').onclick = event => {
       if (!row.previousElementSibling) return;
       rows.insertBefore(row, row.previousElementSibling);

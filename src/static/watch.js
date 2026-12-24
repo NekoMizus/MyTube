@@ -1,5 +1,6 @@
 import { hasHidden, hideOptions, suggestions } from './discovery.js';
 import { addScore } from './score.js';
+import { addAvailability } from './availability.js';
 import { attachVideoLink } from './score-navigation.js';
 import { setupScoreDetails } from './score-details.js';
 import { $, data, feedSettings, info, el, icon, button, clock, compact, ago, menuItem, menu, modal, storage, shortcuts } from './ui.js';
@@ -163,6 +164,7 @@ function recommendation(item, refresh) {
   link.title = item.title;
   if (!item.is_short) attachVideoLink(item, link, thumbnail, goTo);
   addScore(item, thumbnail, link);
+  addAvailability(item, thumbnail, link);
   const actions = button('More options for ' + item.title,() => {
     menu(actions,menuItem('save',saved.includes(item.id) ? 'Remove from Watch later' : 'Save to Watch later',() => save(item)),
       menuItem('save','Save to playlist',() => addToPlaylist(item)), menuItem('share','Share',() => share({url:videoLink(item)})),

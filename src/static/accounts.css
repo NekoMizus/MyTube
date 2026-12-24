@@ -78,6 +78,10 @@ section h2 {margin-bottom:8px}
 .row>div,.profile>div {min-width:0}
 .row p,.row small,.modes small {margin-top:3px}
 .row select {width:154px;flex:none;height:40px;font-size:14px}
+.row #availability {width:190px;max-width:100%}
+#availability-hint {display:flex;flex-wrap:wrap;gap:4px 16px}
+#availability-hint span {display:inline-flex;align-items:center;gap:6px}
+#availability-hint .icon {width:18px;height:18px}
 .row.title-row {padding:0;margin-bottom:14px}
 .row.title-row h2 {margin:0}
 .row label,label.row {cursor:pointer}

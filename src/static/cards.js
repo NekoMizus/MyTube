@@ -1,4 +1,5 @@
 import { addScore } from './score.js';
+import { addAvailability } from './availability.js';
 import { attachVideoLink } from './score-navigation.js';
 import { hideOptions } from './discovery.js';
 import { el, icon, button, clock, compact, ago, menuItem, menu, storage, watchHistory } from './ui.js';
@@ -31,17 +32,17 @@ export function videoCard(item, saved, feed, render, sourceLabel) {
   const imageLink = el('a','cover',thumbnail);
   const url = videoLink(item);
   imageLink.href = (feed === 'search' ? searchLink(url) : url) + (item.is_short ? '' : '&play=1');
-  if (!item.local) imageLink.title = 'Download and watch ' + item.title;
   imageLink.tabIndex = -1;
   imageLink.ariaHidden = 'true';
   const title = el('a','title',item.title);
   title.href = imageLink.href;
-  title.title = imageLink.title || item.title;
+  title.title = item.title;
   if (!item.is_short) attachVideoLink(item, imageLink, thumbnail);
   if (feed === 'home') {
     if (!item.is_short) attachVideoLink(item, title);
     addScore(item, thumbnail, title);
   }
+  addAvailability(item, thumbnail, title);
   const author = el('a','author',item.channel);
   if (item.channel_is_verified) author.append(icon('verified'));
   const photo = el('a','',avatar(item));
@@ -59,7 +60,6 @@ export function videoCard(item, saved, feed, render, sourceLabel) {
   const counts = el('div','counts',stats.join(' • '));
   if (feed === 'search') {
     caption.append(counts,el('div','result-author',photo,author));
-    if (item.local) caption.append(el('span','downloaded',icon('check'),'Downloaded'));
   } else if (sourceLabel) {
     caption.append(el('div', 'upload-source', sourceLabel), counts);
   } else caption.append(author,counts);

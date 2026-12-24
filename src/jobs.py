@@ -12,6 +12,8 @@ from .events import record
 jobs = Blueprint("jobs", __name__)
 WINDOWS = {"hourly": "1 hour", "daily": "1 day", "weekly": "7 days", "monthly": "30 days"}
 ACTIVE = "state IN ('queued','running')"
+VISIBLE_JOB = """(:admin OR j.user_id = :uid OR EXISTS (
+    SELECT 1 FROM job_followers f WHERE f.job_id = j.id AND f.user_id = :uid))"""
 
 
 def init_jobs():
@@ -137,14 +139,37 @@ def status(job_id):
     return json.loads(job["result"]), job["status"]
 
 
+@jobs.get("/jobs/availability")
+def availability():
+    """Report watch requests visible in the viewer's queue without sending browsing lists."""
+    if "download" not in g.permissions:
+        abort(403)
+    rows = database().execute(f"""
+        WITH recent AS (
+            SELECT j.id FROM jobs j WHERE j.kind = 'watch' AND {VISIBLE_JOB}
+            ORDER BY j.id DESC LIMIT 100
+        )
+        SELECT json_extract(j.payload, '$.video_id') AS video_id, j.state, v.original
+        FROM jobs j LEFT JOIN videos v ON v.id = json_extract(j.payload, '$.video_id')
+        WHERE j.id IN (
+            SELECT id FROM recent UNION SELECT j.id FROM jobs j
+            WHERE j.kind = 'watch' AND {ACTIVE} AND {VISIBLE_JOB}
+        )
+        ORDER BY j.id
+    """, {"admin": g.admin, "uid": g.user["id"]})
+    # Newer attempts supersede failures. The file can arrive before metadata finishes.
+    states = {row["video_id"]: "downloaded" if row["original"] else row["state"]
+              for row in rows if row["video_id"]}
+    return {"user": g.user["id"], "videos": {k: v for k, v in states.items() if v != "done"}}
+
+
 @jobs.get("/settings/queue")
 def queue():
-    rows = database().execute("""
+    rows = database().execute(f"""
         SELECT j.id, j.kind, j.created, j.state, j.status, j.payload,
                CASE WHEN :admin OR j.user_id = :uid THEN u.username END AS username
         FROM jobs j LEFT JOIN users u ON j.user_id = u.id
-        WHERE :admin OR j.user_id = :uid OR EXISTS (
-            SELECT 1 FROM job_followers f WHERE f.job_id = j.id AND f.user_id = :uid)
+        WHERE {VISIBLE_JOB}
         ORDER BY j.id DESC LIMIT 100
     """, {"admin": g.admin, "uid": g.user["id"]})
     entries = []

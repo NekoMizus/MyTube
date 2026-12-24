@@ -35,6 +35,8 @@ class NotificationTest(SignedInTest):
         self.assertEqual(self.bell("1").json["unread"], 1)
         inbox = post(self.client, "/notifications/read").json
         video, = inbox["videos"]
+        self.assertEqual(video["id"], "22222222222")
+        self.assertFalse(video["local"])
         self.assertEqual(video["title"], "Edited")
         self.assertEqual(video["channel"], "Example")
         self.assertEqual(video["url"], "/watch?v=22222222222")

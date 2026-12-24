@@ -1,10 +1,12 @@
 import { $, info, toast } from './ui.js';
 import { rangeEditor, timestamp } from './range-editor.js';
 import { share } from './browse.js';
+import { addAvailability } from './availability.js';
 
 for (const row of document.querySelectorAll('#clips article')) {
   const open = row.querySelector('[data-share]');
   if (open) {
+    addAvailability({local:true}, row.querySelector('.thumb'), row.querySelector('a'));
     open.onclick = () => share({url:open.dataset.share});
     const times = row.querySelector('.clip-times');
     times.textContent = timestamp(times.dataset.start / 1000) + ' – ' + timestamp(times.dataset.end / 1000);

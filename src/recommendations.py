@@ -10,8 +10,8 @@ from .admin import admin
 from .catalog import CHANNEL_ID
 from .sources import VIDEO_ID
 from .telemetry import SENTIMENT, collect
-from .rules import (BASIC, MAX_PREVIEW_DELAY, OPTIONS, SCORE_DETAILS, TELEMETRY, effective, policy_rows, save_policy,
-                    save_preferences, saved_preferences)
+from .rules import (AVAILABILITY_MODES, BASIC, MAX_PREVIEW_DELAY, OPTIONS, SCORE_DETAILS, TELEMETRY, effective,
+                    policy_rows, save_policy, save_preferences, saved_preferences)
 
 recommendations = Blueprint("recommendations", __name__, url_prefix="/settings")
 
@@ -167,7 +167,8 @@ def preferences():
         SELECT rule, count(*) FROM signal_samples WHERE user_id = ? GROUP BY rule
     """, (g.user["id"],)))
     return render_template("recommendations.html", counts=counts, scope=personal(), limits=effective(values),
-                           preferences=values, score_details=SCORE_DETAILS, max_preview_delay=MAX_PREVIEW_DELAY,
+                           preferences=values, score_details=SCORE_DETAILS, availability_modes=AVAILABILITY_MODES,
+                           max_preview_delay=MAX_PREVIEW_DELAY,
                            options=OPTIONS, basic=BASIC, telemetry=TELEMETRY, blocked=[row for row in exclusions() if row["visible"]])
 
 
@@ -227,6 +228,8 @@ def scoring_settings(rules=None, *, watch=False):
 
 @recommendations.app_context_processor
 def feed_settings():
+    if request.endpoint in ("playlists.view", "playback.clips") and g.get("user"):
+        return {"recommendation_settings": {"availability": saved_preferences()["availability"]}}
     if request.endpoint not in ("home", "watch", "playback.shorts") or not g.get("user"):
         return {}
     values = saved_preferences()
@@ -236,6 +239,7 @@ def feed_settings():
         "infinite_scroll": bool(rules["infinite_scroll"]["value"]),
         "personal": any(row["scope"] == personal() for row in exclusions()),
         "score_detail": values["score_detail"],
+        "availability": values["availability"],
         "hover_previews": values["hover_previews"],
         "preview_delay_ms": values["preview_delay_ms"],
         "resume_previews": values["resume_previews"],

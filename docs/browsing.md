@@ -8,6 +8,17 @@ only metadata and related suggestions. Each video appears once. Opening a
 suggestion starts the normal download on the watch page. **Downloads** lists
 only videos with a local media file.
 
+By default, a cloud with a down arrow in the top left of a thumbnail means
+MyTube will download the video when you open it. A clock means queued, a
+spinning ring means downloading and a red warning means the last attempt
+failed. Open the video to retry. These states follow the active requests
+and 100 most recent video requests visible in your [queue](downloads.md#queue-and-limits).
+
+Under **Settings → Recommendations → Video availability indicators**, choose
+**Undownloaded only** (default), **Downloaded only**, **Both** or **Disabled**.
+Downloaded videos get a circled checkmark when enabled. Choose **Save preferences**
+to apply your choice across devices.
+
 [Infinite scroll](recommendations.md#infinite-scroll) loads the next page
 automatically. Turn it off in **Settings → Recommendations** to use page
 buttons instead.

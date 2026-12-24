@@ -48,12 +48,18 @@ class QueueTest(SignedInTest):
             self.assertEqual(result.status_code, 202)
             self.assertTrue(started.wait(2))
             try:
+                summary = "/jobs/availability"
+                self.assertEqual(self.other.get(summary).json, {"user": 3, "videos": {}})
                 self.assertEqual(self.other.get(result.location).status_code, 404)
                 self.assertEqual(self.request(self.other, background=True).location, result.location)
                 second = self.request(self.other, 2, True)
+                self.assertEqual(self.viewer.get(summary).json["videos"], {"00000000001": "running"})
+                self.assertEqual(self.other.get(summary).json["videos"],
+                                 {"00000000001": "running", "00000000002": "queued"})
                 self.assertEqual(self.other.get(second.location).status_code, 202)
                 post(self.client, "/settings/users/3", category=1, watch="allow",
                      download="deny", comments="deny")
+                self.assertEqual(self.other.get(summary).status_code, 403)
             finally:
                 release.set()
             self.assertEqual(self.finish(result.location).status_code, 204)
@@ -65,6 +71,28 @@ class QueueTest(SignedInTest):
         self.assertIn("Shared request", shared)
         self.assertIn("00000000001", shared)
         self.assertNotIn("alice", shared)
+
+    def test_availability_uses_latest_watch_attempt_and_actual_file(self):
+        def states():
+            return self.client.get("/jobs/availability").json["videos"]
+
+        with self.db:
+            self.db.executemany("INSERT INTO jobs (user_id, kind, payload, state) VALUES (2, ?, ?, ?)", [
+                ("watch", '{"video_id": "11111111111"}', "failed"),
+                ("thumbnail", '{"video_id": "22222222222"}', "failed"),
+                ("watch", '{"video_id": "33333333333"}', "done"),
+            ])
+        self.assertEqual(states(), {"11111111111": "failed"})
+        with self.db:
+            self.db.execute("""INSERT INTO jobs (user_id, kind, payload)
+                               VALUES (2, 'watch', '{"video_id": "11111111111"}')""")
+        self.assertEqual(states(), {"11111111111": "queued"})
+        with self.db:
+            self.db.execute("INSERT INTO videos (id, original) VALUES ('11111111111', 'original.webm')")
+        self.assertEqual(states(), {"11111111111": "downloaded"})
+        with self.db:
+            self.db.execute("UPDATE jobs SET state = 'failed' WHERE state = 'queued'")
+        self.assertEqual(states(), {"11111111111": "downloaded"})
 
     def test_limits_apply_across_sessions_to_groups_and_members(self):
         url = "/settings/limits"

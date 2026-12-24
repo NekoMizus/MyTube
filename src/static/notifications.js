@@ -1,4 +1,5 @@
 import { $, ago, el, icon, menuItem, modal, toast } from './ui.js';
+import { addAvailability } from './availability.js';
 
 const initial = JSON.parse($('#notification-data').textContent);
 let channels = new Set(initial.channels);
@@ -48,9 +49,11 @@ function uploadLink(item) {
   image.alt = '';
   image.loading = 'lazy';
   const thumb = el('span','thumb',image);
-  image.onerror = () => thumb.replaceWith(icon('play'));
+  image.onerror = () => image.replaceWith(icon('play'));
   if (item.thumbnail) image.src = item.thumbnail;
-  const link = el('a','menu-item upload-link',text,item.thumbnail ? thumb : icon('play'));
+  else image.replaceWith(icon('play'));
+  const link = el('a','menu-item upload-link',text,thumb);
+  addAvailability(item, thumb, link);
   link.href = item.url + '&play=1';
   if (item.unread) {
     link.classList.add('new');

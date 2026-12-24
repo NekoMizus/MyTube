@@ -81,7 +81,8 @@ def read_notifications():
         """ + VISIBLE_UPLOADS + " ORDER BY e.id DESC LIMIT 50", (uid, "download" in g.permissions)).fetchall()
         if rows:
             db.execute("UPDATE channel_bells SET seen = max(seen, ?) WHERE user_id = ?", (rows[0]["id"], uid))
-    videos = [{"url": url_for("watch", v=row["video_id"]), "title": row["title"] or row["video_id"],
+    videos = [{"id": row["video_id"], "local": bool(row["original"]),
+               "url": url_for("watch", v=row["video_id"]), "title": row["title"] or row["video_id"],
                "thumbnail": video_thumbnail(row["video_id"], row),
                "channel": row["channel"], "timestamp": row["timestamp"], "unread": bool(row["unread"])}
               for row in rows]

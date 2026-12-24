@@ -40,18 +40,12 @@
 .result-list .caption h2 {font-size:20px;font-weight:500;line-height:1.35}
 .result-list .result-author {display:flex;gap:8px;align-items:center;margin-top:14px}
 .result-list .result-author .avatar {width:26px;height:26px;font-size:13px}
-.result-list .downloaded {
-  display:inline-flex;align-items:center;gap:4px;margin-top:12px;color:var(--muted);
-  font-weight:500;background:var(--chip);padding:2px 6px;border-radius:4px;font-size:12px;
-}
-.result-list .downloaded .icon {width:14px;height:14px;margin:0}
 @container results (max-width:680px) {
   .result-list .video-card {gap:12px}
   .result-list .caption h2 {font-size:16px;margin-bottom:2px}
   .result-list .caption {font-size:12px}
   .result-list .result-author {margin-top:7px;gap:6px}
   .result-list .result-author .avatar {width:22px;height:22px;font-size:12px}
-  .result-list .downloaded {margin-top:6px;padding:0 5px;font-size:11px}
 }
 @container results (max-width:440px) {
   .result-list .video-card {gap:10px}

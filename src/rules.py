@@ -62,6 +62,7 @@ TELEMETRY = {
 RULES = OPTIONS | BASIC | TELEMETRY
 COMMENT_RULES = {"sentiment", "audience"}
 SCORE_DETAILS = ("low", "medium", "high")
+AVAILABILITY_MODES = ("undownloaded", "downloaded", "both", "disabled")
 PREVIEW_SETTINGS = ("hover_previews", "resume_previews")
 MAX_PREVIEW_DELAY = 60
 
@@ -123,6 +124,7 @@ def policy_for(uid, category, permissions):
 def saved_preferences():
     values = dict(database().execute("SELECT rule, points FROM rule_preferences WHERE user_id = ?", (g.user["id"],)))
     values["score_detail"] = SCORE_DETAILS[values.get("score_detail", 1)]
+    values["availability"] = AVAILABILITY_MODES[values.get("availability", 0)]
     values.setdefault("preview_delay_ms", 2000)
     for key in PREVIEW_SETTINGS:
         values[key] = bool(values.get(key, True))
@@ -243,3 +245,9 @@ def save_preferences(db, form):
             raise FormError("Choose Low, Medium or High for score details.")
         db.execute("INSERT OR REPLACE INTO rule_preferences VALUES (?, 'score_detail', ?)",
                    (uid, SCORE_DETAILS.index(detail)))
+    if "availability" in form:
+        mode = form["availability"]
+        if mode not in AVAILABILITY_MODES:
+            raise FormError("Choose a video availability indicator setting.")
+        db.execute("INSERT OR REPLACE INTO rule_preferences VALUES (?, 'availability', ?)",
+                   (uid, AVAILABILITY_MODES.index(mode)))

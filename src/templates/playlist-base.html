@@ -8,7 +8,7 @@
 {% macro artwork(src, count=none) %}
 <span class="list-cover">
   {% if src %}<img loading="lazy" src="{{ src }}" alt="">{% else %}{{ icon("save") }}{% endif %}
-  {% if count is not none %}<span>{{ icon("save") }}{{ count }} {{ "video" if count == 1 else "videos" }}</span>{% endif %}
+  {% if count is not none %}<span class="list-count">{{ icon("save") }}{{ count }} {{ "video" if count == 1 else "videos" }}</span>{% endif %}
 </span>
 {% endmacro %}
 {% macro local_form(current=none, video_id="") %}

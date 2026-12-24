@@ -168,6 +168,24 @@ class RecommendationTest(SignedInTest):
         post(self.client, account, enabled_infinite_scroll="inherit")
         self.assertIs(self.infinite_scroll(self.viewer), True)
 
+    def test_availability_is_personal_and_shared_by_thumbnail_views(self):
+        def mode(client, page="/"):
+            settings = page_data(client.get(page), "recommendation")
+            self.assertNotIn("availability", settings.get("weights", {}))
+            return settings["availability"]
+
+        self.assertEqual(mode(self.viewer), "undownloaded")
+        self.assertNotIn('name="availability"', self.client.get("/settings/algorithm").text)
+        for choice in ("downloaded", "undownloaded", "disabled", "both"):
+            post(self.viewer, self.settings, availability=choice)
+            self.assertIn(f'value="{choice}" selected', self.viewer.get(self.settings).text)
+            for page in ("/", "/?q=Piano", "/watch?v=11111111111", "/playlist", "/clips"):
+                self.assertEqual(mode(self.viewer, page), choice)
+        post(self.viewer, self.settings, availability="invalid")
+        post(self.viewer, self.settings, channel=9)
+        self.assertEqual(mode(self.viewer), "both")
+        self.assertEqual(mode(self.client), "undownloaded")
+
     def test_hover_previews_and_click_position_are_personal(self):
         def previews(client, page="/"):
             settings = page_data(client.get(page), "recommendation")
