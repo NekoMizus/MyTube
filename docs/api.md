@@ -352,8 +352,8 @@ when testing writes.
 
 The optional validator runs the API tests on disposable libraries.
 It checks the specification, examples, successful request bodies,
-JSON responses and errors. It requires a successful test for every
-documented operation.
+JSON responses and errors in both modes. Every documented operation
+must succeed on the API-only server.
 
 ```sh
 python -m pip install openapi-spec-validator jsonschema

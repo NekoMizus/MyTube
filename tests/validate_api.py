@@ -45,7 +45,8 @@ class Contract:
         operation = self.operations[key]
         status = response.status_code
         if status < 400:
-            self.pending.discard(key)
+            if sender.config["API_ONLY"]:
+                self.pending.discard(key)
             if "requestBody" in operation:
                 schema = operation["requestBody"]["content"]["application/json"]["schema"]
                 self.check(key, "request", request.get_json(), schema)
@@ -68,5 +69,5 @@ if __name__ == "__main__":
     if not result.wasSuccessful():
         raise SystemExit(1)
     if contract.pending:
-        raise SystemExit(f"Add successful requests for {sorted(contract.pending)}")
-    print(f"Checked {len(contract.operations)} operations and {contract.checked} JSON payloads.")
+        raise SystemExit(f"Add successful API-only requests for {sorted(contract.pending)}")
+    print(f"Checked {len(contract.operations)} standalone operations and {contract.checked} JSON payloads.")

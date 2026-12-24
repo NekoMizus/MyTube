@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 from app import create_api_app
 from src.accounts import database
+from src.library import sync_library
 from support import AppTest, credentials, csrf, login
 from test_api_sessions import ROOT, SessionTest
 from test_channels import page_data
@@ -65,11 +66,11 @@ class ViewsTest(SessionTest):
             "is_short": True, "duration": 30, "formats": [{"url": "private"}],
         }))
         base.with_suffix(".comments.json").write_text('[{"id":"1","text":"hello"}]')
-        self.backend = create_api_app(self.app.config.copy())
-        self.remote = self.backend.test_client(use_cookies=False)
+        with self.app.app_context():
+            sync_library()
 
     def test_backend_has_no_website_or_cookie_access(self):
-        for rule in self.backend.url_map.iter_rules():
+        for rule in self.app.url_map.iter_rules():
             self.assertTrue(rule.rule.startswith(ROOT + "/"), rule)
         for path in ("/", "/login", "/watch", "/settings", "/api/docs", "/static/ui.js", "/playlist"):
             result = self.remote.get(path)
@@ -77,18 +78,18 @@ class ViewsTest(SessionTest):
             self.assertTrue(result.is_json)
         api_spec = self.get("/openapi.json", {})
         self.assertEqual(api_spec.status_code, 200)
-        self.assertEqual(api_spec.json, self.client.get(ROOT + "/openapi.json").json)
-        login(self.client, "owner")
-        same = self.backend.test_client()
-        token = csrf(self.client)
-        same.set_cookie("mytube", self.client.get_cookie("mytube").value)
+        self.assertEqual(api_spec.json, self.browser.get(ROOT + "/openapi.json").json)
+        login(self.browser, "owner")
+        same = self.app.test_client()
+        token = csrf(self.browser)
+        same.set_cookie("mytube", self.browser.get_cookie("mytube").value)
         self.assertEqual(same.get(ROOT + "/me", headers={"X-CSRF-Token": token}).status_code, 401)
         browser_login = same.post(ROOT + "/auth/login", headers={"X-CSRF-Token": token},
                                   json={"username": "owner", "password": "test password 123"})
         self.assertEqual(browser_login.status_code, 403)
         self.assertNotIn("Set-Cookie", browser_login.headers)
-        self.assertEqual(self.client.get("/").status_code, 200)
-        self.assertEqual(self.client.get("/api/docs").status_code, 200)
+        self.assertEqual(self.browser.get("/").status_code, 200)
+        self.assertEqual(self.browser.get("/api/docs").status_code, 200)
         self.assertEqual(self.login("owner").status_code, 200)
 
     def test_share_links_and_api_assets_respect_the_mount_point(self):
@@ -112,35 +113,40 @@ class ViewsTest(SessionTest):
                 return [normalize(item) for item in value]
             return value
 
-        login(self.client, "owner")
+        login(self.browser, "owner")
         for path, endpoint, name in (("/", "/home", "home"), ("/watch?v=" + VIDEO, WATCH, "watch"),
                                      ("/shorts/" + VIDEO, "/shorts?v=" + VIDEO, "home")):
             with self.subTest(path=path):
-                html = self.client.get(path)
+                html = self.browser.get(path)
                 snapshot = self.get(endpoint).json
                 self.assertEqual(snapshot["settings"], page_data(html, "recommendation"))
                 for key, value in page_data(html, name).items():
                     self.assertEqual(normalize(snapshot[key]), value, key)
 
     def test_website_can_keep_seeking_after_external_media_tickets_expire(self):
-        login(self.client, "owner")
-        headers = {"X-CSRF-Token": csrf(self.client)}
-        player = self.client.get(ROOT + WATCH + "?mode=player", headers=headers).json
+        with self.app.app_context(), database() as db:
+            db.execute("INSERT INTO chat_replay VALUES (?,5,0,'hello')", (VIDEO,))
+        login(self.browser, "owner")
+        headers = {"X-CSRF-Token": csrf(self.browser)}
+        chat = self.browser.get(ROOT + WATCH, headers=headers).json["chat_url"]
+        self.assertEqual(chat, ROOT + "/videos/" + VIDEO + "/chat")
+        self.assertEqual(self.browser.get(chat, headers=headers).json["items"][0]["text"], "hello")
+        player = self.browser.get(ROOT + WATCH + "?mode=player", headers=headers).json
         link = player["sources"][0]["url"]
-        self.assertEqual(link, page_data(self.client.get("/watch?v=" + VIDEO), "watch")["sources"][0]["url"])
-        preview = self.client.get(ROOT + "/videos", headers=headers).json["items"][0]["preview_url"]
+        self.assertEqual(link, page_data(self.browser.get("/watch?v=" + VIDEO), "watch")["sources"][0]["url"])
+        preview = self.browser.get(ROOT + "/videos", headers=headers).json["items"][0]["preview_url"]
         self.assertEqual(preview, "/media/" + VIDEO + "/preview")
-        signed = self.client.get(ROOT + WATCH, headers={**headers, **self.owner}).json["sources"][0]["url"]
-        guest = self.app.test_client(use_cookies=False)
+        signed = self.browser.get(ROOT + WATCH, headers={**headers, **self.owner}).json["sources"][0]["url"]
+        guest = self.browser.application.test_client(use_cookies=False)
         with patch("src.api.common.MEDIA_LIFETIME", -1):
-            self.assertEqual(self.client.get(signed).status_code, 401)
+            self.assertEqual(self.browser.get(signed).status_code, 401)
             for url in (link, preview):
                 self.assertEqual(guest.get(url).status_code, 401)
-                with self.client.get(url, headers={"Range": "bytes=1-3"}) as media:
+                with self.browser.get(url, headers={"Range": "bytes=1-3"}) as media:
                     self.assertEqual(media.status_code, 206)
                     self.assertEqual(media.data, b"ide")
-        self.assertEqual(self.client.post(ROOT + "/auth/logout", headers=headers).status_code, 204)
-        self.assertEqual(self.client.get(link).status_code, 401)
+        self.assertEqual(self.browser.post(ROOT + "/auth/logout", headers=headers).status_code, 204)
+        self.assertEqual(self.browser.get(link).status_code, 401)
 
     def test_complete_snapshots_and_signed_assets(self):
         self.assertEqual(self.get("/navigation").json["first"], VIDEO)
@@ -198,7 +204,7 @@ class ViewsTest(SessionTest):
     def test_personal_lists_queue_and_availability(self):
         self.send("/playlists", {"title": "Mine", "video_id": VIDEO})
         self.assertEqual(self.get("/me/playlists").json["playlists"][0]["title"], "Mine")
-        with patch.object(self.backend.extensions["downloads"], "start"):
+        with patch.object(self.app.extensions["downloads"], "start"):
             queued = self.send("/downloads", {"kind": "video", "video_id": "33333333333"})
             self.assertEqual(queued.status_code, 202)
             self.assertEqual(self.get("/jobs/availability").json["videos"], {"33333333333": "queued"})

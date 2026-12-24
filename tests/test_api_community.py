@@ -1,8 +1,8 @@
 import json
 
-from app import create_api_app
 from src.accounts import database
 from src.channels import save_uploads
+from src.library import sync_library
 from test_api_sessions import SessionTest
 from test_channels import CHANNEL, entry
 
@@ -21,7 +21,8 @@ class CommunityTest(SessionTest):
             base.with_suffix(".webm").write_bytes(b"video")
             base.with_suffix(".info.json").write_text(json.dumps({
                 "title": key, "channel_id": CHANNEL, "channel": "Studio", "duration": 12}))
-        self.remote = create_api_app(self.app.config.copy()).test_client(use_cookies=False)
+        with self.app.app_context():
+            sync_library()
 
     def test_clip_lifecycle_and_permissions(self):
         data = dict(video_id=VIDEO, name="Test", start_ms=0, end_ms=200)

@@ -2,6 +2,7 @@ import json
 import re
 from unittest.mock import patch
 
+from app import create_api_app
 from src.accounts import database, digest
 from support import PASSWORD, SignedInTest, credentials, post, signup
 from test_channels import CHANNEL, entry
@@ -14,7 +15,8 @@ PATH = "/videos/" + VIDEO
 class ApiTest(SignedInTest):
     def setUp(self):
         super().setUp()
-        self.remote = self.app.test_client(use_cookies=False)
+        self.backend = create_api_app(self.app.config.copy())
+        self.remote = self.backend.test_client(use_cookies=False)
         self.headers = self.issue(self.client)
 
     def issue(self, client, *scopes):
@@ -55,7 +57,8 @@ class ApiTest(SignedInTest):
         return self.remote.open(ROOT + path, method=method, headers=self.headers, json=data)
 
     def test_openapi_covers_routes_and_json_errors_are_isolated(self):
-        self.assertEqual(self.remote.get("/api/docs").status_code, 200)
+        guest = self.app.test_client(use_cookies=False)
+        self.assertEqual(guest.get("/api/docs").status_code, 200)
         spec = self.remote.get(ROOT + "/openapi.json").json
         self.assertEqual(spec["servers"], [{"url": ROOT}])
         self.assertEqual(self.remote.get(ROOT + "/info").json["api_version"], "v1")
@@ -73,8 +76,8 @@ class ApiTest(SignedInTest):
         self.assertEqual(response.status_code, 405)
         self.assertIn("GET", response.headers["Allow"])
         self.assertTrue(response.is_json)
-        self.assertFalse(self.remote.get("/missing").is_json)
-        self.assertEqual(self.remote.get("/watch").status_code, 302)
+        self.assertFalse(guest.get("/missing").is_json)
+        self.assertEqual(guest.get("/watch").status_code, 302)
 
     def test_tokens_never_use_session_fallback_or_authorize_website(self):
         token = self.headers["Authorization"].split()[1]
@@ -86,7 +89,8 @@ class ApiTest(SignedInTest):
         self.assertNotIn(token, post(self.client, "/settings/export").text)
         self.assertEqual(self.client.post("/settings/api", data={"name": "x"}).status_code, 403)
         self.assertEqual(post(self.client, "/settings/api", name="test", scope="admin").status_code, 403)
-        self.assertEqual(self.remote.get("/settings", headers=self.headers).status_code, 302)
+        guest = self.app.test_client(use_cookies=False)
+        self.assertEqual(guest.get("/settings", headers=self.headers).status_code, 302)
         for headers in ({}, {"Authorization": "Bearer bad"}):
             response = self.client.get(ROOT + "/me", headers=headers)
             self.assertEqual(response.status_code, 401)
@@ -272,7 +276,7 @@ class ApiTest(SignedInTest):
         self.assertTrue(self.send("/downloads", {"kind": "video", "video_id": VIDEO}).json["cached"])
         self.assertEqual(self.send("/downloads", {"kind": "youniverse"}).status_code, 400)
         self.assertEqual(self.send("/downloads", {"kind": "subtitles", "video_id": VIDEO, "language": "all"}).status_code, 400)
-        with patch.object(self.app.extensions["downloads"], "start"):
+        with patch.object(self.backend.extensions["downloads"], "start"):
             self.headers = self.issue(self.client, "downloads:write", "comments:read")
             for data in ({"kind": "channel", "channel": "@example"},
                          {"kind": "playlist", "playlist_id": "ytPL123"},
@@ -311,7 +315,7 @@ class ApiTest(SignedInTest):
         self.headers = self.issue(member, "downloads:write")
         with self.app.app_context(), database() as db:
             db.execute("INSERT INTO download_limits(user_id, hourly) VALUES (2, 1)")
-        queue = self.app.extensions["downloads"]
+        queue = self.backend.extensions["downloads"]
         data = {"kind": "video", "video_id": VIDEO}
         with patch("app.download", side_effect=OSError("private")), patch.object(queue, "start", side_effect=queue.drain):
             result = self.send("/downloads", data)
