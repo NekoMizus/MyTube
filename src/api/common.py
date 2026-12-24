@@ -25,6 +25,15 @@ def media_signer():
 
 
 def media_link(video_id, asset):
+    if "media_signer" not in g:
+        g.media_signer = media_signer()
+        # Only look up the public device ID once, and only on responses with media.
+        if "session" in g.scopes:
+            device = database().execute("SELECT id FROM session_devices WHERE digest = ?",
+                                        (g.session_digest,)).fetchone()
+            if not device:
+                abort(401)
+            g.token_id = f"device:{device[0]}"
     ticket = g.media_signer.dumps([g.token_id, video_id, asset])
     return url_for("api.media", video_id=video_id, asset=asset, ticket=ticket)
 
@@ -61,8 +70,27 @@ def session_access(key=None):
     load_account()
     if not g.user:
         abort(401)
-    g.token_id = g.session_digest.hex()
     g.scopes = available_scopes() | {"session"}
+
+
+def media_access():
+    try:
+        key, video, asset = media_signer().loads(request.args["ticket"], max_age=MEDIA_LIFETIME)
+    except (BadData, ValueError):
+        abort(401)
+    if video != request.view_args["video_id"] or asset != request.view_args["asset"]:
+        abort(401)
+    if isinstance(key, int):
+        app_token("id", key)
+    elif key.startswith("device:"):
+        device = database().execute("SELECT digest FROM session_devices WHERE id = ?",
+                                    (key.removeprefix("device:"),)).fetchone()
+        if not device:
+            abort(401)
+        session_access(device[0])
+    else:
+        # Honor unexpired one-hour links from before devices had public IDs.
+        session_access(bytes.fromhex(key))
 
 
 def website_session():
@@ -91,16 +119,7 @@ def authenticate():
         else:
             app_token("digest", digest(match[1]))
     elif request.endpoint == "api.media" and request.args.get("ticket"):
-        try:
-            key, video, asset = media_signer().loads(request.args["ticket"], max_age=MEDIA_LIFETIME)
-        except (BadData, ValueError):
-            abort(401)
-        if video != request.view_args["video_id"] or asset != request.view_args["asset"]:
-            abort(401)
-        if isinstance(key, str):
-            session_access(bytes.fromhex(key))
-        else:
-            app_token("id", key)
+        media_access()
     elif not current_app.config["API_ONLY"] and website_session():
         session_access()
     else:
@@ -114,7 +133,6 @@ def authenticate():
         require("library:read")
     if any(type(value) is int and value >= 2**63 for value in request.view_args.values()):
         abort(404)
-    g.media_signer = media_signer()
     g.media_link = media_link
 
 

@@ -1,6 +1,7 @@
 from unittest.mock import patch
 
 from src.accounts import database, digest
+from src.api.common import media_signer
 from support import AppTest, PASSWORD, credentials, csrf, login
 
 ROOT = "/api/v1"
@@ -164,10 +165,21 @@ class IdentityTest(SessionTest):
         (folder / "yt11111111111.webm").write_bytes(b"video")
         link = self.get("/videos/11111111111/playback").json["sources"][0]["url"]
         self.assertNotIn(token, link)
+        path, ticket = link.split("?ticket=")
+        device = self.get("/me/sessions").json["items"][0]
+        with self.app.app_context():
+            signer = media_signer()
+            key, video, asset = signer.loads(ticket)
+            self.assertEqual(key, f"device:{device['id']}")
+            old_link = path + "?ticket=" + signer.dumps([digest(token).hex(), video, asset])
+        self.assertLess(len(link), len(old_link))
+        with self.remote.get(old_link) as response:
+            self.assertEqual(response.data, b"video")
         with self.remote.get(link, headers={"Range": "bytes=0-1"}) as response:
             self.assertEqual(response.data, b"vi")
         self.assertEqual(self.send("/auth/logout").status_code, 204)
         self.assertEqual(self.remote.get(link).status_code, 401)
+        self.assertEqual(self.remote.get(old_link).status_code, 401)
         self.assertEqual(self.get("/me").status_code, 401)
         self.assertEqual(self.get("/me", self.owner).status_code, 200)
 
