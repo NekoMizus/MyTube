@@ -1,0 +1,80 @@
+const {chromium} = require('playwright');
+const assert = require('node:assert/strict');
+const [root, ui] = process.argv.slice(2);
+
+async function checkWidths(page) {
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({width, height:830});
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  }
+}
+
+async function run() {
+  const browser = await chromium.launch();
+  const errors = [];
+  try {
+    const settings = await browser.newPage();
+    settings.on('pageerror', error => errors.push(error.message));
+    settings.setDefaultTimeout(7000);
+    await settings.goto(root + '/login');
+    await settings.fill('input[name=username]', 'owner');
+    await settings.fill('input[name=password]', 'test password 123');
+    await settings.click('.auth .primary');
+    await settings.goto(root + '/settings/api');
+    await settings.fill('[name=origins]', ui);
+    await settings.getByText('Save origins').click();
+    await settings.fill('[name=name]', 'Library viewer');
+    for (const scope of ['downloads:write', 'search:remote', 'playlists:write']) {
+      await settings.check('[value="' + scope + '"]');
+    }
+    await settings.getByText('Create token').click();
+    const token = await settings.inputValue('#app-token');
+    await checkWidths(settings);
+
+    await settings.goto(root + '/api/docs');
+    await settings.fill('#token', token);
+    await settings.selectOption('#endpoint', {label:'GET /videos'});
+    await settings.click('form button');
+    await settings.waitForFunction(() => document.querySelector('pre').textContent.includes('My local demo'));
+    await checkWidths(settings);
+    await settings.selectOption('#endpoint', {label:'POST /playlists'});
+    await settings.click('form button');
+    await settings.waitForFunction(() => document.querySelector('output').textContent.startsWith('201'));
+
+    // A fresh context has no website cookies. Both origins must work independently.
+    const page = await browser.newPage();
+    page.setDefaultTimeout(7000);
+    page.on('pageerror', error => errors.push(error.message));
+    await page.route('https://**', route => route.abort());
+    await page.goto(ui);
+    await page.fill('#server', root);
+    await page.fill('#token', token);
+    await page.click('#connect button');
+    await page.getByText('My local demo').click();
+    await page.waitForFunction(() => document.querySelector('video').currentTime > 0.1);
+    await page.evaluate(() => {
+      document.querySelector('video').currentTime = 3;
+      document.querySelector('track').track.mode = 'showing';
+    });
+    await page.waitForFunction(() => document.querySelector('video').currentTime > 3.1 &&
+      document.querySelector('track').readyState === 2);
+    await checkWidths(page);
+    await page.fill('#query', 'local');
+    await page.click('#search button');
+    await page.waitForSelector('#videos button');
+    await page.selectOption('#provider', 'youtube');
+    await page.click('#search button');
+    await page.getByText('Remote demo').click();
+    await page.waitForFunction(() => document.querySelector('#player h1').textContent === 'Remote demo' &&
+      document.querySelector('video').currentTime > 0);
+    const url = await page.evaluate(() => document.querySelector('video').src);
+    await settings.goto(root + '/settings/api');
+    await settings.getByText('Revoke', {exact:true}).click();
+    await settings.waitForSelector('text=App access revoked');
+    assert.equal((await page.request.get(url)).status(), 401);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+}
+run().catch(error => { console.error(error); process.exitCode = 1; });

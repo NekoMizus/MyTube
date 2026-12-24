@@ -1,0 +1,128 @@
+"""Shared HTTP contract for the versioned API."""
+
+import re
+from http import HTTPStatus
+from itertools import islice
+
+from flask import Blueprint, abort, current_app, g, request, url_for
+from itsdangerous import BadData, URLSafeTimedSerializer
+
+from ..accounts import FormError, database, digest, load_account
+from .access import available_scopes
+
+api = Blueprint("api", __name__, url_prefix="/api")
+MEDIA_LIFETIME = 3600
+
+
+def require(scope):
+    if scope not in g.scopes:
+        abort(403)
+
+
+def media_signer():
+    return URLSafeTimedSerializer(current_app.secret_key, salt="mytube-media-v1")
+
+
+def media_link(video_id, asset):
+    ticket = g.media_signer.dumps([g.token_id, video_id, asset])
+    return url_for("api.media", video_id=video_id, asset=asset, ticket=ticket)
+
+
+@api.before_request
+def authenticate():
+    if request.method == "OPTIONS" or request.endpoint in ("api.docs", "api.specification", "api.info"):
+        return
+    auth = request.headers.get("Authorization")
+    if auth is not None:
+        match = re.fullmatch(r"Bearer (mt_[A-Za-z0-9_-]{43})", auth, re.I)
+        if not match:
+            abort(401)
+        selector, key = "digest", digest(match[1])
+    elif request.endpoint == "api.media" and request.args.get("ticket"):
+        try:
+            token_id, video, asset = media_signer().loads(request.args["ticket"], max_age=MEDIA_LIFETIME)
+        except (BadData, ValueError):
+            abort(401)
+        if video != request.view_args["video_id"] or asset != request.view_args["asset"]:
+            abort(401)
+        selector, key = "id", token_id
+    else:
+        abort(401)
+    token = database().execute(f"""
+        SELECT id, user_id, scopes FROM api_tokens WHERE {selector} = ?
+        AND (expires IS NULL OR expires > CURRENT_TIMESTAMP)
+    """, (key,)).fetchone()
+    if not token:
+        abort(401)
+    load_account(token_user=token["user_id"])
+    if not g.user:
+        abort(401)
+    g.token_id = token["id"]
+    g.scopes = available_scopes().intersection(token["scopes"].split())
+    require("library:read")
+    g.media_signer = media_signer()
+    g.media_link = media_link
+
+
+def cors(response):
+    if not request.path.startswith("/api/v1/"):
+        return response
+    response.vary.add("Origin")
+    origin = request.headers.get("Origin")
+    if origin and database().execute("SELECT 1 FROM api_origins WHERE origin = ?", (origin,)).fetchone():
+        response.headers.update({
+            "Access-Control-Allow-Origin": origin,
+            "Access-Control-Allow-Methods": "GET, HEAD, POST, PATCH, PUT, DELETE, OPTIONS",
+            "Access-Control-Allow-Headers": "Authorization, Content-Type, Range, If-Range",
+            "Access-Control-Expose-Headers": "Location, Retry-After, Content-Range, Accept-Ranges, ETag",
+        })
+    return response
+
+
+def error(status, message, code=None):
+    code = code or HTTPStatus(status).name.lower()
+    return {"error": {"code": code, "message": message}}, status
+
+
+@api.errorhandler(FormError)
+def invalid(exc):
+    return error(400, str(exc))
+
+
+def http_error(exc):
+    if not request.path.startswith("/api/"):
+        return exc
+    response = exc.get_response()
+    if exc.code == 401:
+        response.headers["WWW-Authenticate"] = "Bearer"
+    response.set_data(current_app.json.dumps(error(exc.code, exc.name)[0]))
+    response.mimetype = "application/json"
+    return response
+
+
+def body(*fields, required=()):
+    value = request.get_json()
+    if not isinstance(value, dict) or value.keys() - set(fields) or not set(required) <= value.keys():
+        abort(400)
+    # JSON may contain escaped, unpaired UTF-16 surrogates that SQLite cannot store.
+    if any(isinstance(v, str) and re.search(r"[\ud800-\udfff]", v) for v in value.values()):
+        abort(400)
+    return value
+
+
+def number(name, default, maximum, minimum=0):
+    value = request.args.get(name, str(default))
+    if not re.fullmatch("[0-9]{1,10}", value) or not minimum <= int(value) <= maximum:
+        abort(400)
+    return int(value)
+
+
+def bounds():
+    return number("limit", 24, 100, 1), number("offset", 0, 10_000_000)
+
+
+def page(items, transform=dict, *, sliced=False):
+    limit, offset = bounds()
+    rows = list(islice(items, 0 if sliced else offset, (0 if sliced else offset) + limit + 1))
+    return {"items": [transform(row) for row in rows[:limit]],
+            "pagination": {"limit": limit, "offset": offset, "more": len(rows) > limit}}

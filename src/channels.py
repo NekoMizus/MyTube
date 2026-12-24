@@ -8,7 +8,7 @@ from flask import Blueprint, Response, abort, g, request
 import requests
 from yt_dlp import YoutubeDL
 
-from .accounts import database, transaction
+from .accounts import FormError, database, transaction
 from .catalog import CHANNEL_ID, flag, number, save_listing_details, summary, text
 from .jobs import submit
 from . import nico_channels
@@ -292,14 +292,21 @@ def refresh(url, action, expected_id):
 def update(channel_id=None, action="add"):
     if "download" not in g.permissions:
         abort(403)
+    if channel_id is None and request.form.get("mode") in ("discover", "shorts"):
+        action = request.form["mode"]
+    try:
+        return request_channel(channel_id, action, request.form.get("channel", ""), submit)
+    except FormError as exc:
+        return {"error": str(exc)}, 400
+
+
+def request_channel(channel_id, action, value, queue):
     if channel_id is None:
-        if request.form.get("mode") in ("discover", "shorts"):
-            action = request.form["mode"]
-        url = channel_url(request.form.get("channel", ""))
+        url = channel_url(value)
         if action == "shorts" and not (url and url.startswith(YOUTUBE)):
-            return {"error": "Enter a YouTube channel URL, @handle or channel ID."}, 400
+            raise FormError("Enter a YouTube channel URL, @handle or channel ID.")
         if not url:
-            return {"error": "Enter a YouTube or Nico creator URL, @handle or channel ID."}, 400
+            raise FormError("Enter a YouTube or Nico creator URL, @handle or channel ID.")
         if url.startswith(YOUTUBE + "channel/"):
             channel_id = url.rsplit("/", 1)[1]
         elif url.startswith(nico_channels.NICO):
@@ -318,11 +325,15 @@ def update(channel_id=None, action="add"):
     if action == "discover" and (cached := cached_profile(url, channel_id)):
         return cached
     kind = "shorts" if action == "shorts" else "channel"
-    return submit(kind, url=url, action=action, expected_id=channel_id)
+    return queue(kind, url=url, action=action, expected_id=channel_id)
 
 
 @channels.get("/thumbnails/<key>")
 def thumbnail(key):
+    return cached_artwork(key)
+
+
+def cached_artwork(key):
     if "download" not in g.permissions and not database().execute("""
         SELECT 1 FROM videos WHERE original IS NOT NULL AND
             (id = :key OR channel_id = :channel OR channel_id IN (

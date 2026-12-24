@@ -87,3 +87,17 @@ CREATE TABLE IF NOT EXISTS events (
 );
 CREATE INDEX IF NOT EXISTS event_filter ON events(kind, id);
 CREATE INDEX IF NOT EXISTS event_actor ON events(user_id, id);
+
+CREATE TABLE IF NOT EXISTS api_tokens (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    digest BLOB NOT NULL UNIQUE,
+    scopes TEXT NOT NULL,
+    created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires TEXT
+);
+CREATE INDEX IF NOT EXISTS tokens_by_user ON api_tokens(user_id);
+CREATE TABLE IF NOT EXISTS api_origins (
+    origin TEXT PRIMARY KEY NOT NULL
+);

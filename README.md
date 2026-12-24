@@ -40,6 +40,7 @@ stay out of Git.
 ## Guides
 
 - [Accounts, signup modes and permissions](docs/accounts.md)
+- [API, app tokens and alternative clients](docs/api.md)
 - [Channels, search, browser history and player controls](docs/browsing.md)
 - [Playlists](docs/playlists.md)
 - [Recommendations and exclusions](docs/recommendations.md)

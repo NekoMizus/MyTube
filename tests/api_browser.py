@@ -1,0 +1,63 @@
+"""Optional Chromium check. See docs/api.md for dependencies and the command."""
+
+from contextlib import ExitStack, contextmanager
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import json
+from pathlib import Path
+import shutil
+import subprocess
+from threading import Thread
+import time
+from unittest.mock import patch
+
+from werkzeug.serving import make_server
+
+from src.library import index_download
+from support import SignedInTest
+
+
+@contextmanager
+def running(server):
+    thread = Thread(target=server.serve_forever)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_port}"
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
+
+
+def run():
+    case = SignedInTest()
+    with ExitStack() as stack:
+        stack.callback(case.doCleanups)
+        case.setUp()
+        fixture = case.root.parent / "demo.webm"
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=480x270:rate=15",
+                        "-t", "6", "-an", "-c:v", "libvpx", "-threads", "2", "-speed", "8", str(fixture)], check=True)
+
+        def write(folder):
+            folder.mkdir()
+            base = folder / folder.name
+            shutil.copyfile(fixture, base.with_suffix(".webm"))
+            base.with_suffix(".info.json").write_text(json.dumps({"title": "My local demo", "channel": "Test"}))
+            base.with_suffix(".en.vtt").write_text("WEBVTT\n\n00:00:00.000 --> 00:00:03.000\nHello!\n")
+
+        def download(folder):
+            time.sleep(0.4)
+            write(folder)
+            index_download(folder)
+
+        write(case.root / "yt11111111111")
+        stack.enter_context(patch("app.download", download))
+        stack.enter_context(patch("src.search.youtube_search", return_value=[{"id": "22222222222", "title": "Remote demo"}]))
+        handler = partial(SimpleHTTPRequestHandler, directory="examples/client")
+        ui = stack.enter_context(running(ThreadingHTTPServer(("127.0.0.1", 0), handler)))
+        api = stack.enter_context(running(make_server("127.0.0.1", 0, case.app, threaded=True)))
+        subprocess.run(["node", str(Path(__file__).with_suffix(".cjs")), api, ui], check=True, timeout=60)
+
+
+if __name__ == "__main__":
+    run()

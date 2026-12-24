@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>MyTube · Library viewer</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="client.js"></script>
+</head>
+<body>
+  <header>
+    <strong><span aria-hidden="true">▶</span> MyTube</strong>
+    <small>Library viewer</small>
+    <button hidden id="disconnect">Disconnect</button>
+  </header>
+  <main>
+    <form id="connect">
+      <h1>Open your library</h1>
+      <p>Use a token from MyTube’s API access settings. It stays in this tab until you disconnect or reload.</p>
+      <label>MyTube server<input type="url" id="server" value="http://127.0.0.1:5000" required></label>
+      <label>App token<input type="password" autocomplete="off" id="token" required></label>
+      <button>Connect</button>
+    </form>
+    <form hidden id="search">
+      <input type="search" id="query" aria-label="Search videos" placeholder="Search videos">
+      <select id="provider" aria-label="Source"><option value="">Library</option></select>
+      <button>Search</button>
+    </form>
+    <p role="status"></p>
+    <section hidden id="player">
+      <video controls crossorigin="anonymous" playsinline></video>
+      <h1></h1>
+    </section>
+    <div id="videos"></div>
+    <button hidden id="more">Load more</button>
+  </main>
+</body>
+</html>

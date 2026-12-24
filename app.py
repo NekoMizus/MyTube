@@ -3,22 +3,21 @@
 from pathlib import Path
 from urllib.parse import urlencode
 
-from flask import Flask, abort, g, redirect, render_template, request, send_from_directory, url_for
+from flask import Flask, abort, g, redirect, render_template, request, url_for
 
-from src.accounts import database, init_accounts, purge_expired_accounts, transaction
+from src.accounts import FormError, database, init_accounts, purge_expired_accounts, transaction
 from src.admin import admin
 from src.auth import auth
-from src.catalog import public_asset
+from src.api import init_api
 from src.channels import channels, refresh
-from src.download import (comments, download, thumbnail, thumbnail_cached, track, track_cached, valid_language,
-                          watch_cached)
+from src.download import comments, download, request_video, thumbnail, track
 from src.duplicates import report_channel, report_duplicate
 from src.events import log_request, record
 from src.jobs import DownloadQueue, init_jobs, submit
 from src.library import (canonical_id, first_video, home_data, index_download, init_library, library_choices,
-                         preview_filename, sidebar_data, sync_library, watch_data)
+                         sidebar_data, sync_library, watch_data)
 from src.notifications import init_notifications
-from src.playback import playback, shared_clip
+from src.playback import chat_messages, playback, serve_media, shared_clip
 from src.playlists import playback as playlist_playback, playlists, refresh_playlist
 from src.prepare import VIDEOS
 from src.recommendations import init_recommendations, scoring_settings
@@ -55,6 +54,7 @@ def create_app(config=None):
     app.register_blueprint(playlists)
     app.register_blueprint(playback)
     app.register_blueprint(search)
+    init_api(app)
     app.post("/duplicates")(report_duplicate)
     app.post("/duplicates/channels")(report_channel)
 
@@ -227,64 +227,30 @@ def create_app(config=None):
         if start is None or not 0 <= start < 2**31:
             abort(400)
         require_local_video(video_id)
-        # Bound each second separately so a busy moment doesn't cut off the rest of the page.
-        rows = database().execute("""
-            SELECT playback_time, substr(text, 1, 512) FROM (
-                SELECT *, row_number() OVER (
-                    PARTITION BY CAST(playback_time AS INTEGER) ORDER BY playback_time, position
-                ) AS ordinal
-                FROM chat_replay WHERE video_id = ? AND playback_time >= ? AND playback_time < ?
-            ) WHERE ordinal <= 64 ORDER BY playback_time, position
-        """, (video_id, start, start + 120))
+        rows = chat_messages(video_id, start)
         return {"user": g.user["id"], "messages": [tuple(row) for row in rows]}
 
     @app.post("/watch/download/<video_id>")
     def download_video(video_id):
         if "download" not in g.permissions or request.headers.get("X-MyTube") != "watch":
             abort(403)
-        if watch_cached(checked_folder(video_id)):
-            return "", 204
-        return submit("watch", video_id=video_id)
+        return request_video(video_id, "watch", "", submit) or ("", 204)
 
     @app.post("/watch/<video_id>/<asset>")
     def update_asset(video_id, asset):
         if "download" not in g.permissions:
             abort(403)
-        folder = checked_folder(video_id)
-        if asset == "metadata":
-            return submit("metadata", video_id=video_id, update=True)
-        if not database().execute("SELECT 1 FROM videos WHERE id = ?", (video_id,)).fetchone():
+        if asset == "watch":
             abort(404)
-        if asset == "comments":
-            if "comments" not in g.permissions:
-                abort(403)
-            return submit("comments", video_id=video_id)
-        if asset == "thumbnail":
-            if thumbnail_cached(video_id):
-                return "", 204
-            return submit("thumbnail", video_id=video_id)
-        if asset in ("subtitles", "dub"):
-            language = request.form.get("language", "").strip()
-            if not valid_language(language):
-                return {"error": "Use a language code such as en or pt-BR."}, 400
-            if track_cached(folder, asset, language):
-                index_download(folder)
-                return "", 204
-            return submit(asset, video_id=video_id, track_type=asset, language=language)
-        abort(404)
+        try:
+            return request_video(video_id, asset, request.form.get("language", "").strip(), submit) or ("", 204)
+        except FormError as exc:
+            return {"error": str(exc)}, 400
 
     @app.get("/media/<video_id>/preview")
     @app.get("/media/<video_id>/<filename>")
     def media(video_id, filename=None):
-        folder = checked_folder(video_id)
-        if filename is None:
-            filename = preview_filename(video_id)
-            if not filename:
-                abort(404)
-        asset = public_asset(folder.parent, video_id, filename)
-        if asset is None:
-            abort(404)
-        return send_from_directory(asset.parent, asset.name, conditional=True)
+        return serve_media(video_id, filename)
 
     return app
 

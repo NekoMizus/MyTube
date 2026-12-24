@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from threading import Lock
 
-from flask import current_app, url_for
+from flask import current_app, g, url_for
 
 from .accounts import database, transaction
 from .catalog import (AUDIO, CAPTIONS, COMMENT_FLAGS, QUALITY, SUMMARY, import_library,
@@ -57,7 +57,15 @@ def index_download(folder, info=None, *, comment_update=None):
 
 
 def media_url(video_id, filename):
+    if g.get("media_link"):
+        return g.media_link(video_id, filename)
     return url_for("media", video_id=video_id, filename=filename)
+
+
+def cached_image(key):
+    if g.get("media_link"):
+        return g.media_link(key, "artwork")
+    return url_for("channels.thumbnail", key=key)
 
 
 def preview_filename(video_id):
@@ -77,7 +85,7 @@ def preview_filename(video_id):
 
 def video_thumbnail(key, row):
     if row["cached_thumbnail"] and (not row["thumbnail"] or row["thumbnail"].endswith(".poster.webp")):
-        return url_for("channels.thumbnail", key=key)
+        return cached_image(key)
     if row["thumbnail"]:
         return media_url(key, row["thumbnail"])
     return remote_thumbnail(key) if key and not row["original"] else ""
@@ -107,7 +115,7 @@ def card(row, *, suggestion=False):
     if row["channel_follower_count"] is not None:
         item["channel_follower_count"] = row["channel_follower_count"]
     if row["cached_avatar"]:
-        item["avatar"] = url_for("channels.thumbnail", key=row["channel_id"])
+        item["avatar"] = cached_image(row["channel_id"])
     elif row["avatar"]:
         item["avatar"] = media_url(key, row["avatar"])
     if row["list_position"] is not None:
@@ -146,7 +154,8 @@ VISIBLE_CARDS = """
 """
 
 
-def library_cards(allow_download, *, matches=None):
+def library_cards(allow_download, *, matches=None, channel=None, provider=None, downloaded=None, short=None,
+                  limit=-1, offset=0):
     db = database()
     match = ""
     if matches:
@@ -157,14 +166,29 @@ def library_cards(allow_download, *, matches=None):
                 SELECT m.kept_id FROM video_merges m JOIN video_cards c ON c.id = m.source_id
                 WHERE matches_query(c.title, c.channel, c.topic, c.id, c.uploader_id)))
         """
+    filters = []
+    params = [allow_download]
+    if channel is not None:
+        filters.append("channel_id IN (SELECT id FROM channel_sources WHERE page_id = ?)")
+        params.append(channel)
+    if provider is not None:
+        filters.append("(id LIKE 'nv:%') = ?")
+        params.append(provider == "nico")
+    if downloaded is not None:
+        filters.append("(original IS NOT NULL) = ?")
+        params.append(downloaded)
+    if short is not None:
+        filters.append("coalesce(is_short, 0) = ?")
+        params.append(short)
+    conditions = "".join(" AND " + f for f in filters)
     return db.execute(f"""
         SELECT *, (SELECT is_short FROM videos WHERE id = library_pages.id) AS is_short
-        FROM library_pages WHERE ({VISIBLE_CARDS}) {match}
-        ORDER BY original IS NULL, list_position IS NOT NULL, list_position, id
-    """, (allow_download,))
+        FROM library_pages WHERE ({VISIBLE_CARDS}) {match} {conditions}
+        ORDER BY original IS NULL, list_position IS NOT NULL, list_position, id LIMIT ? OFFSET ?
+    """, (*params, limit, offset))
 
 
-def search_library(query, allow_download, offset=0):
+def search_library(query, allow_download, offset=0, size=24):
     """Filter before building cards. Keep downloads first, followed by locally stored listings."""
     sync_library()
     db = database()
@@ -174,7 +198,7 @@ def search_library(query, allow_download, offset=0):
         value = " ".join(filter(None, fields)).casefold()
         return all(word in value for word in words)
 
-    limit = offset + 24
+    limit = offset + size
 
     def candidates():
         for row in library_cards(allow_download, matches=matches):
@@ -250,9 +274,9 @@ def channel_profiles(allow_download, channel=None):
                            description=row["description"], listed=row["videos_updated"] is not None,
                            profile_loaded=bool(row["metadata_updated"]))
             if row["cached_banner"]:
-                profile["banner"] = url_for("channels.thumbnail", key="banner:" + row["id"])
+                profile["banner"] = cached_image("banner:" + row["id"])
         if row["cached_avatar"]:
-            profile["avatar"] = url_for("channels.thumbnail", key=row["id"])
+            profile["avatar"] = cached_image(row["id"])
         if row["id"] == row["page_id"]:
             channels[row["id"]] = profile
         else:
@@ -333,9 +357,11 @@ def first_video():
     return video_id
 
 
-def read_comments(video_id):
+def read_comments(video_id, limit=-1, offset=0):
     comments = []
-    for row in database().execute("SELECT * FROM comments WHERE video_id = ? ORDER BY position", (video_id,)):
+    for row in database().execute("""
+        SELECT * FROM comments WHERE video_id = ? ORDER BY position LIMIT ? OFFSET ?
+    """, (video_id, limit, offset)):
         comments.append({key: bool(row[key]) if key in COMMENT_FLAGS else row[key]
                          for key in row.keys() if key not in ("position", "video_id") and row[key] is not None})
     return comments
@@ -355,6 +381,12 @@ def watch_card(row):
     if row["tags"]:
         item["tags"] = json.loads(row["tags"])
     return item
+
+
+def chapters(video_id):
+    return [dict(row) for row in database().execute("""
+        SELECT title, start_time, end_time FROM chapters WHERE video_id = ? ORDER BY position
+    """, (video_id,))]
 
 
 def watch_data(video_id, *, allow_download, allow_comments, player_only=False, short=False):
@@ -397,9 +429,7 @@ def watch_data(video_id, *, allow_download, allow_comments, player_only=False, s
             alternate.pop("thumbnail", None)
             alternate.pop("avatar", None)
         data["alternates"].append(alternate)
-    current["chapters"] = [dict(chapter) for chapter in db.execute("""
-        SELECT title, start_time, end_time FROM chapters WHERE video_id = ? ORDER BY position
-    """, (video_id,))]
+    current["chapters"] = chapters(video_id)
     current["versions"] = []
     current["growth"] = []
     for version in db.execute("""

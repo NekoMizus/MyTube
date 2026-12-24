@@ -25,7 +25,7 @@ def csrf_token():
 
 @auth.before_app_request
 def authenticate():
-    if request.endpoint in (None, "static"):
+    if request.endpoint in (None, "static") or request.blueprint == "api":
         return
     load_account()
     if request.method == "POST":
@@ -140,6 +140,7 @@ def revoke_member_sessions(db, verified_hash):
     """, (uid, verified_hash, digest(session["sid"]))).fetchone():
         abort(409)
     db.execute("DELETE FROM sessions WHERE user_id = ?", (uid,))
+    db.execute("DELETE FROM api_tokens WHERE user_id = ?", (uid,))
 
 
 @auth.route("/settings", methods=["GET", "POST"])

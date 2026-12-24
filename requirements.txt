@@ -1,3 +1,4 @@
 flask
+itsdangerous
 requests
 yt-dlp[default]

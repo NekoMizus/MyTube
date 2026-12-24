@@ -96,16 +96,20 @@ def enqueue(db, uid, category, kind, params, *, daily=False):
     return job_id, False
 
 
-def submit(kind, **params):
+def request_job(kind, params):
     uid = g.user["id"]
     with transaction() as db:
         user = permitted(db, uid, kind)
         if not user:
             abort(403)
-        try:
-            job_id, existing = enqueue(db, uid, user["category_id"], kind, params)
-        except FormError as exc:
-            return {"error": str(exc)}, 429, {"Retry-After": "60"}
+        return enqueue(db, uid, user["category_id"], kind, params)
+
+
+def submit(kind, **params):
+    try:
+        job_id, existing = request_job(kind, params)
+    except FormError as exc:
+        return {"error": str(exc)}, 429, {"Retry-After": "60"}
     queue = current_app.extensions["bulk" if kind == "youniverse" else "downloads"]
     if existing or kind == "youniverse" or "respond-async" in request.headers.get("Prefer", ""):
         queue.start()

@@ -1,0 +1,195 @@
+# MyTube API v1
+
+Build a client against the same library, providers and download queue as the
+website. Start MyTube with the [setup guide](../README.md#setup). Existing
+installations get two new SQLite tables for tokens and browser origins at
+startup. No separate service or catalog copy is needed.
+
+- [API explorer](http://127.0.0.1:5000/api/docs) sends real requests to your server.
+- [OpenAPI 3.1](http://127.0.0.1:5000/api/v1/openapi.json) lists operations, parameters, bodies and responses.
+- [Example web client](../examples/client/) demonstrates browsing, search, downloads and playback.
+
+## Connect an app
+
+Sign in and open [Settings → API access](http://127.0.0.1:5000/settings/api).
+Enter an app name, optionally set an expiration in days, choose permissions
+and select **Create token**. Copy the token immediately. MyTube stores only
+its digest. Use a separate token for each trusted app.
+
+| Scope | What the app can do | Account permission |
+|---|---|---|
+| `library:read` (included) | Browse, search locally and play media | Watch videos |
+| `comments:read` | Read downloaded comments and chat | View comments |
+| `playlists:write` | Manage playlists and ordering | Watch videos |
+| `search:remote` | Search YouTube and Nico | Add videos |
+| `downloads:write` | Request downloads and view jobs | Add videos |
+
+All access requires **Watch videos**. Each request checks the current
+[account permissions](accounts.md#set-permissions). Use `GET /me` to read
+the account's video permissions and the token's effective `scopes`.
+A token for an admin can edit other users' local playlists or see other
+users' jobs when granted the relevant scope. Use a member account to limit
+access. Site administration and token management stay on the website.
+
+Use **Revoke** to disconnect an app. Password changes and scheduling account
+deletion revoke all tokens. Signing out of the website leaves apps connected.
+Revocation blocks subsequent requests, including new byte ranges. Files
+already received stay on the device.
+
+Send `Authorization: Bearer <token>` on requests to your server. Keep tokens
+out of URLs, shared code, browser storage and logs. Use HTTPS outside local
+development. Configure any reverse proxy to omit authorization headers and
+query strings from logs. Media links contain temporary credentials.
+
+### First request
+
+These examples use the default server. Change the host if needed. In Bash,
+read your token without putting it in shell history.
+
+```bash
+read -rsp 'MyTube token: ' MYTUBE_TOKEN
+export MYTUBE_TOKEN
+echo
+curl --fail-with-body -H "Authorization: Bearer $MYTUBE_TOKEN" \
+  'http://127.0.0.1:5000/api/v1/videos?downloaded=true&limit=5'
+```
+
+An empty library returns an empty `items` array. The API base is
+`/api/v1`. The explorer, specification and `GET /info` are public.
+Protected endpoints ignore website cookies. Send JSON for request bodies.
+
+This Python example uses the same environment variable and the project's
+`requests` dependency.
+
+```python
+import os
+import requests
+
+api = "http://127.0.0.1:5000/api/v1"
+headers = {"Authorization": "Bearer " + os.environ["MYTUBE_TOKEN"]}
+response = requests.get(api + "/search", params={"q": "demo"}, headers=headers, timeout=15)
+response.raise_for_status()
+for item in response.json()["items"]:
+    print(item["id"], item["title"], item["downloaded"])
+```
+
+### Run the standalone browser client
+
+1. As admin, open **Settings → API access → Browser access for all users**.
+   Add `http://127.0.0.1:8000` on its own line and save.
+2. In another terminal at the project root, run
+   `python -m http.server 8000 --bind 127.0.0.1 --directory examples/client`.
+3. Open [the viewer](http://127.0.0.1:8000), enter the MyTube server URL and
+   paste your token. Start with library access. Add remote search and
+   downloads to try finding and playing a new video.
+
+Cross-origin access starts disabled. Each entry must match the requesting
+site's scheme, host and port exactly. Use HTTPS except for loopback HTTP
+during development. Omit paths, trailing slashes and default ports.
+The browser allowlist applies to the API only. Native apps and scripts
+still authenticate with a token.
+
+A browser client can fetch playback details and give a signed URL directly
+to a video element.
+
+```js
+async function play(server, token, id, video) {
+  const path = '/api/v1/videos/' + encodeURIComponent(id) + '/playback';
+  const response = await fetch(new URL(path, server), {
+    credentials: 'omit', redirect: 'error',
+    headers: {Authorization: 'Bearer ' + token}
+  });
+  if (!response.ok) throw new Error((await response.json()).error.message);
+  const media = await response.json();
+  if (!media.sources.length) throw new Error('Download this video first.');
+  video.crossOrigin = 'anonymous';
+  video.src = new URL(media.sources[0].url, server);
+  await video.play();
+}
+```
+
+## Browse and play
+
+- `GET /videos` returns catalog entries, downloaded first. Filter with
+  `provider=youtube|nico`, `channel=ID`, `short=true|false` and
+  `downloaded=true|false`. Users without **Add videos** see local entries.
+  `GET /channels/{id}/videos` includes merged channel sources.
+- Paginated lists accept `limit` (1–100, default 24) and `offset` (default 0).
+  While `pagination.more` is true, advance the offset by the number of
+  returned items. Repeated playlist entries each count once.
+- `GET /search?q=...` includes matching local listings and suggestions
+  visible to the account. Send `{"q":"demo"}` to `POST /search/youtube`
+  or `POST /search/nico` for up to 20 remote results. Search terms are
+  limited to 200 characters. A remote result may need a download before
+  it has a catalog page.
+- Use returned IDs unchanged, including the Nico prefix in `nv:sm9`.
+  `GET /videos/{id}` resolves merged IDs to the kept page. Follow its
+  `/comments`, `/chat?start=0`, `/history`, `/related` and `/playback`
+  subpaths. Chat returns two minutes starting at the given second.
+  History contains metadata snapshots. Watch history, likes, saved videos,
+  progress, subscriptions and personal comments remain client-managed.
+- Playback returns `sources`, caption `tracks`, alternate `audio`, a poster
+  and seek previews when available. Times within media use seconds.
+  Resolve relative links against the server. Never attach your token to
+  external artwork URLs.
+- Signed media links last up to an hour and work for one asset. Request
+  playback again to renew them and resume at the previous position.
+  Media files support `HEAD` and `Range` requests. API reads never queue
+  missing downloads.
+
+## Queue downloads
+
+Send a JSON object to `POST /downloads`. Choose one of these requests.
+
+| Task | Example body |
+|---|---|
+| First watch | `{"kind":"video","video_id":"nv:sm9"}` |
+| Update details | `{"kind":"metadata","video_id":"nv:sm9"}` |
+| Thumbnail or comments | `{"kind":"thumbnail","video_id":"nv:sm9"}` or use `comments` |
+| Subtitles or dub | `{"kind":"subtitles","video_id":"nv:sm9","language":"en"}` or use `dub` |
+| Import a channel | `{"kind":"channel","channel":"@example","action":"add"}` |
+| Import a playlist | `{"kind":"playlist","playlist_id":"ytPL123","action":"discover"}` |
+
+Comments also require `comments:read`. Channel actions include `add`
+(default), `discover` for profile details, and `shorts` for YouTube.
+For playlists, prefix YouTube IDs with `yt` and Nico IDs with `nv`.
+Playlist discovery is the default. Refresh an existing channel or playlist
+using its stored ID and action `metadata` or `videos`.
+
+A cached request returns 200 with `cached: true`. A new or joined job
+returns 202 with `id`, `url`, `Location` and `Retry-After`. Poll that
+URL with the same token, waiting the indicated seconds. The status request
+returns 200 with `state` set to `queued`, `running`, `done` or `failed`.
+Stop on either terminal state. Check `error.message` for failures. Video
+jobs may report `downloaded: true` before previews finish. See
+[queue limits](downloads.md#queue-and-limits).
+
+## Manage playlists
+
+Create a shared list with `POST /playlists` and `{"title":"Weekend"}`.
+Use the returned `id` as the playlist key. Append a library video by
+posting `{"video_id":"nv:sm9"}` to `/playlists/{key}/items`.
+Remove an occurrence with `DELETE /playlists/{key}/items/{entry_id}`.
+Only local owners and the admin can edit local playlist contents.
+
+`GET /playlists/{key}` returns entries in playback order. Use
+`order=shared` or `order=source` to inspect other orders. To reorder,
+send `PUT /playlists/{key}/order` with the current `revision`, a `scope`
+of `mine` or `shared` and a `mode`. For `custom`, include all visible
+entry IDs in an `entries` array in the desired order. On 409, reload
+before editing again. See [playlist rules](playlists.md).
+
+## Handle failures
+
+Read `error.code` and `error.message` on HTTP errors. Check your input
+on 400, reconnect on 401, check permissions on 403, and handle missing
+resources on 404. Use JSON on 415. Respect `Retry-After` on 429. A 502
+during search means the provider was unavailable. Clients should ignore
+new response fields. Breaking contract changes will use a new API version.
+
+## Browser integration test
+
+With Playwright for Node and its Chromium executable installed, run
+`PYTHONPATH=. python tests/api_browser.py` from the project root.
+It starts two loopback servers with disposable data, generates a silent
+test video with FFmpeg and simulates upstream search and downloads.

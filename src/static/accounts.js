@@ -63,16 +63,16 @@ if (deletion) {
 
 const copy = document.querySelector('#copy-code');
 if (copy) {
-  const code = document.querySelector('#invite-code');
+  const code = document.getElementById(copy.dataset.target || 'invite-code');
   const status = document.querySelector('.new-code [role=status]');
   copy.hidden = false;
   copy.onclick = async () => {
     try {
       await navigator.clipboard.writeText(code.value);
-      status.textContent = 'Code copied. Share it only with your invitee.';
+      status.textContent = copy.dataset.target ? 'Token copied.' : 'Code copied. Share it only with your invitee.';
     } catch {
       code.select();
-      status.textContent = 'Copy the selected code and save it before leaving this page.';
+      status.textContent = 'Copy the selection before leaving this page.';
     }
   };
 }

@@ -133,6 +133,7 @@ main>.profile strong {font-size:20px}
 #style-preview iframe,#appearance textarea {width:100%;display:block;border:1px solid #494949;border-radius:12px}
 #style-preview iframe {height:176px}
 #appearance .row {min-height:62px;padding:12px 0}
+#api-origins {width:100%;border:1px solid #494949;border-radius:10px;resize:vertical;padding:12px;background:#141414;color:var(--fg);font:14px/1.5 monospace}
 #appearance textarea {resize:vertical;min-height:140px;padding:14px;background:#141414;font:15px/1.5 monospace;tab-size:2}
 #appearance textarea::placeholder {color:#999}
 #appearance textarea:focus {outline:1px solid var(--accent);outline-offset:-1px;border-color:var(--accent)}

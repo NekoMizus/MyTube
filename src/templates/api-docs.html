@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>API explorer · MyTube</title>
+  <link rel="icon" href="{{ url_for('static', filename='logo.svg') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='api.css') }}">
+  <script type="module" src="{{ url_for('static', filename='api.js') }}"></script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="{{ url_for('home') }}"><img src="{{ url_for('static', filename='logo.svg') }}" alt="">MyTube</a>
+    <a href="{{ url_for('api_settings.access') }}">API access</a>
+    <a id="spec" href="{{ url_for('.specification') }}">OpenAPI JSON</a>
+  </header>
+  <main>
+    <h1>API explorer <small>v1</small></h1>
+    <p>Try requests against this server. Changes apply to your library.</p>
+    <label>App token <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="Paste a token from Settings for protected requests"></label>
+    <div class="panels">
+      <section>
+        <h2>Request</h2>
+        <form>
+          <label>Endpoint<select id="endpoint"></select></label>
+          <h3 id="summary"></h3>
+          <p id="scope"></p>
+          <p id="note"></p>
+          <div id="fields"></div>
+          <button disabled>Send request</button>
+        </form>
+      </section>
+      <section>
+        <h2>Response</h2>
+        <output aria-live="polite">Waiting for a request</output>
+        <pre tabindex="0"></pre>
+        <details>
+          <summary>Endpoint definition</summary>
+          <pre id="definition" tabindex="0"></pre>
+        </details>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

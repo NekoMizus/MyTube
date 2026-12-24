@@ -99,13 +99,19 @@ def accept_attempt(address):
     return True
 
 
-def load_account():
+def load_account(*, token_user=None):
     g.user = None
     g.admin = False
     g.permissions = set()
-    if "sid" not in session:
+    if token_user is None and "sid" not in session:
         return
-    user = database().execute("""
+    # Both credentials share the same live category and override policy.
+    if token_user is None:
+        selector = "u.id = (SELECT user_id FROM sessions WHERE digest = ? AND expires > CURRENT_TIMESTAMP)"
+        value = digest(session["sid"])
+    else:
+        selector, value = "u.id = ?", token_user
+    user = database().execute(f"""
         SELECT u.id, u.username, u.category_id, c.name AS category,
                coalesce(u.watch, c.watch) AS watch,
                coalesce(u.download, c.download) AS download,
@@ -113,13 +119,14 @@ def load_account():
                coalesce(u.custom_css, c.custom_css) AS custom_css,
                policy.custom_css AS css_enabled,
                EXISTS (SELECT 1 FROM user_styles WHERE user_id = u.id) AS has_css
-        FROM sessions s JOIN users u ON s.user_id = u.id
+        FROM users u
         LEFT JOIN categories c ON c.id = u.category_id
         JOIN settings policy ON policy.id = 1
-        WHERE s.digest = ? AND s.expires > CURRENT_TIMESTAMP
-    """, (digest(session["sid"]),)).fetchone()
+        WHERE {selector} AND NOT EXISTS (SELECT 1 FROM account_deletions WHERE user_id = u.id)
+    """, (value,)).fetchone()
     if user is None:
-        session.clear()
+        if token_user is None:
+            session.clear()
         return
     g.user = user
     g.admin = user["id"] == 1

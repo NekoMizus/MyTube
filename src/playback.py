@@ -5,12 +5,12 @@ import re
 import secrets
 import subprocess
 
-from flask import Blueprint, abort, g, redirect, render_template, request, url_for
+from flask import Blueprint, abort, g, redirect, render_template, request, send_from_directory, url_for
 
 from .accounts import database, transaction
 from .catalog import AUDIO, QUALITY, public_asset
 from .library import (VISIBLE_CARDS, canonical_id, card, channel_profiles, preview_card,
-                      resolve_creators, sync_library, video_thumbnail)
+                      preview_filename, resolve_creators, sync_library, video_thumbnail)
 from .recommendations import filter_suggestions
 from .sources import SHORT_URL, VIDEO_ID, YOUTUBE_ID, folder_name
 from .storage import video_folder
@@ -170,3 +170,31 @@ def probe(asset):
             fields = ("color_primaries", "color_transfer", "color_space", "pix_fmt")
             result["color"] = " / ".join(dict.fromkeys(stream[k] for k in fields if stream.get(k)))
     return result
+
+
+def chat_messages(video_id, start):
+    # Bound each second separately so a busy moment doesn't cut off the rest of the page.
+    rows = database().execute("""
+        SELECT playback_time, substr(text, 1, 512) FROM (
+            SELECT *, row_number() OVER (
+                PARTITION BY CAST(playback_time AS INTEGER) ORDER BY playback_time, position
+            ) AS ordinal
+            FROM chat_replay WHERE video_id = ? AND playback_time >= ? AND playback_time < ?
+        ) WHERE ordinal <= 64 ORDER BY playback_time, position
+    """, (video_id, start, start + 120))
+    return rows
+
+
+def serve_media(video_id, filename):
+    try:
+        folder = video_folder(video_id)
+    except ValueError:
+        abort(404)
+    if filename is None:
+        filename = preview_filename(video_id)
+        if not filename:
+            abort(404)
+    asset = public_asset(folder.parent, video_id, filename)
+    if asset is None:
+        abort(404)
+    return send_from_directory(asset.parent, asset.name, conditional=True)

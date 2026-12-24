@@ -153,12 +153,19 @@ def source_cards(entries, source):
 def remote(source):
     if "download" not in g.permissions:
         abort(403)
+    videos = provider_search(source, request.form.get("q", ""))
+    if videos is None:
+        return {"error": "Source search unavailable"}, 502
+    return {"videos": videos}
+
+
+def provider_search(source, query):
     if source not in SOURCES:
         abort(404)
-    query = checked_query(request.form.get("q", ""))
+    query = checked_query(query)
     try:
         entries = youtube_search(query) if source == "youtube" else nico_search(query)
-        return {"videos": source_cards(entries, source)}
+        return source_cards(entries, source)
     except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError,
             subprocess.SubprocessError, YoutubeDLError):
-        return {"error": "Source search unavailable"}, 502
+        return None

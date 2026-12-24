@@ -165,7 +165,8 @@ def get_playlist(key):
 
 def playlist_items(key):
     rows = database().execute("""
-        SELECT c.*, p.id AS entry_id FROM playlist_items p JOIN video_cards c ON c.id = p.video_id
+        SELECT c.*, v.is_short, p.id AS entry_id FROM playlist_items p JOIN video_cards c ON c.id = p.video_id
+        JOIN videos v ON v.id = c.id
         WHERE p.playlist_id = ? AND (? OR c.original IS NOT NULL) ORDER BY p.position
     """, (key, "download" in g.permissions))
     items = []
@@ -251,6 +252,10 @@ def view(site=None, value=None):
 def refresh(key, action):
     if "download" not in g.permissions:
         abort(403)
+    return request_playlist(key, action, submit)
+
+
+def request_playlist(key, action, queue):
     if action not in ("discover", "metadata", "videos"):
         abort(404)
     remote_key(key[:2], key[2:])
@@ -259,7 +264,7 @@ def refresh(key, action):
         return {"id": key, "missing": 0}
     if action != "discover" and not existing:
         abort(404)
-    return submit("playlist", key=key, action=action)
+    return queue("playlist", key=key, action=action)
 
 
 def can_edit(playlist):
@@ -274,7 +279,10 @@ def order_for(key, viewer):
 
 @playlists.post("/playlists/<key>/order")
 def order(key):
-    payload = request.get_json()
+    return save_order(key, request.get_json())
+
+
+def save_order(key, payload):
     if not isinstance(payload, dict) or payload.get("scope") not in ("mine", "shared"):
         abort(400)
     shared = payload["scope"] == "shared"
@@ -307,14 +315,14 @@ def order(key):
     return "", 204
 
 
-def fields(current=None):
+def fields(values, current=None):
     def optional(name):
-        value = request.form.get(name)
+        value = values.get(name)
         if value is None and current:
             return current[name]
         return (value or "").strip() or None
 
-    title = request.form.get("title", "").strip()
+    title = values.get("title", current["title"] if current else "").strip()
     description = optional("description") or ""
     creator = optional("creator") or g.user["username"]
     if not 1 <= len(title) <= 150 or len(description) > 5000 or len(creator) > 100:
@@ -363,10 +371,10 @@ def add_entry(db, key, video_id):
         if "download" not in g.permissions:
             raise FormError("Choose a video from your library.")
         save_suggestion(db, video_id)
-    db.execute("""
+    return db.execute("""
         INSERT INTO playlist_items (playlist_id, video_id, position)
         SELECT ?, ?, coalesce(max(position), -1) + 1 FROM playlist_items WHERE playlist_id = ?
-    """, (key, video_id, key))
+    """, (key, video_id, key)).lastrowid
 
 
 @playlists.get("/playlists/mine")
@@ -378,15 +386,8 @@ def mine():
 
 @playlists.post("/playlists/new")
 def create():
-    key = "local-" + uuid4().hex
     try:
-        with transaction() as db:
-            db.execute("""
-                INSERT INTO playlists (id, source, owner_id, title, description, creator, creator_id, view_count)
-                VALUES (?, 'local', ?, ?, ?, ?, ?, ?)
-            """, (key, g.user["id"], *fields()))
-            if video_id := request.form.get("video_id", "").strip():
-                add_entry(db, key, video_id)
+        key = create_playlist(request.form)
     except FormError as error:
         flash(str(error), "error")
         return redirect(url_for("playlists.view"))
@@ -397,31 +398,9 @@ def create():
 def edit(key):
     action = request.form.get("action")
     try:
-        with transaction() as db:
-            playlist = get_playlist(key)
-            if not playlist:
-                abort(404)
-            if not can_edit(playlist):
-                abort(403)
-            if action == "metadata":
-                db.execute("""
-                    UPDATE playlists SET title = ?, description = ?, creator = ?, creator_id = ?, view_count = ?,
-                           metadata_updated = CURRENT_TIMESTAMP WHERE id = ?
-                """, (*fields(playlist), key))
-            elif action == "delete":
-                db.execute("DELETE FROM playlists WHERE id = ?", (key,))
-                return redirect(url_for("playlists.view"))
-            elif action in ("add", "remove"):
-                if action == "add":
-                    add_entry(db, key, request.form.get("video_id", "").strip())
-                elif not db.execute("DELETE FROM playlist_items WHERE id = ? AND playlist_id = ?",
-                                    (request.form.get("entry_id"), key)).rowcount:
-                    abort(404)
-                db.execute("""
-                    UPDATE playlists SET videos_updated = CURRENT_TIMESTAMP, revision = revision + 1 WHERE id = ?
-                """, (key,))
-            else:
-                abort(400)
+        edit_playlist(key, action, request.form)
+        if action == "delete":
+            return redirect(url_for("playlists.view"))
     except FormError as error:
         if request.headers.get("X-MyTube") == "playlist":
             return {"error": str(error)}, 400
@@ -429,3 +408,45 @@ def edit(key):
     if request.headers.get("X-MyTube") == "playlist":
         return "", 204
     return redirect(url_for("playlists.view", p=key))
+
+
+def create_playlist(values):
+    key = "local-" + uuid4().hex
+    with transaction() as db:
+        db.execute("""
+            INSERT INTO playlists (id, source, owner_id, title, description, creator, creator_id, view_count)
+            VALUES (?, 'local', ?, ?, ?, ?, ?, ?)
+        """, (key, g.user["id"], *fields(values)))
+        if video_id := values.get("video_id", "").strip():
+            add_entry(db, key, video_id)
+    return key
+
+
+def edit_playlist(key, action, values):
+    with transaction() as db:
+        playlist = get_playlist(key)
+        if not playlist:
+            abort(404)
+        if not can_edit(playlist):
+            abort(403)
+        if action == "metadata":
+            db.execute("""
+                UPDATE playlists SET title = ?, description = ?, creator = ?, creator_id = ?, view_count = ?,
+                       metadata_updated = CURRENT_TIMESTAMP WHERE id = ?
+            """, (*fields(values, playlist), key))
+        elif action == "delete":
+            db.execute("DELETE FROM playlists WHERE id = ?", (key,))
+            return
+        elif action in ("add", "remove"):
+            entry_id = None
+            if action == "add":
+                entry_id = add_entry(db, key, values.get("video_id", "").strip())
+            elif not db.execute("DELETE FROM playlist_items WHERE id = ? AND playlist_id = ?",
+                                (values.get("entry_id"), key)).rowcount:
+                abort(404)
+            db.execute("""
+                UPDATE playlists SET videos_updated = CURRENT_TIMESTAMP, revision = revision + 1 WHERE id = ?
+            """, (key,))
+            return entry_id
+        else:
+            abort(400)

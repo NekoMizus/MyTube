@@ -7,9 +7,9 @@ import re
 import subprocess
 import sys
 
-from flask import current_app
+from flask import abort, current_app, g
 
-from .accounts import database
+from .accounts import FormError, database
 from .catalog import IMAGE_TYPES, nico_comments, normalize_info, read_json, text, video_info
 from .channels import fetch_image, image_url, save_images
 from .downloader import config_args
@@ -246,3 +246,34 @@ def track(video_id, track_type, language):
                 raise OSError("Track unavailable")
             publish(asset, folder)
     index_download(folder)
+
+
+def request_video(video_id, asset, language, queue):
+    try:
+        folder = video_folder(video_id)
+    except ValueError:
+        abort(404)
+    if asset == "watch":
+        if watch_cached(folder):
+            return None
+        return queue("watch", video_id=video_id)
+    if asset == "metadata":
+        return queue("metadata", video_id=video_id, update=True)
+    if not database().execute("SELECT 1 FROM videos WHERE id = ?", (video_id,)).fetchone():
+        abort(404)
+    if asset == "comments":
+        if "comments" not in g.permissions:
+            abort(403)
+        return queue("comments", video_id=video_id)
+    if asset == "thumbnail":
+        if thumbnail_cached(video_id):
+            return None
+        return queue("thumbnail", video_id=video_id)
+    if asset in ("subtitles", "dub"):
+        if not valid_language(language):
+            raise FormError("Use a language code such as en or pt-BR.")
+        if track_cached(folder, asset, language):
+            index_download(folder)
+            return None
+        return queue(asset, video_id=video_id, track_type=asset, language=language)
+    abort(404)
