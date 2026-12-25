@@ -407,6 +407,16 @@ async function run() {
     await settings.click('#account-export button');
     assert.equal((await exported).status(), 200);
     assert.equal((await file).suggestedFilename(), 'mytube-account.json');
+    // A small Home batch still contains five regular cards. Watch uses its own limit.
+    await settings.goto(root + '/settings/recommendations');
+    await settings.fill('[name=page_size]', '5');
+    await settings.fill('[name=watch_queue_size]', '3');
+    await settings.selectOption('[name=infinite_scroll]', '0');
+    await save(settings, '.save-rules button', '/me/recommendations');
+    await settings.goto(root + '/');
+    await settings.waitForSelector('#grid > .video-card');
+    assert.equal(await settings.locator('#grid > .video-card').count(), 5);
+    assert.equal(await settings.locator('#grid .home-block').count(), 0);
     const short = settings.waitForResponse(root + '/api/v1/watch/11111111111?mode=short');
     await settings.goto(root + '/shorts/11111111111');
     assert.equal((await short).status(), 200);
@@ -510,6 +520,7 @@ async function run() {
     await save(settings, '.save-rules button', '/admin/recommendations?scope=category%3A1');
     await settings.goto(root + '/settings/recommendations');
     await settings.fill('[name=page_size]', '42');
+    await settings.selectOption('[name=infinite_scroll]', '1');
     await settings.selectOption('[name=block_shorts_mode]', 'latest');
     await save(settings, '.save-rules button', '/me/recommendations');
     assert.equal(await settings.inputValue('[name=block_shorts_mode]'), 'latest');
