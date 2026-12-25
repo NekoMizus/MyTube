@@ -9,6 +9,21 @@ manages accounts, channels, playlists, downloads and playback through a
 [versioned API](docs/api.md). Use the official [web client](https://github.com/NekoMizus/MyTube-client)
 or connect your own.
 
+![MyTube Home showing recent uploads, topic filters and watch progress in a sample library](docs/screenshots/home.webp)
+
+<details>
+<summary>More web client screenshots</summary>
+
+![Video player with chapter markers and recommendations](docs/screenshots/watch.webp)
+
+![Channel page with saved videos and videos available to download](docs/screenshots/channel.webp)
+
+![A local playlist with controls for reordering videos](docs/screenshots/playlist.webp)
+
+<img src="docs/screenshots/mobile.webp" width="360" alt="Mobile web player with a timestamped comment">
+
+</details>
+
 ## Setup
 
 Install Git, Python 3.10+ with venv and pip, Node.js 22+ with npm, FFmpeg
