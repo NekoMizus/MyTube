@@ -2,9 +2,10 @@
 
 from functools import cached_property
 import re
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from backend.accounts import database
+from diagnostics import instrument
 from api_support import PASSWORD, ROOT, SessionTest, credentials
 from support import SignedInTest, csrf, login, post, signup, website_for
 from test_api_views import VIDEO, WATCH, ViewFixture
@@ -90,6 +91,29 @@ class BrowserViews(ViewFixture):
     @cached_property
     def browser(self):
         return website_for(self.app).test_client()
+
+    @patch("diagnostics.diagnostic_log")
+    def test_lan_checks_isolate_downloads_but_measure_the_real_gateway(self, log):
+        self.assertEqual(self.browser.get("/diagnostics").status_code, 404)
+        web = website_for(self.app)
+        instrument(web, 5000)
+        browser = web.test_client()
+        transport = Mock(wraps=web.extensions["api_transport"])
+        with patch.dict(web.extensions, api_transport=transport):
+            self.assertEqual(browser.get("/diagnostics", buffered=True).status_code, 200)
+            self.assertEqual(len(browser.get("/diagnostics/download").data), 1_000_000)
+            transport.assert_not_called()
+            info = browser.get(ROOT + "/info", headers={"X-MyTube-Probe": "a1b2c3d4"})
+            self.assertEqual(info.json["server"], "MyTube")
+            self.assertEqual(info.headers["X-MyTube-Request-Id"], "a1b2c3d4")
+            transport.assert_called_once()
+        link = "/media/" + VIDEO + "/preview"
+        self.assertEqual(browser.get(link, buffered=True).status_code, 401)
+        login(browser, "owner")
+        with browser.get(link, headers={"Range": "bytes=1-3"}) as media:
+            self.assertEqual(media.status_code, 206)
+            self.assertEqual(media.data, b"ide")
+        self.assertIn("status=206", log.call_args.args[1])
 
     def test_gateway_exposes_the_same_spec_and_only_the_website_uses_cookies(self):
         api_spec = self.get("/openapi.json", {})

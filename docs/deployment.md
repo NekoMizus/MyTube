@@ -54,6 +54,44 @@ Use a trusted network and restrict incoming connections to that network
 in your firewall. Keep these ports off the public internet. For remote
 access, see [Upgrades and hosting](#upgrades-and-hosting).
 
+### Diagnose intermittent stalls
+
+Restart with `./start.sh --lan --diagnostics`. Add `--api-only` to skip
+the website. The launcher prints a test link for each running service.
+Anyone on the trusted LAN can use these checks without signing in.
+Restart without `--diagnostics` to turn them off.
+
+1. On the affected device, open `http://192.168.1.20:5001/diagnostics`
+   in a browser, replacing the address with your server's LAN address.
+   This checks the same API the Android app uses. Repeat on port 5000 to
+   check the website and its connection to the API.
+2. Keep the page visible. It requests server info every five seconds and
+   shows the last 30 results. **Run 1 MB test** measures a fixed download
+   directly from that port. The checks time out after 4 and 15 seconds,
+   respectively.
+3. Match a slow or failed check's eight-character ID to `id=` in the
+   terminal. Both use UTC. **Total** measures the full request on the device.
+   **Server** (`app_ms`) measures how long the service took to prepare
+   headers. The page flags checks taking at least one second for server
+   info or three seconds for the download.
+
+The launcher independently checks `/api/v1/info` on localhost every five
+seconds. You can also reproduce a stall in the app or website and compare
+the terminal's `LAN` requests with nearby `localhost` checks.
+
+| What you see | Where to look |
+|---|---|
+| Timeout with no matching `start` and healthy localhost checks | Device connection, Wi-Fi, routing or firewall |
+| High `app_ms` or a `start` with no completion | Application work, storage or database delays |
+| Low `app_ms` but high **Total**, especially for 1 MB | Network latency or available bandwidth |
+| Slow server info only on port 5000 | Website gateway and its connection to the API |
+
+Terminal `total_ms` and `bytes` measure the server's writes. Data can
+still be in transit. `INTERRUPTED` can be normal when seeking or leaving
+a video. Request timing lines omit addresses, URLs, credentials and
+account details. Share only the relevant timing lines. The startup links
+contain your LAN addresses.
+
 ## API only
 
 For manual setup, install Python 3.10+, FFmpeg, Deno and Node.js 22+ with

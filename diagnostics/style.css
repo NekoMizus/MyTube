@@ -1,0 +1,47 @@
+:root {
+  color-scheme: dark;
+  background: #0f0f0f;
+  color: #f1f1f1;
+  font: 1rem/1.5 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+body, h1, h2, p { margin: 0; }
+main { max-width: 44rem; margin: auto; padding: 1.5rem clamp(1rem, 4vw, 2rem); }
+header, header strong { display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; }
+header { justify-content: space-between; padding-bottom: 2rem; }
+header strong { font-size: 1.25rem; letter-spacing: -.05em; }
+h1 { font-size: clamp(1.6rem, 5vw, 2rem); letter-spacing: -.035em; }
+h2 { font-size: 1.15rem; }
+p, #service, th, section h2 { color: #bbb; font-size: .92rem; font-weight: 400; }
+p { margin-top: .35rem; }
+.metrics { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; margin: 1.5rem 0 2rem; }
+section { padding: 1.25rem; border-radius: 1rem; background: #212121; }
+output { display: block; font-size: 1.8rem; font-weight: 650; letter-spacing: -.035em; margin: .25rem 0 1rem; }
+button {
+  background: #3b3b3b;
+  border: none;
+  color: inherit;
+  border-radius: 2rem;
+  font: 600 .9rem/1.4 system-ui, sans-serif;
+  min-height: 44px;
+  padding: .6rem 1rem;
+  cursor: pointer;
+}
+#download { background: #ffd21e; color: #101010; }
+button:hover { filter: brightness(1.15); }
+button:focus-visible { outline: 3px solid #3ea6ff; outline-offset: 3px; }
+button:disabled { cursor: default; opacity: .7; }
+table { margin-top: 1rem; width: 100%; border-collapse: collapse; text-align: left; }
+th, td { padding: .75rem 0; border-bottom: 1px solid #333; }
+tr > :nth-last-child(-n+2) { text-align: right; }
+small, code { display: block; color: #aaa; font-size: .8rem; }
+[data-result="ok"] { color: #70dfae; }
+[data-result="slow"] { color: #ffd21e; }
+[data-result="failure"] { color: #ff9292; }
+@media (max-width: 32rem) {
+  .metrics { grid-template-columns: 1fr; }
+  section { display: grid; grid-template-columns: 1fr auto; padding: 1rem; align-items: center; gap: .25rem; }
+  output { font-size: 1.25rem; margin: 0; }
+  button { grid-area: 1 / 2 / 3 / 3; padding-inline: .8rem; }
+  th, td, small, code { font-size: .78rem; }
+}

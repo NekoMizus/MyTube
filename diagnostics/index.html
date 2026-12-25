@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LAN diagnostics · MyTube</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/diagnostics/style.css">
+  <script defer src="/diagnostics/check.js"></script>
+</head>
+<body>
+<main>
+  <header>
+    <strong>
+      <svg aria-hidden="true" width="34" height="24" viewBox="0 0 34 24">
+        <rect width="34" height="24" rx="7" fill="#ffd21e"/>
+        <path d="M5 13h6l3-7 5 12 3-7h7" fill="none" stroke="#101010" stroke-width="2.5" stroke-linejoin="round"/>
+      </svg>
+      MyTube
+    </strong>
+    <span id="service"></span>
+  </header>
+  <h1>LAN diagnostics</h1>
+  <noscript>Enable JavaScript to run the connection checks.</noscript>
+  <p>Keep this page visible to check the connection every 5 seconds.</p>
+  <div class="metrics">
+    <section>
+      <h2>Response time</h2>
+      <output id="latency">—</output>
+      <button id="pause" type="button">Pause checks</button>
+    </section>
+    <section>
+      <h2>Transfer speed</h2>
+      <output id="speed">—</output>
+      <button id="download" type="button">Run 1 MB test</button>
+    </section>
+  </div>
+  <h2>Recent checks</h2>
+  <p>Compare the total time on this device with the time the server took to prepare the response.
+    Match the ID below the time with the MyTube terminal.</p>
+  <table aria-label="Last 30 connection checks">
+    <thead>
+      <tr>
+        <th scope="col">Time (UTC)</th>
+        <th scope="col">Check</th>
+        <th scope="col">Total</th>
+        <th scope="col">Server</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+</main>
+</body>
+</html>

@@ -44,7 +44,7 @@ class LauncherTest(unittest.TestCase):
         ):
             launcher.main()
             launcher.install_client.assert_not_called()
-            launcher.serve.assert_called_once_with("api-python", None, lan=False)
+            launcher.serve.assert_called_once_with("api-python", None, lan=False, diagnostics=False)
 
     def test_lan_with_each_client_mode(self):
         for options, website in ((["--api-only"], None), (["--client"], "web-python"), ([], "web-python")):
@@ -54,8 +54,20 @@ class LauncherTest(unittest.TestCase):
                         install_metadata=Mock(), install_client=Mock(return_value="web-python"), serve=Mock()
                     ):
                 launcher.main()
-                launcher.serve.assert_called_once_with("api-python", website, lan=True)
+                launcher.serve.assert_called_once_with("api-python", website, lan=True, diagnostics=False)
                 self.assertEqual(launcher.install_client.called, bool(website))
+
+    def test_diagnostics_require_lan_and_work_with_api_only(self):
+        with patch.object(sys, "argv", ["start.sh", "--diagnostics"]), patch.object(sys, "stderr"):
+            with self.assertRaises(SystemExit):
+                launcher.parse_args()
+        with patch.object(sys, "argv", ["start.sh", "--lan", "--diagnostics", "--api-only"]), patch.multiple(
+            launcher, prerequisites=Mock(), environment=Mock(return_value="api-python"),
+            install_metadata=Mock(), install_client=Mock(), serve=Mock()
+        ):
+            launcher.main()
+            launcher.install_client.assert_not_called()
+            launcher.serve.assert_called_once_with("api-python", None, lan=True, diagnostics=True)
 
     def test_lan_requires_an_explicit_flag(self):
         with patch.object(sys, "argv", ["start.sh", "--la"]), patch.object(sys, "stderr"):
@@ -79,18 +91,42 @@ class LauncherTest(unittest.TestCase):
                 spawn.return_value.poll.return_value = 1
                 with self.assertRaisesRegex(RuntimeError, "stopped"):
                     launcher.serve("api-python", website, lan=True)
-                show.assert_called_with(website)
+                show.assert_called_with(website, diagnostics=False)
                 self.assertEqual(socket.return_value.__enter__.return_value.bind.call_args_list,
                                  [call(("0.0.0.0", port)) for port in ports])
                 self.assertEqual(spawn.call_count, len(ports))
                 for invocation, port in zip(spawn.call_args_list, ports):
                     command = invocation.args[0]
+                    self.assertIn("app:create_app", command)
                     self.assertIn("--host=0.0.0.0", command)
                     self.assertIn(f"--port={port}", command)
                     self.assertIn("--no-debugger", command)
                     self.assertIn("--no-reload", command)
                 if website:
                     self.assertEqual(spawn.call_args.kwargs["env"]["MYTUBE_API_URL"], "http://127.0.0.1:5001")
+
+    def test_diagnostics_wrap_only_enabled_services_and_stop_checks_on_exit(self):
+        for website, ports in ((None, [5001]), ("web-python", [5001, 5000])):
+            with self.subTest(website=website), patch("socket.socket"), patch("subprocess.Popen") as spawn, \
+                    patch("os.killpg"), patch.object(launcher, "wait_for_api"), \
+                    patch.object(launcher, "monitor") as monitor, patch.object(launcher, "show_lan_addresses") as show:
+                spawn.return_value.poll.return_value = 1
+                with self.assertRaisesRegex(RuntimeError, "stopped"):
+                    launcher.serve("api-python", website, lan=True, diagnostics=True)
+                show.assert_called_once_with(website, diagnostics=True)
+                monitor.assert_called_once_with(ports)
+                monitor.return_value.set.assert_called_once()
+                self.assertEqual(spawn.call_count, len(ports))
+                for invocation, port in zip(spawn.call_args_list, ports):
+                    command = invocation.args[0]
+                    self.assertIn("flask", command)
+                    self.assertEqual(command[command.index("--app") + 1],
+                                     ("../" if port == 5000 else "") + f"diagnostics:create_app({port})")
+                    self.assertIn(f"--port={port}", command)
+                    self.assertIn("--no-debugger", command)
+                    self.assertIn("--no-reload", command)
+                if website:
+                    self.assertEqual(spawn.call_args.kwargs["env"]["MYTUBE_API_URL"], launcher.API)
 
     def test_lan_addresses_and_fallback_without_ip_command(self):
         with patch("subprocess.check_output") as addresses, patch("builtins.print") as output:
@@ -102,9 +138,17 @@ class LauncherTest(unittest.TestCase):
             ])
             launcher.show_lan_addresses(True)
             output.assert_any_call("MyTube LAN website: http://192.168.1.2:5000/", flush=True)
+            launcher.show_lan_addresses(True, diagnostics=True)
+            for port in (5000, 5001):
+                output.assert_any_call(f"MyTube LAN diagnostics: http://192.168.1.2:{port}/diagnostics", flush=True)
+            output.reset_mock()
+            launcher.show_lan_addresses(False, diagnostics=True)
+            self.assertNotIn(":5000", str(output.call_args_list))
             addresses.side_effect = FileNotFoundError
             launcher.show_lan_addresses(True)
             self.assertIn("LAN IPv4 address", output.call_args.args[0])
+            launcher.show_lan_addresses(False, diagnostics=True)
+            self.assertIn(":5001/diagnostics", output.call_args.args[0])
 
     def test_prerequisites(self):
         with patch("shutil.which", side_effect=lambda name: name != "git"), patch(
