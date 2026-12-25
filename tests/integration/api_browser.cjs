@@ -437,6 +437,13 @@ async function run() {
     assert.equal((await queued).status(), 202);
     await settings.waitForFunction(() => document.querySelector('#video').readyState >= 2 &&
       !document.querySelector('#download'));
+    const previousSize = settings.viewportSize();
+    await settings.setViewportSize({width:1600, height:900});
+    await settings.click('#save');
+    await settings.waitForSelector('#dialog[open] button:text-is("First list")');
+    assert.equal(await settings.getAttribute('#dialog a[href*=new]', 'href'), '/playlist?new=1&video=33333333333');
+    await settings.keyboard.press('Escape');
+    await settings.setViewportSize(previousSize);
     const recommendations = () => settings.locator('.recommendation a').evaluateAll(links =>
       links.map(link => new URL(link.href).searchParams.get('v')));
     const order = await recommendations();
