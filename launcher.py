@@ -22,12 +22,18 @@ REPOSITORY = "https://github.com/NekoMizus/MyTube-client.git"
 API = "http://127.0.0.1:5001"
 
 
-def choose_client():
-    parser = argparse.ArgumentParser(prog="./start.sh", description="Set up and run MyTube locally.")
+def parse_args():
+    parser = argparse.ArgumentParser(prog="./start.sh", description="Set up and run MyTube locally.",
+                                     allow_abbrev=False)
+    parser.add_argument("--lan", action="store_true",
+                        help="listen on all IPv4 interfaces for trusted LAN access after local admin setup")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--client", action="store_true", help="install the pinned client and run both services")
     group.add_argument("--api-only", action="store_true", help="run only the API, even if the client is installed")
-    args = parser.parse_args()
+    return parser.parse_args()
+
+
+def choose_client(args):
     if args.api_only:
         return False
     if args.client or CLIENT.exists():
@@ -159,25 +165,56 @@ def wait_for_api(process):
     raise RuntimeError("The API stopped during startup.")
 
 
-def serve(backend, website):
+def show_lan_addresses(website):
+    # On Linux, list all interfaces so a phone can connect even without a default route.
+    try:
+        output = subprocess.check_output(["ip", "-4", "-o", "address", "show", "scope", "global"],
+                                         stderr=subprocess.DEVNULL, text=True, timeout=2)
+    except (OSError, subprocess.SubprocessError):
+        output = ""
+    addresses = re.findall(r"\binet ([0-9.]+)/", output)
+    if not addresses:
+        print("On another device, use this computer's LAN IPv4 address with API port 5001.", flush=True)
+    for address in addresses:
+        print(f"MyTube LAN API: http://{address}:5001", flush=True)
+        if website:
+            print(f"MyTube LAN website: http://{address}:5000/", flush=True)
+
+
+def serve(backend, website, *, lan=False):
+    host = "0.0.0.0" if lan else "127.0.0.1"
     for port in ([5001, 5000] if website else [5001]):
         with socket.socket() as probe:
             probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             try:
-                probe.bind(("127.0.0.1", port))
+                probe.bind((host, port))
             except OSError as error:
-                raise RuntimeError(f"Cannot use port {port} on 127.0.0.1. {error}") from error
+                raise RuntimeError(f"Cannot use port {port} on {host}. {error}") from error
+
+    def start(python, directory, port, **settings):
+        env = dict(os.environ, **settings)
+        command = [python, "-E", "app.py"]
+        if lan:
+            # Both repositories export app:create_app. Keep their standalone defaults local.
+            env["FLASK_SKIP_DOTENV"] = "1"
+            command = [python, "-E", "-m", "flask", "--app", "app:create_app", "--no-debug", "run",
+                       f"--host={host}", f"--port={port}", "--no-reload", "--no-debugger"]
+        return subprocess.Popen(command, cwd=directory, env=env, start_new_session=True)
+
+    if lan:
+        print("LAN mode uses unencrypted HTTP on all IPv4 interfaces. Only use it on a trusted "
+              "network after creating the first administrator locally.", flush=True)
     processes = []
     try:
-        api = subprocess.Popen([backend, "-E", "app.py"], cwd=ROOT, start_new_session=True)
+        api = start(backend, ROOT, 5001)
         processes.append(api)
         wait_for_api(api)
         print(f"MyTube API: {API}/api/v1/info", flush=True)
         if website:
-            env = dict(os.environ, MYTUBE_API_URL=API)
-            web = subprocess.Popen([website, "-E", "app.py"], cwd=CLIENT, env=env, start_new_session=True)
-            processes.append(web)
+            processes.append(start(website, CLIENT, 5000, MYTUBE_API_URL=API))
             print("MyTube website: http://127.0.0.1:5000/", flush=True)
+        if lan:
+            show_lan_addresses(website)
         while all(process.poll() is None for process in processes):
             time.sleep(0.25)
         raise RuntimeError("A MyTube service stopped. Check the server output above.")
@@ -196,7 +233,8 @@ def serve(backend, website):
 
 
 def main():
-    with_client = choose_client()
+    args = parse_args()
+    with_client = choose_client(args)
     prerequisites(with_client)
     backend = environment(ROOT, "backend")
     install_metadata()
@@ -206,7 +244,7 @@ def main():
             website = install_client()
         except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
             raise RuntimeError(f"Client setup failed. {error}\nRun ./start.sh --api-only to start without it.") from error
-    serve(backend, website)
+    serve(backend, website, lan=args.lan)
 
 
 if __name__ == "__main__":

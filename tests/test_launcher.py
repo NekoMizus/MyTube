@@ -27,15 +27,15 @@ class LauncherTest(unittest.TestCase):
         with patch.object(sys, "argv", ["start.sh"]):
             for answer, expected in (("", True), ("Yes", True), ("n", False), (EOFError(), False)):
                 with patch("builtins.input", side_effect=[answer]):
-                    self.assertEqual(launcher.choose_client(), expected)
+                    self.assertEqual(launcher.choose_client(launcher.parse_args()), expected)
         with patch("builtins.input", side_effect=AssertionError("unexpected prompt")):
             with patch.object(sys, "argv", ["start.sh", "--client"]):
-                self.assertTrue(launcher.choose_client())
+                self.assertTrue(launcher.choose_client(launcher.parse_args()))
             self.client.mkdir()
             with patch.object(sys, "argv", ["start.sh"]):
-                self.assertTrue(launcher.choose_client())
+                self.assertTrue(launcher.choose_client(launcher.parse_args()))
             with patch.object(sys, "argv", ["start.sh", "--api-only"]):
-                self.assertFalse(launcher.choose_client())
+                self.assertFalse(launcher.choose_client(launcher.parse_args()))
 
     def test_api_only_never_installs_a_client(self):
         with patch.object(sys, "argv", ["start.sh", "--api-only"]), patch.multiple(
@@ -44,7 +44,67 @@ class LauncherTest(unittest.TestCase):
         ):
             launcher.main()
             launcher.install_client.assert_not_called()
-            launcher.serve.assert_called_once_with("api-python", None)
+            launcher.serve.assert_called_once_with("api-python", None, lan=False)
+
+    def test_lan_with_each_client_mode(self):
+        for options, website in ((["--api-only"], None), (["--client"], "web-python"), ([], "web-python")):
+            with self.subTest(options=options), patch.object(sys, "argv", ["start.sh", "--lan", *options]), \
+                    patch("builtins.input", return_value="y"), patch.multiple(
+                        launcher, prerequisites=Mock(), environment=Mock(return_value="api-python"),
+                        install_metadata=Mock(), install_client=Mock(return_value="web-python"), serve=Mock()
+                    ):
+                launcher.main()
+                launcher.serve.assert_called_once_with("api-python", website, lan=True)
+                self.assertEqual(launcher.install_client.called, bool(website))
+
+    def test_lan_requires_an_explicit_flag(self):
+        with patch.object(sys, "argv", ["start.sh", "--la"]), patch.object(sys, "stderr"):
+            with self.assertRaises(SystemExit) as error:
+                launcher.parse_args()
+            self.assertEqual(error.exception.code, 2)
+
+    def test_lan_port_conflict_prevents_starting_either_service(self):
+        with patch("socket.socket") as socket, patch("subprocess.Popen") as spawn:
+            socket.return_value.__enter__.return_value.bind.side_effect = [None, OSError("in use")]
+            with self.assertRaisesRegex(RuntimeError, "Cannot use port 5000 on 0.0.0.0"):
+                launcher.serve("api-python", "web-python", lan=True)
+            spawn.assert_not_called()
+
+    @patch.object(launcher, "show_lan_addresses")
+    def test_lan_listeners_use_the_same_addresses_as_port_checks(self, show):
+        for website in (None, "web-python"):
+            ports = [5001, 5000] if website else [5001]
+            with self.subTest(website=website), patch("socket.socket") as socket, \
+                    patch("subprocess.Popen") as spawn, patch("os.killpg"), patch.object(launcher, "wait_for_api"):
+                spawn.return_value.poll.return_value = 1
+                with self.assertRaisesRegex(RuntimeError, "stopped"):
+                    launcher.serve("api-python", website, lan=True)
+                show.assert_called_with(website)
+                self.assertEqual(socket.return_value.__enter__.return_value.bind.call_args_list,
+                                 [call(("0.0.0.0", port)) for port in ports])
+                self.assertEqual(spawn.call_count, len(ports))
+                for invocation, port in zip(spawn.call_args_list, ports):
+                    command = invocation.args[0]
+                    self.assertIn("--host=0.0.0.0", command)
+                    self.assertIn(f"--port={port}", command)
+                    self.assertIn("--no-debugger", command)
+                    self.assertIn("--no-reload", command)
+                if website:
+                    self.assertEqual(spawn.call_args.kwargs["env"]["MYTUBE_API_URL"], "http://127.0.0.1:5001")
+
+    def test_lan_addresses_and_fallback_without_ip_command(self):
+        with patch("subprocess.check_output") as addresses, patch("builtins.print") as output:
+            addresses.return_value = "2: wlan0 inet 192.168.1.2/24\n3: eth0 inet 10.0.0.1/8"
+            launcher.show_lan_addresses(False)
+            self.assertEqual(output.call_args_list, [
+                call("MyTube LAN API: http://192.168.1.2:5001", flush=True),
+                call("MyTube LAN API: http://10.0.0.1:5001", flush=True),
+            ])
+            launcher.show_lan_addresses(True)
+            output.assert_any_call("MyTube LAN website: http://192.168.1.2:5000/", flush=True)
+            addresses.side_effect = FileNotFoundError
+            launcher.show_lan_addresses(True)
+            self.assertIn("LAN IPv4 address", output.call_args.args[0])
 
     def test_prerequisites(self):
         with patch("shutil.which", side_effect=lambda name: name != "git"), patch(
@@ -127,11 +187,15 @@ class LauncherTest(unittest.TestCase):
         api, web = Mock(pid=100), Mock(pid=101)
         api.poll.return_value = None
         web.poll.return_value = 1
-        with patch("socket.socket"), patch("subprocess.Popen", side_effect=[api, web]) as spawn, \
+        with patch("socket.socket") as socket, patch("subprocess.Popen", side_effect=[api, web]) as spawn, \
                 patch("os.killpg") as stop, patch.object(launcher, "wait_for_api") as ready:
             with self.assertRaisesRegex(RuntimeError, "stopped"):
                 launcher.serve("api-python", "client-python")
             ready.assert_called_once_with(api)
+            self.assertEqual(socket.return_value.__enter__.return_value.bind.call_args_list,
+                             [call(("127.0.0.1", 5001)), call(("127.0.0.1", 5000))])
+            for invocation in spawn.call_args_list:
+                self.assertNotIn("--host=0.0.0.0", invocation.args[0])
             self.assertEqual(spawn.call_args.kwargs["env"]["MYTUBE_API_URL"], launcher.API)
             self.assertEqual(stop.call_args_list, [call(100, signal.SIGTERM), call(101, signal.SIGTERM)])
             api.wait.assert_called_once()

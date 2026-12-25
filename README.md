@@ -29,8 +29,10 @@ Choose **No** or run `./start.sh --api-only` to start just the
 [API](http://127.0.0.1:5001/api/v1/info). Use `./start.sh --client` to
 install and run both services later. Press Ctrl+C to stop them.
 
-Keep the development servers local. For upgrades, separate machines and
-manual setup, see [Running MyTube](docs/deployment.md).
+After creating the admin account, use `./start.sh --lan` to connect the
+[Android app](https://github.com/NekoMizus/MyTube-android/releases/latest)
+or another device on a [trusted local network](docs/deployment.md#lan-access).
+For upgrades and hosting, see [Running MyTube](docs/deployment.md).
 
 ## Guides
 

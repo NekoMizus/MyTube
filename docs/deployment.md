@@ -30,6 +30,30 @@ If a download fails, check connectivity and retry or start with
 `git -C client status`. Save your work in a separate checkout before
 updating the managed copy. Keep the website signing key private.
 
+## LAN access
+
+The launcher listens on this computer only by default. Create the first
+admin account locally before enabling LAN access. Anyone who can reach
+an unconfigured instance can claim that account.
+
+Stop MyTube with Ctrl+C, then restart it with `./start.sh --lan`.
+Use `./start.sh --lan --api-only` for the Android app alone or
+`./start.sh --lan --client` to include the website.
+
+On Linux, the launcher lists LAN addresses when the `ip` command is
+available. Choose the address on the same network as your phone.
+These examples use `192.168.1.20` as the computer’s Wi-Fi address.
+
+- In MyTube for Android, enter `192.168.1.20` and leave **Port** blank
+  to use port 5001.
+- In a browser, open `http://192.168.1.20:5000/` for the website or
+  `http://192.168.1.20:5001/api/v1/info` to check API access.
+
+LAN mode listens on all IPv4 interfaces and uses unencrypted HTTP.
+Use a trusted network and restrict incoming connections to that network
+in your firewall. Keep these ports off the public internet. For remote
+access, see [Upgrades and hosting](#upgrades-and-hosting).
+
 ## API only
 
 For manual setup, install Python 3.10+, FFmpeg, Deno and Node.js 22+ with
