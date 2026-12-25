@@ -115,10 +115,11 @@ Playback controls appear without reloading the page, even while FFmpeg
 builds seek previews (up to 720 frames). If the video download fails,
 **Retry** reuses saved details. Missing thumbnails can be repaired separately.
 
-When playback starts, the web client queues every missing recommendation,
-including those below the first 50. This requires **Add videos**. The next
-video gets priority over background recommendations. In a playlist, that’s
-the next playlist entry. Each new download uses storage and counts toward
+When playback starts, the web client queues missing videos from the first
+50 recommendations. Loading more recommendations doesn’t queue them.
+This requires **Add videos**. The next video gets priority. In a playlist,
+that’s the next playlist entry, even if it’s outside the first 50.
+Each new download uses storage and counts toward
 your [download limits](#queue-and-limits). If the queue fills up, the page
 retries while it stays open. Leaving stops further submissions and keeps
 accepted jobs.
