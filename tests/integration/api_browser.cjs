@@ -564,6 +564,26 @@ async function run() {
     await setStorage(settings, '0', '1');
     await settings.goto(root + '/watch?v=11111111111');
     await settings.waitForFunction(() => document.querySelector('#video').readyState >= 2);
+    await settings.waitForFunction(() => document.querySelector('track').readyState === 2);
+    await settings.click('#more');
+    await settings.click('#popup :text("Show transcript")');
+    await settings.waitForSelector('#panel button:text("Hello!")');
+    await settings.keyboard.press('f');
+    await settings.waitForSelector('#player:is(:fullscreen, .expanded)');
+    assert.equal(await settings.locator('#player #panel').count(), 0);
+    await settings.keyboard.press('f');
+    await settings.waitForSelector('#player:is(:fullscreen, .expanded)', {state:'detached'});
+    for (const width of [1280, 320]) {
+      await settings.setViewportSize({width, height:830});
+      assert.ok(await settings.locator('#panel').evaluate(panel => {
+        const rect = panel.getBoundingClientRect();
+        return rect.top >= document.querySelector('#player').getBoundingClientRect().bottom &&
+          rect.bottom <= document.querySelector('#details h1').getBoundingClientRect().top &&
+          panel.scrollWidth <= panel.clientWidth;
+      }));
+    }
+    await settings.click('#panel .circle');
+    await settings.setViewportSize(previousSize);
     await settings.click('#more');
     await settings.click('#popup :text("Set storage")');
     await setStorage(settings, '1', '0');
