@@ -210,6 +210,25 @@ class ViewsTest(ViewFixture):
         self.assertNotIn("progress", first)
         self.assertEqual(self.get("/queue", self.member()).json["waiting"], 0)
 
+        self.assertEqual(self.send("/admin/queue", method="DELETE").json, {"removed": 125})
+        self.assertEqual(self.get("/queue").json, {"items": [active], "waiting": 0, "user": 1})
+        self.assertEqual(self.send("/admin/queue", method="DELETE").json, {"removed": 0})
+
+    def test_clear_queue_preserves_both_workers_and_history(self):
+        with self.app.app_context(), database() as db:
+            db.executemany("INSERT INTO jobs (user_id, kind, payload, state, background) VALUES (1, ?, ?, ?, ?)", [
+                ("youniverse", '{"dataset":"channels"}', "running", 0),
+                ("storage", '{"target":"11111111111"}', "running", 0),
+                ("watch", '{"video_id":"22222222222"}', "done", 0),
+                ("watch", '{"video_id":"33333333333"}', "failed", 0),
+                ("youniverse", '{"dataset":"videos"}', "queued", 0),
+                ("watch", '{"video_id":"44444444444"}', "queued", 1),
+            ])
+        before = self.get("/queue").json["items"]
+        self.assertEqual(self.send("/admin/queue", method="DELETE").json, {"removed": 2})
+        self.assertEqual(self.get("/queue").json["items"], [job for job in before if job["state"] != "queued"])
+        self.assertNotIn("44444444444", self.get("/jobs/availability").json["videos"])
+
     def test_personal_lists_queue_and_availability(self):
         self.send("/playlists", {"title": "Mine", "video_id": VIDEO})
         self.assertEqual(self.get("/me/playlists").json["playlists"][0]["title"], "Mine")

@@ -386,6 +386,12 @@ def home_data(*, allow_download, channel="", feed=None):
     sync_library()
     channels = channel_profiles(allow_download, channel)
     items = {row["id"]: card(row) for row in library_cards(allow_download)}
+    if feed == "downloads" and not channel and g.admin:
+        # Only folders outside the default library have a recorded location.
+        labeled = {key for key, in database().execute("SELECT video_id FROM video_locations")}
+        for key, item in items.items():
+            if item["local"]:
+                item["unlabeled"] = key not in labeled
     if allow_download:
         sources = next((c["sources"] for c in channels if "sources" in c
                         and channel in (c["channel_id"], c["uploader_id"])), None)

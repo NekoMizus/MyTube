@@ -260,8 +260,10 @@ In a native app navigate by ID and use the returned media URLs for playback.
   scoring inputs. Use `settings.block_options` for the block editor, including
   disabled blocks. Use `channel` and optional `source` for a channel page.
   For history, downloads, subscriptions, saved or liked views, set `feed`
-  to that name and filter with local or synced activity. `/library/recommendations`
-  returns the candidates and weights for score comparisons.
+  to that name and filter with local or synced activity. For admin sessions,
+  `GET /home?feed=downloads` includes `unlabeled` on local videos. It is
+  true for files in the default library. `/library/recommendations` returns
+  the candidates and weights for score comparisons.
 - `GET /shorts?v=ID` selects a Short. Omit `v` to load the feed.
 - `GET /watch/{video_id}` returns video details, sources, chapters, comments
   when permitted, alternate uploads, related cards and scoring settings.
@@ -333,6 +335,10 @@ download state for thumbnail badges. A full session can also read
 Running jobs come first, then waiting jobs in queue order, then recent
 results. The `waiting` count includes queued jobs beyond the first 100.
 The original requester's name is omitted for other members.
+
+With an admin session, send `DELETE /admin/queue` to remove all jobs in
+the `queued` state across all accounts. The response includes a count,
+such as `{"removed": 12}`. Polling a removed job returns 404.
 
 ## Manage playlists
 

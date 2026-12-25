@@ -49,6 +49,24 @@ class StorageAssignmentTest(SessionTest):
             with self.get("/media/11111111111/yt11111111111.mp4") as media:
                 self.assertEqual(media.data, b"media")
 
+    def test_unlabeled_downloads_follow_actual_storage_for_admins(self):
+        def cards(headers=None):
+            return {item["id"]: item for item in self.get("/home?feed=downloads", headers).json["videos"]}
+
+        # A new rule doesn't move the existing video. A listing alone isn't a download.
+        self.send("/admin/storage/rules", {"id": self.location, "purpose": "yt"}, "PUT")
+        with self.app.app_context(), database() as db:
+            db.execute("INSERT INTO videos (id, list_position) VALUES ('22222222222', 1)")
+        items = cards()
+        self.assertIs(items["11111111111"]["unlabeled"], True)
+        self.assertNotIn("unlabeled", items["22222222222"])
+        self.assertNotIn("unlabeled", cards(self.member())["11111111111"])
+        self.assertNotIn("unlabeled", self.get("/home").json["videos"][0])
+        self.assign(self.video, self.location)
+        self.assertIs(cards()["11111111111"]["unlabeled"], False)
+        self.assign(self.video, 0)
+        self.assertIs(cards()["11111111111"]["unlabeled"], True)
+
     def test_channel_and_playlist_cover_distinct_videos_and_future_downloads(self):
         with self.app.app_context(), database() as db:
             db.execute("INSERT INTO channels(id, name) VALUES (?, 'Artist'), ('nv:42', 'Studio')", (CHANNEL,))

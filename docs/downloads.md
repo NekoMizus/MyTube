@@ -215,7 +215,8 @@ Removing a registration leaves files on disk.
 
 ### Set storage for specific videos
 
-As an admin, open a video’s **⋯** menu and choose **Set storage**. On a
+Admins can find videos in the default directory under **Downloads →
+Unlabeled**. Open a video’s **⋯** menu and choose **Set storage**. On a
 channel or playlist, use **Set storage** on the page itself for the whole
 list or **Select videos** to pick a subset first. Pick a label
 such as **Art** or **Default library**, then confirm.
@@ -236,6 +237,11 @@ Open **Settings → Download queue** to check your jobs and any shared
 requests you joined. Admins see all jobs. The page refreshes every two seconds
 while work is active. It shows running jobs first, then regular requests,
 background recommendations and recent results. Up to 100 jobs appear at once.
+
+Admins can choose **Clear queue** to remove all waiting jobs for every
+account, including jobs beyond the first 100. Running jobs continue and
+completed or failed jobs stay in the history. Cleared jobs no longer count
+toward download limits.
 
 Each running job shows its current step. For media transfers, the progress
 bar tracks the current stream. Video and audio may download separately.

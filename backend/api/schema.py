@@ -11,7 +11,7 @@ from ..sync import BATCH_SIZE, HISTORIES, PREVIEW_FLAGS, PREVIEW_NUMBERS, PREVIE
 from .access import SCOPES
 from .common import DOWNLOAD_BATCH, SELECTION_LIMIT, api
 
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 
 
 @api.get("/v1/info")
@@ -143,7 +143,7 @@ schemas = {
 }
 # The same cards are used in feed, navigation, related and playlist snapshots.
 schemas["Card"] = obj(
-    id=string, title=string, url=string, local=boolean, thumbnail=nullable, channel=string,
+    id=string, title=string, url=string, local=boolean, unlabeled=boolean, thumbnail=nullable, channel=string,
     channel_id=nullable, uploader_id=nullable, avatar=nullable, duration=number, timestamp=number,
     channel_is_verified=boolean, unknown_channel=boolean, channel_follower_count=count,
     view_count=count, like_count=count, comment_count=count, is_short=boolean, tags=array(string),
@@ -693,6 +693,8 @@ def configuration_routes(admin):
                     note="Use 0 for the default library. Poll the returned URL for the processed video count.")
     replies["202"]["headers"] = {"Location": {"schema": string}, "Retry-After": {"schema": integer}}
     selected["202"]["headers"] = replies["202"]["headers"]
+    admin("queue", "Remove all waiting jobs for every account", record(removed=integer), method="delete",
+          note="Running jobs continue. Completed and failed jobs stay in the history.")
     targets = choice("category", "user")
     listing = collection(obj(target=integer, name=string, **windows))
     listing["properties"].update(target=targets, windows=mapping(string))

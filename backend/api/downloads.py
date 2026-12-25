@@ -11,7 +11,7 @@ from ..jobs import QueueBusy, VISIBLE_JOB, availability, enqueue, permitted, que
 from ..library import canonical_id
 from ..playlists import request_playlist
 from ..sources import VIDEO_ID
-from .common import DOWNLOAD_BATCH, api, body, bounds, error, page, require, video_ids
+from .common import DOWNLOAD_BATCH, admin_only, api, body, bounds, error, page, require, video_ids
 
 VIDEO_KINDS = ("video", "metadata", "comments", "thumbnail", "subtitles", "dub")
 
@@ -165,3 +165,12 @@ def job_availability():
 def recent_requests():
     require("session")
     return queue_entries()
+
+
+@api.delete("/v1/admin/queue")
+@admin_only
+def clear_queue():
+    # Serialize with worker claims and clear both queues, including jobs beyond the visible page.
+    with transaction() as db:
+        removed = db.execute("DELETE FROM jobs WHERE state = 'queued'").rowcount
+    return {"removed": removed}

@@ -72,6 +72,35 @@ class QueueTest(SignedInTest):
         self.assertIn("00000000001", shared)
         self.assertNotIn("alice", shared)
 
+    def test_admin_clear_queue_leaves_shared_download_running(self):
+        started, release = Event(), Event()
+
+        def download(**params):
+            started.set()
+            self.assertTrue(release.wait(5))
+
+        path = "/settings/queue/clear"
+        with patch.dict(self.app.extensions["downloads"].handlers, watch=download):
+            running = self.request(self.viewer, background=True)
+            try:
+                self.assertTrue(started.wait(2))
+                self.assertEqual(self.request(self.other, background=True).location, running.location)
+                waiting = self.request(self.other, 2, True)
+                self.assertEqual(self.request(self.viewer, 2, True).location, waiting.location)
+                self.assertIn("Clear queue", self.client.get("/settings/queue").text)
+                self.assertNotIn("Clear queue", self.viewer.get("/settings/queue").text)
+                self.assertEqual(self.client.post(path).status_code, 403)
+                self.assertEqual(post(self.viewer, path).status_code, 403)
+                self.assertEqual(self.viewer.get(waiting.location).status_code, 202)
+                self.assertEqual(post(self.client, path).location, "/settings/queue")
+                self.assertEqual(self.viewer.get(waiting.location).status_code, 404)
+                self.assertEqual(self.other.get(waiting.location).status_code, 404)
+                self.assertEqual(self.other.get(running.location).status_code, 202)
+                self.assertEqual(self.db.execute("SELECT count(*) FROM job_followers").fetchone()[0], 1)
+            finally:
+                release.set()
+            self.assertEqual(self.finish(running.location, self.other).status_code, 204)
+
     def test_availability_uses_latest_watch_attempt_and_actual_file(self):
         def states():
             return self.client.get("/jobs/availability").json["videos"]

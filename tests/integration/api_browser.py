@@ -66,6 +66,9 @@ def run():
         write(case.root / "yt11111111111")
         with case.app.app_context(), database() as db:
             index_download(case.root / "yt11111111111")
+            # Leave a waiting request for Clear queue before the first worker starts.
+            db.execute("INSERT INTO jobs (user_id, kind, payload) VALUES (1, 'watch', ?)",
+                       (json.dumps({"video_id": "99999999999"}),))
             db.execute("INSERT INTO channels (id, name, metadata_updated) VALUES (?, 'Test', CURRENT_TIMESTAMP)",
                        ("UC" + "a" * 22,))
             db.execute("UPDATE videos SET channel_id = ? WHERE id = '11111111111'", ("UC" + "a" * 22,))
