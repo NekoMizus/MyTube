@@ -267,7 +267,10 @@ async function checkSync(browser, first, errors) {
   await second.goto(root + '/?feed=saved');
   await second.waitForSelector('.title:has-text("Saved remote preview")');
   await second.goto(watch);
-  for (const id of ['save', 'like', 'subscribe']) {
+  await second.click('#more');
+  await second.getByText('Remove from Watch later', {exact:true}).waitFor();
+  await second.click('#more');
+  for (const id of ['like', 'subscribe']) {
     await second.waitForSelector('#' + id + '[aria-pressed=true]', {state:'attached'});
   }
   await second.waitForSelector('#threads article:has-text("My private comment")');
