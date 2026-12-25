@@ -5,11 +5,12 @@ from dataclasses import asdict
 from flask import abort, request
 
 from ..downloader import CONFIGS, overrides, save_options
+from ..downloader_cookies import cookie_path, save_cookies
 from ..jobs import WINDOWS, limit_targets, set_limits
 from ..providers import PROVIDERS, preferred, set_preferred
 from ..storage import PURPOSES, add_location, assign_location, remove_location, storage_settings
 from ..youniverse import FILES, request_import
-from .common import admin_only, api, body, page, strings
+from .common import admin_only, api, body, error, page, strings
 from .downloads import queue
 
 
@@ -79,7 +80,29 @@ def downloader():
     for kind, profile in CONFIGS.items():
         values, inherited = overrides(kind)
         configs[kind] = {**asdict(profile), "values": values, "inherited": inherited}
-    return {"configs": configs}
+    return {"configs": configs, "has_cookies": cookie_path().is_file()}
+
+
+@api.put("/v1/admin/downloader/cookies")
+@admin_only
+def upload_cookies():
+    request.max_content_length = 1_048_576
+    contents = strings("contents")["contents"]
+    try:
+        save_cookies(contents)
+    except OSError:
+        return error(500, "Could not save the downloader cookie file.")
+    return "", 204
+
+
+@api.delete("/v1/admin/downloader/cookies")
+@admin_only
+def remove_cookies():
+    try:
+        cookie_path().unlink(missing_ok=True)
+    except OSError:
+        return error(500, "Could not remove the downloader cookie file.")
+    return "", 204
 
 
 @api.patch("/v1/admin/downloader/<config>")

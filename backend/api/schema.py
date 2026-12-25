@@ -674,7 +674,11 @@ def configuration_routes(admin):
                  choices={"type": ["object", "null"], "additionalProperties": string})
     config = obj(label=string, description=string, parent=nullable, fields=mapping(option), extra=mapping(option),
                  values=mapping(string), inherited=mapping(string))
-    admin("downloader", "Read downloader profiles, options and defaults", obj(configs=mapping(config)))
+    admin("downloader", "Read downloader profiles, options and defaults", obj(configs=mapping(config), has_cookies=boolean))
+    admin("downloader/cookies", "Replace the shared downloader cookie file", method="put", status=204,
+          payload=record(contents=dict(string, writeOnly=True)), example={"contents": ""},
+          note="Send a Netscape cookies.txt file up to 512 KiB. Applies to all users.")
+    admin("downloader/cookies", "Remove the shared downloader cookie file", method="delete", status=204)
     admin("downloader/{config}", "Change downloader options", method="patch", status=204,
           payload=dict(mapping(nullable), minProperties=1), example={"socket_timeout": "45", "retries": None},
           note="Use a key from configs. Send values as strings or null to restore inheritance.")

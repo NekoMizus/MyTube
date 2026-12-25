@@ -10,6 +10,7 @@ from . import nico_channels
 from .accounts import database
 from .catalog import normalize_info, text
 from .channels import IMAGE_URL
+from .downloader_cookies import cookie_options
 from .library import card
 from .links import watch_link
 from .providers import metadata, youtube_js
@@ -51,7 +52,7 @@ def youtube_search(query):
         options = {"extract_flat": True, "skip_download": True, "cachedir": False, "quiet": True,
                    "no_warnings": True, "socket_timeout": 8, "extractor_retries": 0,
                    "extractor_args": {"youtubetab": {"approximate_date": ["true"]}}}
-        with YoutubeDL(options) as ydl:
+        with YoutubeDL(options | cookie_options()) as ydl:
             return ydl.extract_info(f"ytsearch{RESULT_LIMIT}:{query}", download=False, ie_key="YoutubeSearch")
 
     def entries(page):

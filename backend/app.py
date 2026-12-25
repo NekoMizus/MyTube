@@ -28,6 +28,7 @@ def create_api_app(config=None):
                 static_folder=None, template_folder=None)
     app.config.from_mapping(
         VIDEOS=VIDEOS, STAGING=Path(app.root_path), NODE="node",
+        DOWNLOADER_COOKIES=Path.home() / ".mytube" / "cookies.txt",
         DATABASE=Path(app.instance_path) / "accounts.sqlite3",
         MAX_CONTENT_LENGTH=16 * 1024,
     )

@@ -35,6 +35,22 @@ Nico uses yt-dlp for videos and Nico’s own pages and APIs for searches and cre
 
 ## Downloader settings
 
+### Shared cookies
+
+Open **Admin panel → Downloader → Cookies**. Choose a UTF-8 file in
+Netscape cookies.txt format (up to 512 KiB), then select **Add file**.
+You can replace or remove it here. Upload only cookies for YouTube or
+Nico, over localhost or HTTPS. Everyone with download access can make
+requests using the signed-in account, and downloads join the shared library.
+
+You can also place the file at `~/.mytube/cookies.txt` in the home directory
+of the account running the API. Keep it readable only by that account.
+yt-dlp, YouTube.js and Nico use matching cookies for new requests.
+MyTube leaves the file unchanged during downloads. Replace it
+when the session expires. Without the file, requests continue anonymously.
+
+### yt-dlp profiles
+
 Open **Admin panel → Downloader** and choose a configuration. Adjust the
 fields or choose **Add option** for controls such as request delay and
 download speed. Choose **Save changes** to apply the settings to future

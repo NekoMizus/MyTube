@@ -390,6 +390,21 @@ async function run() {
     await settings.fill('input[name=socket_timeout]', '48');
     await save(settings, '#downloader .primary', '/admin/downloader/watch');
     assert.equal(await settings.inputValue('input[name=socket_timeout]'), '48');
+    const cookies = settings.locator('#downloader-cookies');
+    await cookies.locator('summary').click();
+    await settings.setInputFiles('#cookies', {
+      name:'cookies.txt', mimeType:'text/plain',
+      buffer:Buffer.from('# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t0\tSID\tdemo\n')
+    });
+    await checkWidths(settings);
+    await cookies.getByRole('button', {name:'Add file'}).click();
+    await settings.waitForSelector('text=Downloader cookies saved.');
+    await cookies.locator('summary').click();
+    await checkWidths(settings);
+    settings.once('dialog', dialog => dialog.accept());
+    await cookies.getByRole('button', {name:'Remove file'}).click();
+    await settings.waitForSelector('text=Downloader cookies removed.');
+    assert.equal(await settings.inputValue('input[name=socket_timeout]'), '48');
     await settings.goto(root + '/settings/sources');
     await settings.selectOption('select[name=provider]', 'youtube-js');
     await save(settings, '#source-policy .primary', '/admin/sources');

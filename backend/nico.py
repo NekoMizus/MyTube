@@ -1,8 +1,5 @@
 """yt-dlp entry point for Nico. Its normal extractor requests comments even for metadata."""
 
-import sys
-
-from yt_dlp import YoutubeDL, parse_options
 from yt_dlp.extractor.niconico import NiconicoIE
 
 
@@ -19,7 +16,9 @@ class NicoVideoIE(NiconicoIE):
 
 
 if __name__ == "__main__":
-    parsed = parse_options(sys.argv[1:])
-    with YoutubeDL(parsed.ydl_opts, auto_init=False) as ydl:
-        ydl.add_info_extractor(NicoVideoIE())
-        sys.exit(ydl.download(parsed.urls))
+    if __package__:
+        from .yt_worker import run
+    else:
+        from yt_worker import run
+
+    run(NicoVideoIE)

@@ -118,7 +118,7 @@ Category limits are shared by all members.
 the preferred metadata reader with `PUT /admin/sources` and a `provider`
 of `yt-dlp` or `youtube-js`.
 
-Read `GET /admin/downloader` for each profile's regular and extra
+Read `GET /admin/downloader` for `has_cookies` and each profile's regular and extra
 options, descriptions, defaults and bounds. Resolve each option using
 `values`, then `inherited`, then its `default`. Send only changed
 options to `PATCH /admin/downloader/{config}` as strings. Null clears
@@ -128,6 +128,12 @@ the video format, send this body to `/admin/downloader/watch`.
 ```json
 {"socket_timeout": "45", "format": null}
 ```
+
+To add or replace [shared cookies](downloads.md#shared-cookies), send
+`PUT /admin/downloader/cookies` with the UTF-8 file text in the JSON
+string field `contents`. The API accepts Netscape files up to 512 KiB
+and never returns their contents. Use `DELETE /admin/downloader/cookies`
+to remove the file. Both operations return 204 on success.
 
 To import [YouNiverse metadata](downloads.md#youniverse-batch-import), send `dataset`
 (`channels` or `videos`) and an input row `limit` to

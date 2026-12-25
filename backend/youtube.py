@@ -1,9 +1,8 @@
 """Keep watch suggestions and playback offsets from yt-dlp's YouTube response."""
 
 import re
-import sys
 
-from yt_dlp import YoutubeDL, parse_options
+from yt_dlp import YoutubeDL
 from yt_dlp.extractor.youtube import YoutubeIE as BaseYoutubeIE, YoutubeTabIE
 from yt_dlp.utils import traverse_obj
 
@@ -96,7 +95,9 @@ class YoutubeIE(BaseYoutubeIE):
 
 
 if __name__ == "__main__":
-    parsed = parse_options(sys.argv[1:])
-    with YoutubeDL(parsed.ydl_opts, auto_init=False) as ydl:
-        ydl.add_info_extractor(YoutubeIE())
-        sys.exit(ydl.download(parsed.urls))
+    if __package__:
+        from .yt_worker import run
+    else:
+        from yt_worker import run
+
+    run(YoutubeIE)

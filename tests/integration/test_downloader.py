@@ -1,3 +1,4 @@
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
 
@@ -36,6 +37,31 @@ class DownloaderTest(SignedInTest):
         self.assertEqual(member.get(self.url).status_code, 403)
         self.assertEqual(post(member, self.url, **values).status_code, 403)
         self.assertNotIn('value="mp4" selected', self.client.get(self.url).text)
+
+    def test_cookie_upload_and_removal(self):
+        path = self.url + "/cookies"
+        file = self.app.config["DOWNLOADER_COOKIES"]
+        data = b"# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t0\tSID\tprivate-value\n"
+        self.assertIn('name="cookies"', self.client.get(self.url).text)
+        self.assertEqual(self.client.post(path, data={"action": "remove"}).status_code, 403)
+        response = post(self.client, path, action="upload", config="watch",
+                        cookies=(BytesIO(data + b"#" * 20000), "../ignored.txt"))
+        self.assertEqual(response.location, self.url + "?config=watch")
+        page = self.client.get(response.location).text
+        self.assertIn("Replace file", page)
+        self.assertNotIn("private-value", page)
+        self.assertTrue(file.read_bytes().startswith(data))
+        for invalid in (b"not a cookie", b"\xff"):
+            response = post(self.client, path, action="upload", cookies=(BytesIO(invalid), "bad.txt"))
+            self.assertIn("notice error", self.client.get(response.location).text)
+            self.assertTrue(file.read_bytes().startswith(data))
+        post(self.client, "/settings/signups", signup="open", category=1)
+        member = self.web.test_client()
+        signup(member, "viewer", "open")
+        self.assertEqual(post(member, path, action="remove").status_code, 403)
+        self.assertTrue(file.exists())
+        self.assertEqual(post(self.client, path, action="remove").status_code, 302)
+        self.assertFalse(file.exists())
 
     def test_invalid_configuration_cannot_change_saved_options(self):
         self.save("video", format="mp4", socket_timeout="50")

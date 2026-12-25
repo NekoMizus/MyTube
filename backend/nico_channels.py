@@ -8,6 +8,7 @@ import requests
 from yt_dlp.utils import (clean_html, extract_attributes, get_element_by_attribute, get_element_html_by_class,
                           get_elements_html_by_class, parse_count, parse_duration)
 
+from .downloader_cookies import cookie_header
 from .sources import NICO_ID
 
 NICO = "https://www.nicovideo.jp/user/"
@@ -26,9 +27,15 @@ def creator_url(path):
         return CHANNEL + path[3:] + "/video"
 
 
+def fetch(url, params, headers=None):
+    headers = dict(headers or {})
+    if cookie := cookie_header(url):
+        headers["Cookie"] = cookie
+    return requests.get(url, headers=headers, params=params, timeout=(5, 20), allow_redirects=False)
+
+
 def api(path, **params):
-    response = requests.get("https://nvapi.nicovideo.jp/" + path, headers=HEADERS,
-                            params=params, timeout=(5, 20), allow_redirects=False)
+    response = fetch("https://nvapi.nicovideo.jp/" + path, params, HEADERS)
     response.raise_for_status()
     data = response.json().get("data")
     if not isinstance(data, dict):
@@ -86,7 +93,7 @@ def user_data(url, action):
 def channel_page(url, page):
     # A numeric channel URL can redirect to the channel's public slug.
     for _ in range(3):
-        response = requests.get(url, params={"page": page}, timeout=(5, 20), allow_redirects=False)
+        response = fetch(url, {"page": page})
         if response.status_code == 200:
             return url, response.content.decode("utf-8")
         if not response.is_redirect:

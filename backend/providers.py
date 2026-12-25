@@ -9,6 +9,7 @@ from yt_dlp.utils import YoutubeDLError
 
 from .accounts import database
 from .downloader import config_args
+from .downloader_cookies import cookie_header, cookie_options
 from .events import record
 from .storage import staging
 
@@ -32,9 +33,10 @@ def youtube_js(kind, key, mode):
         raise OSError("YouTube.js unavailable")
     search = kind == "search"
     with staging() as temp:
-        # Keep search text out of the process list.
+        # Keep credentials and search text out of the process list.
+        payload = {"cookie": cookie_header("https://www.youtube.com/"), "query": key if search else None}
         subprocess.run([node, str(Path(__file__).with_name("youtube.mjs")), kind, "" if search else key, mode],
-                       input=key.encode() if search else b"", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       input=json.dumps(payload).encode(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                        timeout={"search": 20, "video": 60}.get(kind, 600), cwd=temp, check=True)
         output = Path(temp) / "metadata.json"
         if output.is_symlink() or output.stat().st_size > 128 * 1024 * 1024:
@@ -60,7 +62,7 @@ def listing_options(kind, *, videos):
     from yt_dlp import parse_options
 
     args, values = config_args(kind)
-    options = parse_options(args).ydl_opts
+    options = parse_options(args).ydl_opts | cookie_options()
     if values.get("approximate_date") == "off":
         options["extractor_args"].get("youtubetab", {}).pop("approximate_date", None)
     if videos:

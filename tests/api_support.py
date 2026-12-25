@@ -28,6 +28,7 @@ class AppTest(unittest.TestCase):
         self.root.mkdir()
         self.db_path = self.root.parent / "accounts.sqlite3"
         self.app = create_api_app({"TESTING": True, "NODE": None, "VIDEOS": self.root,
+                                   "DOWNLOADER_COOKIES": self.root.parent / ".mytube/cookies.txt",
                                    "STAGING": self.root.parent, "DATABASE": self.db_path})
 
 

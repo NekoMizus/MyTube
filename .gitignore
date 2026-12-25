@@ -5,6 +5,7 @@
 node_modules/
 /client/
 /.mytube/
+cookies.txt
 
 # Downloaded
 src/videos/

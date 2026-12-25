@@ -13,6 +13,7 @@ from .accounts import FormError, database
 from .catalog import IMAGE_TYPES, nico_comments, normalize_info, read_json, text, video_info
 from .channels import fetch_image, image_url, save_images
 from .downloader import config_args
+from .downloader_cookies import cookie_text
 from .library import index_download
 from .prepare import original, previews
 from .providers import metadata, youtube_js
@@ -25,11 +26,11 @@ LANGUAGE = re.compile(r"[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{1,8}){0,3}")
 def extract(temp, folder, kind, *args, stdout=subprocess.DEVNULL, suffix=""):
     key = folder_key(folder)
     if source(key) == "nv":
-        program = [str(Path(__file__).with_name("nico.py"))]
+        program = "nico.py"
     elif kind in ("metadata", "watch", "comments"):
-        program = [str(Path(__file__).with_name("youtube.py"))]
+        program = "youtube.py"
     else:
-        program = ["-m", "yt_dlp"]
+        program = "yt_worker.py"
     flags, _ = config_args(kind)
     if kind == "comments":
         flags.extend(["--write-subs", "--sub-langs", "live_chat", "--sub-format", "json"])
@@ -39,10 +40,10 @@ def extract(temp, folder, kind, *args, stdout=subprocess.DEVNULL, suffix=""):
         # before_dl runs after yt-dlp has closed both the thumbnail and info JSON.
         flags.extend(["--print-to-file", "before_dl:%(id)s", "metadata.ready", "--no-simulate"])
     subprocess.run(
-        [sys.executable, *program, *flags,
+        [sys.executable, str(Path(__file__).with_name(program)), *flags,
          "--output", f"{folder.name}/{folder.name}{suffix}.%(ext)s", "--match-filters", "!is_live",
          "--no-progress", *args, "--", video_url(key)],
-        cwd=temp, stdin=subprocess.DEVNULL, stdout=stdout, timeout=3600, check=True,
+        cwd=temp, input=cookie_text().encode("utf-8"), stdout=stdout, timeout=3600, check=True,
     )
     return Path(temp) / folder.name
 

@@ -1,11 +1,12 @@
 // Read-only adapter from YouTube.js nodes to the public subset used by MyTube.
 import { Innertube, Log } from 'youtubei.js';
 import { writeFile } from 'node:fs/promises';
-import { text } from 'node:stream/consumers';
+import { json } from 'node:stream/consumers';
 
 Log.setLevel(Log.Level.ERROR);
 const [kind, key, mode] = process.argv.slice(2);
-const yt = await Innertube.create({ retrieve_player: false, lang: 'en', location: 'US' });
+const { cookie, query } = await json(process.stdin);
+const yt = await Innertube.create({ cookie, retrieve_player: false, lang: 'en', location: 'US' });
 
 function count(value) {
   const match = String(value).replaceAll(',', '').match(/([\d.]+)\s*([KMB])?/i);
@@ -88,7 +89,7 @@ async function playlist() {
 }
 
 async function search() {
-  const page = await yt.search(await text(process.stdin), {type: 'video'});
+  const page = await yt.search(query, {type: 'video'});
   return {entries: page.videos.map(listing).filter(Boolean)};
 }
 
