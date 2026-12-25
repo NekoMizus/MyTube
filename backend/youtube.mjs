@@ -2,11 +2,37 @@
 import { Innertube, Log } from 'youtubei.js';
 import { writeFile } from 'node:fs/promises';
 import { json } from 'node:stream/consumers';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 Log.setLevel(Log.Level.ERROR);
 const [kind, key, mode] = process.argv.slice(2);
-const { cookie, query } = await json(process.stdin);
-const yt = await Innertube.create({ cookie, retrieve_player: false, lang: 'en', location: 'US' });
+const { cookie, query, delay } = await json(process.stdin);
+
+// YouTube.js can start multiple lookups together. Serialize these within the job.
+let pending = Promise.resolve();
+let nextRequest = 0;
+let busy = false;
+function queuedFetch(...args) {
+  const request = pending.then(async () => {
+    if (busy) throw new Error('Source busy');
+    const remaining = nextRequest - performance.now();
+    if (remaining > 0) await sleep(Math.ceil(remaining));
+    nextRequest = performance.now() + delay * 1000;
+    const response = await fetch(...args);
+    if (response.status === 429 || response.status === 503) {
+      busy = true;
+      await writeFile('retry-after', response.headers.get('Retry-After') || '');
+      await response.body?.cancel();
+      throw new Error('Source busy');
+    }
+    return response;
+  });
+  pending = request.catch(() => {});
+  return request;
+}
+
+const yt = await Innertube.create({ cookie, retrieve_player: false, lang: 'en', location: 'US',
+  fetch: delay === undefined ? undefined : queuedFetch });
 
 function count(value) {
   const match = String(value).replaceAll(',', '').match(/([\d.]+)\s*([KMB])?/i);

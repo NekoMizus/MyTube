@@ -1,9 +1,13 @@
-"""Editable yt-dlp options layered over MyTube's per-task config files."""
+"""Shared download pacing and yt-dlp options layered over per-task config files."""
 
 from dataclasses import dataclass, replace
 from pathlib import Path
+from time import monotonic, sleep
+
+from flask import g
 
 from .accounts import FormError, database
+from .pacing import SourceBusy
 
 CONFIG = Path(__file__).resolve().parents[1] / "config" / "yt-dlp"
 
@@ -41,20 +45,28 @@ class Config:
         return self.fields | self.extra
 
 
+QUEUE = {
+    "job_delay": Option("Job delay", "Seconds after a download before the next job starts.", "15", 0, 3600),
+    "failure_delay": Option("Failure delay", "Minimum seconds to wait after a failed job.", "120", 0, 86400),
+    "sleep_requests": Option("Request delay", "Seconds between metadata requests and archive ranges.", "2", 0, 60),
+    "thumbnail_delay": Option("Artwork delay", "Seconds between image requests in a listing.", "1", 0, 60),
+    "limit_rate": Option("Speed limit", "KiB per second per media transfer or archive. Use 0 for unlimited.",
+                         "2048", 0, 10_000_000),
+}
 CONNECTION = {
     "socket_timeout": Option("Connection timeout", "Seconds to wait for a network response.", "30", 1, 300),
     "extractor_retries": Option("Extraction retries", "Attempts after a failed lookup. Use 0 to skip retries.", "3", 0, 20),
 }
 NETWORK = {
-    "sleep_requests": Option("Request delay", "Seconds between requests while reading details.", "0", 0, 60),
+    "sleep_requests": replace(QUEUE["sleep_requests"], hint="Seconds between yt-dlp requests for details."),
     "ip_version": Option("IP version", "Choose which network to use.", "auto",
                          choices={"auto": "Automatic", "4": "IPv4 only", "6": "IPv6 only"}),
 }
 TRANSFER = {
-    "limit_rate": Option("Speed limit", "KiB per second per transfer. Use 0 for unlimited.", "0", 0, 10_000_000),
-    "retries": Option("Download retries", "Attempts after a failed download.", "10", 0, 50),
+    "limit_rate": replace(QUEUE["limit_rate"], hint="KiB per second per transfer. Use 0 for unlimited."),
+    "retries": Option("Download retries", "Attempts after a failed download.", "3", 0, 50),
     "concurrent_fragments": Option("Parallel fragments", "Parts of a split stream to fetch at once.", "1", 1, 16),
-    "fragment_retries": Option("Fragment retries", "Attempts after one part of a stream fails.", "10", 0, 50),
+    "fragment_retries": Option("Fragment retries", "Attempts after one part of a stream fails.", "3", 0, 50),
     **NETWORK,
 }
 VIDEO = {
@@ -70,8 +82,10 @@ LISTING = {
     **CONNECTION,
     "socket_timeout": replace(CONNECTION["socket_timeout"], default="20"),
 }
-SUBTITLE_DELAY = Option("Track delay", "Seconds to wait before downloading each track.", "0", 0, 60)
+SUBTITLE_DELAY = Option("Track delay", "Seconds to wait before downloading each track.", "2", 0, 60)
 CONFIGS = {
+    "queue": Config("Queue rate limits", "Applies to everyone, including admins and batch downloads. "
+                    "Individual yt-dlp profiles can override the request delay and speed limit.", QUEUE, {}),
     "video": Config("Video", "Sets the defaults for new videos and retries. First watch can override these settings.",
                     VIDEO, TRANSFER),
     "watch": Config("First watch", "Downloads a video and its details together. Empty fields use Video settings.",
@@ -115,18 +129,41 @@ CONFIGS = {
 
 
 def overrides(kind):
-    """Read both levels together so the editor and workers resolve the same defaults."""
+    """Explicit task and parent settings take precedence over shared queue settings."""
     profile = CONFIGS[kind]
     fields = profile.options
     current, inherited = {}, {}
     rows = database().execute("""
-        SELECT config, name, value FROM downloader_options WHERE config IN (?, ?)
+        SELECT config, name, value FROM downloader_options WHERE config IN (?, ?, 'queue')
+        ORDER BY config = 'queue' DESC
     """, (kind, profile.parent))
     for config, name, value in rows:
         if name in fields:
             target = current if config == kind else inherited
             target[name] = fields[name].validate(value)
     return current, inherited
+
+
+def queue_options():
+    values, _ = overrides("queue")
+    return {name: int(values.get(name, field.default)) for name, field in QUEUE.items()}
+
+
+def pace_request(option="sleep_requests"):
+    """Space direct requests in one job. Interactive searches have no queue context."""
+    if not g or not g.get("running_job"):
+        return
+    delay = g.queue_options[option]
+    if "last_request" in g:
+        remaining = g.last_request + delay - monotonic()
+        if remaining > 0:
+            sleep(remaining)
+    g.last_request = monotonic()
+
+
+def check_response(response):
+    if g and g.get("running_job") and response.status_code in (429, 503):
+        raise SourceBusy(response.headers.get("Retry-After"))
 
 
 def save_options(kind, changes):
@@ -153,6 +190,14 @@ def config_args(kind):
     current, inherited = overrides(kind)
     values = inherited | current
     args = ["--ignore-config", "--no-plugin-dirs", "--config-locations", str(CONFIG / (kind + ".conf"))]
+    fields = CONFIGS[kind].options
+    for key in ("sleep_requests", "sleep_subtitles", "limit_rate", "retries", "fragment_retries"):
+        if key in fields:
+            values.setdefault(key, fields[key].default)
+    for retry in ("http", "fragment", "extractor"):
+        args.extend(["--retry-sleep", retry + ":exp=5:60"])
+    if kind in ("video", "watch", "dub"):
+        args.extend(["--sleep-interval", values["sleep_requests"]])
     if kind not in ("playlist", "channel", "shorts"):
         values.setdefault("socket_timeout", CONNECTION["socket_timeout"].default)
     for key in ("socket_timeout", "extractor_retries", "sleep_requests", "retries", "fragment_retries",

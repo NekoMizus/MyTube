@@ -509,6 +509,15 @@ async function run() {
     await checkSelection(settings, playlistUrl);
     await settings.goto(root + '/settings/storage');
     await save(settings, '[data-storage] .danger', '/admin/storage/1');
+    await settings.goto(root + '/settings/downloader?config=queue');
+    await checkWidths(settings);
+    assert.equal(await settings.getAttribute('#job_delay', 'placeholder'), '15 (default)');
+    await settings.fill('#job_delay', '35');
+    await save(settings, '#downloader .primary', '/admin/downloader/queue');
+    assert.equal(await settings.inputValue('#job_delay'), '35');
+    await settings.click('#downloader [data-defaults]');
+    await save(settings, '#downloader .primary', '/admin/downloader/queue');
+    assert.equal(await settings.inputValue('#job_delay'), '');
     await settings.goto(root + '/settings/downloader?config=watch');
     await settings.fill('input[name=socket_timeout]', '48');
     await save(settings, '#downloader .primary', '/admin/downloader/watch');

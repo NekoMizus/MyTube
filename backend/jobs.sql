@@ -8,6 +8,12 @@ CREATE TABLE IF NOT EXISTS download_limits (
     monthly INTEGER CHECK (monthly >= 0),
     CHECK ((user_id IS NULL) != (category_id IS NULL))
 );
+CREATE TABLE IF NOT EXISTS queue_timing (
+    lane TEXT PRIMARY KEY,
+    finished REAL NOT NULL,
+    failed INTEGER NOT NULL,
+    retry_after REAL NOT NULL
+);
 CREATE TABLE IF NOT EXISTS jobs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER REFERENCES users ON DELETE SET NULL,

@@ -1,5 +1,6 @@
 from functools import cached_property
 import re
+from unittest.mock import patch
 from urllib.parse import urlsplit
 
 from api_support import AppTest as ApiTest, PASSWORD, credentials
@@ -41,6 +42,13 @@ def website_for(api):
 
 
 class AppTest(ApiTest):
+    def setUp(self):
+        super().setUp()
+        # Simulated downloads should finish within the browser's polling budget.
+        delay = patch("backend.jobs.wait_for_source")
+        delay.start()
+        self.addCleanup(delay.stop)
+
     @cached_property
     def web(self):
         return website_for(self.app)

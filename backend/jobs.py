@@ -1,15 +1,18 @@
 """SQLite-backed, single-consumer download queue. HTTP requests never own worker resources."""
 
 import json
+from math import ceil
 from pathlib import Path
 import sqlite3
 from threading import Event, Lock, Thread
-from time import monotonic
+from time import monotonic, sleep, time
 
 from flask import abort, current_app, g
 
 from .accounts import FormError, database, transaction
+from .downloader import queue_options
 from .events import record
+from .pacing import SourceBusy
 
 WINDOWS = {"hourly": "1 hour", "daily": "1 day", "weekly": "7 days", "monthly": "30 days"}
 ACTIVE = "state IN ('queued','running')"
@@ -263,6 +266,21 @@ def keep_alive(app, job, stop):
                        (job["id"], job["attempt"] + 1))
 
 
+def wait_for_source(lane):
+    """Wait under the worker lease, outside transactions. Pick up admin edits while waiting."""
+    previous = database().execute("SELECT * FROM queue_timing WHERE lane = ?", (lane,)).fetchone()
+    while previous:
+        options = queue_options()
+        delay = max(options["job_delay"], previous["retry_after"])
+        if previous["failed"]:
+            delay = max(delay, options["failure_delay"])
+        remaining = previous["finished"] + delay - time()
+        if remaining <= 0:
+            break
+        report_progress("Waiting for download rate limit", eta=ceil(remaining))
+        sleep(min(remaining, 5))
+
+
 class DownloadQueue:
     def __init__(self, app, handlers, *, bulk=False):
         self.app = app
@@ -270,7 +288,8 @@ class DownloadQueue:
         self.lock = Lock()
         self.busy = False
         self.lane = "kind = 'youniverse'" if bulk else "kind != 'youniverse'"
-        app.extensions["bulk" if bulk else "downloads"] = self
+        self.name = "bulk" if bulk else "downloads"
+        app.extensions[self.name] = self
         with app.app_context():
             if database().execute(f"SELECT 1 FROM jobs WHERE {ACTIVE} AND {self.lane} LIMIT 1").fetchone():
                 self.start()
@@ -311,13 +330,29 @@ class DownloadQueue:
         heartbeat = Thread(target=keep_alive, args=(self.app, job, stop), daemon=True)
         heartbeat.start()
         detail = None
+        attempted = False
+        retry_after = 0
         try:
-            if not permitted(database(), uid, kind):
+            g.running_job = job
+            allowed = permitted(database(), uid, kind)
+            if allowed and kind != "storage":
+                wait_for_source(self.name)
+                if not database().execute("""
+                    SELECT 1 FROM jobs WHERE id = ? AND attempt = ? AND state = 'running'
+                """, (job["id"], job["attempt"] + 1)).fetchone():
+                    return
+                allowed = permitted(database(), uid, kind)
+            if not allowed:
                 result, code = {"error": "Download permission was revoked."}, 403
             else:
-                g.running_job = job
+                if kind != "storage":
+                    g.queue_options = queue_options()
+                    attempted = True
                 result = self.handlers[kind](**json.loads(job["payload"]))
                 code = 200 if result is not None else 204
+        except SourceBusy as exc:
+            retry_after = exc.delay
+            result, code = {"error": str(exc)}, 502
         except FormError as exc:
             result, code = {"error": str(exc)}, 400
         except Exception as exc:
@@ -330,8 +365,12 @@ class DownloadQueue:
             heartbeat.join()
         state = "done" if code < 400 else "failed"
         with transaction() as db:
-            db.execute("""
-                UPDATE jobs SET state = ?, result = ?, status = ? WHERE id = ? AND attempt = ?
+            updated = db.execute("""
+                UPDATE jobs SET state = ?, result = ?, status = ? WHERE id = ? AND attempt = ? AND state = 'running'
             """, (state, json.dumps(result if result is not None else ""), code, job["id"], job["attempt"] + 1))
+            if updated.rowcount and attempted:
+                db.execute("""
+                    INSERT OR REPLACE INTO queue_timing (lane, finished, failed, retry_after) VALUES (?, ?, ?, ?)
+                """, (self.name, time(), code >= 400, retry_after))
         record("download" if code < 400 else "error", f"{kind} job #{job['id']} {state}",
                user_id=uid, status=code, detail=detail)

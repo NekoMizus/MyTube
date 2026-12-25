@@ -35,6 +35,34 @@ Nico uses yt-dlp for videos and Nico’s own pages and APIs for searches and cre
 
 ## Downloader settings
 
+### Queue rate limits
+
+Open **Admin panel → Downloader → Queue rate limits** and choose **Save
+changes**. These settings apply to everyone, including admins, automatic
+channel checks and **Download all**. The first job after an idle period
+can start immediately.
+
+| Setting | Default | What it controls |
+| --- | --- | --- |
+| Job delay | 15 seconds | Time from one job finishing to the next starting |
+| Failure delay | 120 seconds | Minimum pause after a failed job |
+| Request delay | 2 seconds | Metadata requests, starts of yt-dlp media transfers and YouNiverse range requests |
+| Artwork delay | 1 second | Time between image requests when saving a listing, one image at a time |
+| Speed limit | 2,048 KiB/s | Each yt-dlp video or audio transfer and each YouNiverse archive |
+
+The [download queue](#queue-and-limits) shows the remaining wait. Each
+queue keeps its own timing across restarts. Local storage moves skip the
+delay. Zero removes the corresponding limit. Clear a field to restore its
+default. Existing yt-dlp profile overrides still take priority. Allow
+enough bandwidth for large videos to finish within the six-hour timeout
+for speed-limited transfers.
+
+When a downloader detects HTTP 429 or 503, it stops the job. The next job
+waits for the longest of the job delay, failure delay and the source’s
+`Retry-After` (up to 24 hours). Retry the failed item later. Other temporary
+errors can trigger yt-dlp retries with increasing waits. Video and audio
+default to three retries and one stream fragment at a time.
+
 ### Shared cookies
 
 Open **Admin panel → Downloader → Cookies**. Choose a UTF-8 file in

@@ -8,6 +8,7 @@ import requests
 from yt_dlp.utils import (clean_html, extract_attributes, get_element_by_attribute, get_element_html_by_class,
                           get_elements_html_by_class, parse_count, parse_duration)
 
+from .downloader import check_response, pace_request
 from .downloader_cookies import cookie_header
 from .sources import NICO_ID
 
@@ -31,7 +32,10 @@ def fetch(url, params, headers=None):
     headers = dict(headers or {})
     if cookie := cookie_header(url):
         headers["Cookie"] = cookie
-    return requests.get(url, headers=headers, params=params, timeout=(5, 20), allow_redirects=False)
+    pace_request()
+    response = requests.get(url, headers=headers, params=params, timeout=(5, 20), allow_redirects=False)
+    check_response(response)
+    return response
 
 
 def api(path, **params):

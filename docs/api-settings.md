@@ -141,6 +141,14 @@ the video format, send this body to `/admin/downloader/watch`.
 {"socket_timeout": "45", "format": null}
 ```
 
+Use `PATCH /admin/downloader/queue` for [queue rate limits](downloads.md#queue-rate-limits).
+For example, this sets a 30-second pause between jobs and a 1 MiB/s
+transfer limit. Delays are in seconds and `limit_rate` is in KiB/s.
+
+```json
+{"job_delay": "30", "failure_delay": "180", "sleep_requests": "2", "thumbnail_delay": "1", "limit_rate": "1024"}
+```
+
 To add or replace [shared cookies](downloads.md#shared-cookies), send
 `PUT /admin/downloader/cookies` with the UTF-8 file text in the JSON
 string field `contents`. The API accepts Netscape files up to 512 KiB

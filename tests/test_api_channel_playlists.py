@@ -18,6 +18,7 @@ class ChannelPlaylistTest(SessionTest):
         worker = self.app.extensions["downloads"]
         stack = ExitStack()
         self.addCleanup(stack.close)
+        stack.enter_context(patch("backend.jobs.wait_for_source"))
         stack.enter_context(patch.object(worker, "start", side_effect=worker.drain))
         self.reader = stack.enter_context(patch("backend.channel_playlists.YoutubeDL"))
         self.extract = self.reader.return_value.__enter__.return_value.extract_info

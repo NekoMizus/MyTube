@@ -16,6 +16,7 @@ from .downloader import config_args
 from .downloader_cookies import cookie_text
 from .jobs import report_progress
 from .library import index_download
+from .pacing import check_worker_delay
 from .prepare import original, previews
 from .providers import metadata, youtube_js
 from .sources import folder_key, source, video_url
@@ -32,7 +33,7 @@ def extract(temp, folder, kind, *args, stdout=subprocess.DEVNULL, suffix=""):
         program = "youtube.py"
     else:
         program = "yt_worker.py"
-    flags, _ = config_args(kind)
+    flags, values = config_args(kind)
     if kind == "comments":
         flags.extend(["--write-subs", "--sub-langs", "live_chat", "--sub-format", "json"])
     else:
@@ -40,12 +41,15 @@ def extract(temp, folder, kind, *args, stdout=subprocess.DEVNULL, suffix=""):
     if kind == "watch":
         # before_dl runs after yt-dlp has closed both the thumbnail and info JSON.
         flags.extend(["--print-to-file", "before_dl:%(id)s", "metadata.ready", "--no-simulate"])
-    subprocess.run(
-        [sys.executable, str(Path(__file__).with_name(program)), *flags,
-         "--output", f"{folder.name}/{folder.name}{suffix}.%(ext)s", "--match-filters", "!is_live",
-         "--no-progress", *args, "--", video_url(key)],
-        cwd=temp, input=cookie_text().encode("utf-8"), stdout=stdout, timeout=3600, check=True,
-    )
+    # A rate-limited video can exceed the original one-hour budget even on a fast link.
+    timeout = 6 * 3600 if values.get("limit_rate", "0") != "0" else 3600
+    with check_worker_delay(temp):
+        subprocess.run(
+            [sys.executable, str(Path(__file__).with_name(program)), *flags,
+             "--output", f"{folder.name}/{folder.name}{suffix}.%(ext)s", "--match-filters", "!is_live",
+             "--no-progress", *args, "--", video_url(key)],
+            cwd=temp, input=cookie_text().encode("utf-8"), stdout=stdout, timeout=timeout, check=True,
+        )
     return Path(temp) / folder.name
 
 

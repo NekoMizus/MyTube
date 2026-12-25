@@ -1,19 +1,19 @@
 """Import channel profiles and flat upload lists without opening video pages."""
 
-from concurrent.futures import ThreadPoolExecutor
 import re
 from urllib.parse import unquote
 
 from flask import Response, abort, g
 import requests
-from yt_dlp import YoutubeDL
 
 from .accounts import FormError, database, transaction
 from .catalog import CHANNEL_ID, flag, number, save_listing_details, summary, text
 from . import nico_channels
+from .downloader import check_response, pace_request
 from .jobs import report_progress
 from .providers import listing_options, metadata, youtube_js
 from .sources import YOUTUBE_ID
+from .yt_worker import Download as YoutubeDL
 
 YOUTUBE = "https://www.youtube.com/"
 IMAGE_URL = re.compile(
@@ -103,8 +103,10 @@ def image_url(info, *, avatar=False, banner=False):
 def fetch_image(url):
     if not url or not IMAGE_URL.fullmatch(url):
         return None
+    pace_request("thumbnail_delay")
     try:
         with requests.get(url, stream=True, timeout=(5, 15), allow_redirects=False) as response:
+            check_response(response)
             mime = response.headers.get("Content-Type", "").partition(";")[0].lower()
             if response.status_code != 200 or mime not in IMAGE_TYPES:
                 return None
@@ -135,19 +137,14 @@ def cache_thumbnails(channel_id, entries):
 
 def cache_images(pending, entries):
     missing = 0
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        for start in range(0, len(pending), 24):
-            report_progress("Saving thumbnails", completed=start, total=len(pending))
-            batch = pending[start:start + 24]
-            results = pool.map(fetch_image, (image_url(entries[key]) for key in batch))
-            images = []
-            for index, (key, image) in enumerate(zip(batch, results), start + 1):
-                if image:
-                    images.append((key, *image))
-                report_progress("Saving thumbnails", completed=index, total=len(pending))
-            missing += len(batch) - len(images)
+    for index, key in enumerate(pending):
+        report_progress("Saving thumbnails", completed=index, total=len(pending))
+        # Persist each success so an interrupted or throttled listing can reuse it.
+        if image := fetch_image(image_url(entries[key])):
             with database() as db:
-                save_images(db, images)
+                save_images(db, [(key, *image)])
+        else:
+            missing += 1
     return missing
 
 

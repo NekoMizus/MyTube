@@ -6,7 +6,6 @@ import re
 from uuid import uuid4
 
 from flask import abort, g, request
-from yt_dlp import YoutubeDL
 
 from .accounts import FormError, database, transaction
 from .catalog import CHANNEL_ID, number, public_asset, save_listing_details, summary, text
@@ -19,6 +18,7 @@ from .providers import listing_options, metadata, youtube_js
 from .sources import NICO_ID, VIDEO_ID, YOUTUBE_ID
 from .storage import video_folder
 from .youniverse import seeded_listing
+from .yt_worker import Download as YoutubeDL
 
 YT_LIST = re.compile(r"[A-Za-z0-9_-]{1,128}")
 NV_LIST = re.compile(r"[0-9]{1,18}")

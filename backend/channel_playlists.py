@@ -3,7 +3,6 @@
 from urllib.parse import parse_qs, urlsplit
 
 from flask import g
-from yt_dlp import YoutubeDL
 from yt_dlp.extractor.youtube import YoutubeTabIE as BaseTab
 from yt_dlp.utils import YoutubeDLError, parse_count, traverse_obj
 
@@ -15,6 +14,7 @@ from .library import cached_image, video_thumbnail
 from .nico_channels import api as nico_api
 from .playlists import NV_LIST, YT_LIST
 from .providers import listing_options, metadata, youtube_js
+from .yt_worker import Download as YoutubeDL
 
 
 class YoutubeTabIE(BaseTab):

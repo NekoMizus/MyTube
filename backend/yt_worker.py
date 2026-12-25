@@ -8,6 +8,12 @@ import sys
 from time import monotonic
 
 from yt_dlp import YoutubeDL, parse_options
+from yt_dlp.networking.exceptions import HTTPError
+
+if __package__:
+    from .pacing import SourceBusy
+else:
+    from pacing import SourceBusy
 
 
 def strip_cookies(value):
@@ -24,6 +30,23 @@ def strip_cookies(value):
 
 
 class Download(YoutubeDL):
+    busy = None
+
+    def urlopen(self, req):
+        if self.busy:
+            raise self.busy
+        try:
+            return super().urlopen(req)
+        except HTTPError as exc:
+            if exc.status not in (429, 503):
+                raise
+            retry = exc.response.headers.get("Retry-After", "")
+            exc.close()
+            # Otherwise yt-dlp can return an empty playlist and trigger provider fallback.
+            self.params["ignoreerrors"] = False
+            self.busy = SourceBusy(retry)
+            raise self.busy from exc
+
     @staticmethod
     def sanitize_info(info_dict, remove_private_keys=False):
         result = YoutubeDL.sanitize_info(info_dict, remove_private_keys)
@@ -74,7 +97,13 @@ def run(extractor=None):
             transfer_hooks(ydl, path)
         if extractor:
             ydl.add_info_extractor(extractor())
-        sys.exit(ydl.download(parsed.urls))
+        try:
+            sys.exit(ydl.download(parsed.urls))
+        except SourceBusy:
+            sys.exit(1)
+        finally:
+            if ydl.busy:
+                Path("retry-after").write_text(str(math.ceil(ydl.busy.delay)), encoding="utf-8")
 
 
 if __name__ == "__main__":

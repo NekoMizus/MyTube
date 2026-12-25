@@ -128,6 +128,33 @@ class DownloaderTest(SignedInTest):
         for key in ("format", "retries", "ratelimit"):
             self.assertEqual(reset[key], default[key])
 
+    def test_queue_defaults_and_task_overrides(self):
+        page = self.client.get(self.url + "?config=queue").text
+        self.assertIn("Queue rate limits", page)
+        self.assertIn('name="job_delay"', page)
+        for kind in ("video", "watch", "dub"):
+            options = self.options(kind)
+            self.assertEqual(options["ratelimit"], 2048 * 1024)
+            self.assertEqual(options["sleep_interval_requests"], 2)
+            self.assertEqual(options["sleep_interval"], 2)
+            self.assertEqual(options["concurrent_fragment_downloads"], 1)
+            self.assertEqual(options["fragment_retries"], 3)
+            self.assertEqual(options["retries"], 3)
+            for retry in ("http", "fragment", "extractor"):
+                wait = options["retry_sleep_functions"][retry]
+                self.assertGreater(wait(1), 0)
+                self.assertGreater(wait(2), wait(1))
+        self.save("queue", job_delay="60", sleep_requests="5", limit_rate="900")
+        self.assertEqual(self.options("watch")["ratelimit"], 900 * 1024)
+        self.assertEqual(self.options("comments")["sleep_interval_requests"], 5)
+        with self.app.app_context():
+            self.assertEqual(listing_options("shorts", videos=True)["sleep_interval_requests"], 5)
+        self.save("video", limit_rate="100", sleep_requests="0")
+        self.assertEqual(self.options("watch")["ratelimit"], 100 * 1024)
+        self.assertEqual(self.options("watch")["sleep_interval_requests"], 0)
+        self.save("watch", limit_rate="0")
+        self.assertIsNone(self.options("watch")["ratelimit"])
+
     def test_comment_settings_preserve_extractor_flags_and_isolation(self):
         self.save("comments", comment_sort="top", max_comments="250", sleep_requests="2", ip_version="4")
         comments = self.options("comments")

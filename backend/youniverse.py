@@ -9,13 +9,15 @@ import json
 from pathlib import Path
 import random
 import re
+from time import monotonic, sleep
 
 import click
-from flask import abort, current_app
+from flask import abort, current_app, g
 import requests
 
 from .accounts import FormError, database, transaction
 from .catalog import CHANNEL_ID, number, text
+from .downloader import check_response, pace_request
 from .events import record
 from .jobs import report_progress
 from .links import watch_link
@@ -146,6 +148,8 @@ class Archive:
         self.total = self.end = None
         self.stack = ExitStack()
         self.size = min(32 << 20, max(64 << 10, limit * 512)) if limit else 0
+        self.rate = g.get("queue_options", {}).get("limit_rate", 0) * 1024
+        self.next_read = 0
 
     def close(self):
         self.stack.close()
@@ -154,8 +158,10 @@ class Archive:
         headers = {"Accept-Encoding": "identity"}
         if self.size:
             headers["Range"] = f"bytes={self.offset}-{self.offset + self.size - 1}"
+        pace_request()
         self.response = self.stack.enter_context(requests.get(
             self.url, headers=headers, stream=True, timeout=(10, 90), allow_redirects=False))
+        check_response(self.response)
         if self.response.status_code == 200 and not self.offset:
             return  # The server may send a single stream even when ranges were requested.
         if self.response.status_code != 206:
@@ -174,8 +180,14 @@ class Archive:
         if self.response is None:
             self.open()
         while True:
+            remaining = self.next_read - monotonic()
+            if remaining > 0:
+                sleep(remaining)
+            started = monotonic()
             block = self.response.raw.read(size)
             if block:
+                if self.rate:
+                    self.next_read = started + len(block) / self.rate
                 self.offset += len(block)
                 return block
             if self.end is None:
