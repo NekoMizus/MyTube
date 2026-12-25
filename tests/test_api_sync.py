@@ -143,6 +143,33 @@ class SyncTest(SessionTest):
         self.write({"kind": "comment", "video_id": VIDEO, "id": COMMENT["id"], "remove": True})
         self.assertEqual(self.get(PATH).json["items"], items[:2])
 
+    def test_remove_entire_private_thread_is_atomic_and_scoped(self):
+        member = self.member()
+        generation = self.send(PATH, {"enabled": True}, "PUT", member).json["generation"]
+        self.enable()
+        thread = [COMMENT, dict(COMMENT, id="reply", parent=COMMENT["id"]),
+                  dict(COMMENT, id="nested", parent="reply"), dict(COMMENT, id="deep", parent="nested")]
+        others = [dict(COMMENT, id="another"), *[dict(row, video_id="nv:sm9") for row in thread]]
+        self.assertEqual(self.write(*thread, headers=member, generation=generation).status_code, 200)
+        revision = self.write(*thread, *others).json["revision"]
+        remove = {"kind": "comment", "video_id": VIDEO, "id": COMMENT["id"], "remove": True}
+        self.assertEqual(self.write(remove, {}).status_code, 400)
+        self.assertEqual(self.get(PATH).json["items"], thread + others)
+        self.assertEqual(self.write(remove, batch="delete").status_code, 200)
+        self.assertEqual(self.get(PATH + "?since=" + revision).json["items"], others)
+        self.assertEqual(self.get(PATH, member).json["items"], thread)
+        self.write(COMMENT)
+        self.write(remove, batch="delete")
+        self.assertEqual(self.get(PATH).json["items"], others + [COMMENT])
+
+    def test_remove_cyclic_private_replies(self):
+        self.enable()
+        self.assertEqual(self.write(dict(COMMENT, parent="child"), dict(COMMENT, id="child", parent=COMMENT["id"]),
+                                    dict(COMMENT, id="nested", parent="child")).status_code, 200)
+        remove = {"kind": "comment", "video_id": VIDEO, "id": COMMENT["id"], "remove": True}
+        self.assertEqual(self.write(remove).status_code, 200)
+        self.assertEqual(self.get(PATH).json["items"], [])
+
     def test_channel_merge_moves_old_subscription_and_accepts_stale_removal(self):
         self.enable()
         self.write(SUBSCRIPTION, dict(SUBSCRIPTION, channel="old"))

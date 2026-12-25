@@ -1,10 +1,12 @@
 import errno
+import json
 from pathlib import Path
 from unittest.mock import patch
 
 from api_support import CHANNEL, SessionTest
 from backend.accounts import database
-from backend.library import sync_library
+from backend.app import create_api_app
+from backend.library import index_download, read_comments, sync_library
 from backend.storage import video_folder
 
 
@@ -173,6 +175,35 @@ class StorageAssignmentTest(SessionTest):
         self.assertEqual(self.assign(self.video, 0)["state"], "failed")
         self.assertEqual(self.get(self.video).json["current"], self.location)
         self.assertFalse(self.folder.exists())
+
+    def test_reconnect_restores_playback_and_preserves_merged_comments(self):
+        key = "11111111111"
+        self.assertEqual(self.assign(self.video)["state"], "done")
+        folder = self.archive / self.folder.name
+        comments = folder / (folder.name + ".comments.json")
+        with self.app.app_context():
+            for label in ("first", "second"):
+                rows = [{"id": label, "text": label}]
+                comments.write_text(json.dumps(rows))
+                index_download(folder, comment_update=rows)
+            saved = read_comments(key)
+            self.assertEqual(len(saved), 2)
+            offline = self.archive.rename(self.archive.with_name("offline"))
+            sync_library()
+            self.assertFalse(database().execute("SELECT 1 FROM video_files WHERE video_id = ?", (key,)).fetchone())
+        self.assertFalse(self.get("/videos/" + key).json["downloaded"])
+
+        restarted = create_api_app(self.app.config)
+        offline.rename(self.archive)
+        with restarted.app_context():
+            sync_library()
+            self.assertEqual(read_comments(key), saved)
+        self.assertTrue(self.get("/videos/" + key).json["downloaded"])
+        with self.app.app_context():
+            for rows in ([{"id": "manual", "text": "Replacement"}], []):
+                comments.write_text(json.dumps(rows))
+                sync_library(force=True)
+                self.assertEqual(read_comments(key), rows)
 
     def test_destination_conflict_and_offline_drive_preserve_source(self):
         target = self.archive / self.folder.name

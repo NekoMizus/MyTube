@@ -164,6 +164,9 @@ CREATE TABLE IF NOT EXISTS imports (
     related INTEGER,
     live_chat INTEGER
 );
+-- A missing folder keeps its sidecar timestamps for the next scan.
+CREATE VIEW IF NOT EXISTS active_imports AS
+SELECT video_id FROM imports WHERE folder IS NOT NULL;
 
 CREATE VIEW IF NOT EXISTS video_cards AS
 SELECT v.id, v.title, v.topic, v.duration, v.view_count, v.timestamp, v.upload_date,

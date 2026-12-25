@@ -229,12 +229,20 @@ def apply_change(db, uid, item, merge):
             item = dict(item, channel=target)
     identity = (uid, kind, target, comment_id)
     if remove:
-        db.execute("DELETE FROM sync_items WHERE user_id = ? AND kind = ? AND target = ? AND comment_id = ?", identity)
         if kind == "comment":
+            # UNION visits each ID once, even if edits created a cycle.
             db.execute("""
-                DELETE FROM sync_items WHERE user_id = ? AND kind = ? AND target = ?
-                AND json_extract(payload, '$.parent') = ?
-            """, identity)
+                WITH RECURSIVE thread(id) AS (
+                    VALUES (:id)
+                    UNION
+                    SELECT c.comment_id FROM thread t JOIN sync_items c ON json_extract(c.payload, '$.parent') = t.id
+                    WHERE c.user_id = :uid AND c.kind = 'comment' AND c.target = :video
+                )
+                DELETE FROM sync_items WHERE user_id = :uid AND kind = 'comment' AND target = :video
+                AND comment_id IN thread
+            """, {"uid": uid, "video": target, "id": comment_id})
+        else:
+            db.execute("DELETE FROM sync_items WHERE user_id = ? AND kind = ? AND target = ? AND comment_id = ?", identity)
         return
     if kind in HISTORIES and db.execute("""
         SELECT 1 FROM sync_items WHERE user_id = ? AND kind = 'pause' AND target = ?

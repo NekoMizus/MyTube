@@ -57,8 +57,9 @@ This example records a play and a resume position together.
 
 For `watch`, `search`, `saved` and `subscription`, send the identifying
 field and `"remove":true` to delete one item. To delete a private comment,
-send `kind`, `video_id`, `id` and `"remove":true`. This removes its replies
-too. Private comments never change downloaded threads or upstream sites.
+send `kind`, `video_id`, `id` and `"remove":true`. This also removes all
+nested private replies on that video. Private comments never change
+downloaded threads or upstream sites.
 
 - Send 1–500 changes per request, up to 512 KiB. Changes apply in order
   and commit together. An invalid change rejects the whole batch. The

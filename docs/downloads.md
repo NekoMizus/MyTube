@@ -20,7 +20,9 @@ python -m flask --app backend.app:create_api_app import-library
 The importer reads changed JSON snapshots and keeps only the fields MyTube
 uses. Pages read the database. Removing a JSON file keeps the imported
 details. **Update comments** merges by ID, so incomplete results keep
-earlier comments. A manually changed comments file replaces the list.
+earlier comments. If a drive goes offline, playback becomes unavailable.
+Reconnecting it and rescanning preserves merged comments when the comments
+file is unchanged. A manually changed comments file replaces the list.
 To clear imported comments, put `[]` in that file and import again.
 
 ## Data sources

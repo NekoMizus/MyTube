@@ -72,6 +72,8 @@ CREATE TABLE IF NOT EXISTS sync_items (
 CREATE INDEX IF NOT EXISTS sync_order ON sync_items(user_id, sequence);
 CREATE INDEX IF NOT EXISTS sync_history ON sync_items(user_id, kind, sequence);
 CREATE INDEX IF NOT EXISTS sync_target ON sync_items(target, kind);
+CREATE INDEX IF NOT EXISTS sync_replies ON sync_items(user_id, target, json_extract(payload, '$.parent'))
+WHERE kind = 'comment';
 
 -- Bound retry bookkeeping without retaining searches, IDs or deleted comments.
 CREATE TABLE IF NOT EXISTS sync_receipts (

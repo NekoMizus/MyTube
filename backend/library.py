@@ -38,7 +38,7 @@ def init_library(app):
     def import_downloads():
         """Index manual downloads and changes to existing playback files."""
         sync_library(force=True)
-        count = database().execute("SELECT count(*) FROM imports").fetchone()[0]
+        count = database().execute("SELECT count(*) FROM active_imports").fetchone()[0]
         print(f"Indexed {count} video folders.")
 
 

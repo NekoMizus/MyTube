@@ -400,7 +400,7 @@ def import_video(folder, extras, *, info=None, location=0, comment_update=None):
 
 def import_library(roots, extras):
     db = database()
-    previous = {row[0] for row in db.execute("SELECT video_id FROM imports")}
+    previous = {row[0] for row in db.execute("SELECT video_id FROM active_imports")}
     locations = dict(db.execute("SELECT video_id, storage_id FROM video_storage"))
     seen = set()
     for location, root in roots.items():
@@ -427,6 +427,7 @@ def import_library(roots, extras):
     if previous:
         with transaction() as db:
             for key in previous:
-                db.execute("DELETE FROM imports WHERE video_id = ?", (key,))
+                # Rebuild playback files on reconnect without replaying a partial comment refresh.
+                db.execute("UPDATE imports SET folder = NULL WHERE video_id = ?", (key,))
                 db.execute("DELETE FROM video_files WHERE video_id = ?", (key,))
                 db.execute("UPDATE videos SET original = NULL, thumbnail = NULL, avatar = NULL WHERE id = ?", (key,))

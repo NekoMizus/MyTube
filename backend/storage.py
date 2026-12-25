@@ -110,7 +110,7 @@ def video_folder(key, *, topic=None):
     row = database().execute("""
         SELECT s.path, v.topic, coalesce(i.video_id, p.video_id) AS pinned FROM (SELECT ? AS id) k
         LEFT JOIN videos v ON v.id = k.id
-        LEFT JOIN imports i ON i.video_id = k.id
+        LEFT JOIN active_imports i ON i.video_id = k.id
         LEFT JOIN video_locations l ON l.video_id = k.id
         LEFT JOIN pending_storage p ON p.video_id = k.id
         LEFT JOIN storage s ON s.id = coalesce(l.storage_id, p.storage_id)

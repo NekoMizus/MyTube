@@ -50,7 +50,7 @@ def targets(scope, target):
                CASE WHEN i.video_id IS NOT NULL OR p.video_id IS NOT NULL THEN 0 END) AS location,
                i.video_id IS NOT NULL OR l.video_id IS NOT NULL AS imported
         FROM ({selection}) t
-        LEFT JOIN imports i ON i.video_id = t.id
+        LEFT JOIN active_imports i ON i.video_id = t.id
         LEFT JOIN video_locations l ON l.video_id = t.id
         LEFT JOIN pending_storage p ON p.video_id = t.id
     """, (target,)).fetchall()
@@ -104,7 +104,7 @@ def relocate(scope, target, location):
         with transaction() as db:
             updated = db.executemany("""
                 INSERT OR REPLACE INTO pending_storage (video_id, storage_id)
-                SELECT ?1, ?2 WHERE NOT EXISTS (SELECT 1 FROM imports WHERE video_id = ?1)
+                SELECT ?1, ?2 WHERE NOT EXISTS (SELECT 1 FROM active_imports WHERE video_id = ?1)
             """, pending)
             if updated.rowcount != len(pending):
                 raise FormError("The library changed during assignment. Retry to include new files.")
