@@ -417,11 +417,38 @@ async function run() {
     await settings.waitForSelector('#results-youtube .title');
     assert.equal(await settings.textContent('#results-youtube .title'), 'Remote demo');
     const queued = settings.waitForResponse(root + '/api/v1/downloads');
+    const batches = [];
+    const batchUrl = root + '/api/v1/downloads/batch';
+    const recordBatch = request => {
+      if (request.url() === batchUrl) batches.push(request.postDataJSON());
+    };
+    settings.on('request', recordBatch);
     await settings.goto(root + '/watch?v=33333333333');
     assert.equal((await queued).status(), 202);
     await settings.waitForFunction(() => document.querySelector('#video').readyState >= 2 &&
       !document.querySelector('#download'));
+    const recommendations = () => settings.locator('.recommendation a').evaluateAll(links =>
+      links.map(link => new URL(link.href).searchParams.get('v')));
+    const order = await recommendations();
+    assert.equal(order[0], '55555555555');
+    assert.deepEqual(order.slice(1).sort(), ['44444444444', '66666666666']);
+    assert.equal(await settings.getAttribute('#next', 'title'), 'Website download sequel');
+    assert.deepEqual(batches, []);
+    const batch = settings.waitForResponse(batchUrl);
+    await settings.click('#play');
+    assert.equal((await (await batch).json()).queued, 3);
+    await settings.click('#play');
+    await settings.click('#filters button:text("From Series")');
+    await settings.click('#filters button:text("All")');
+    assert.deepEqual(await recommendations(), order);
+    await settings.evaluate(async () => {
+      const video = document.querySelector('#video');
+      await video.play();
+      video.pause();
+    });
     await settings.click('#clip');
+    settings.off('request', recordBatch);
+    assert.deepEqual(batches, [{mode:'up_next', video_ids:order}]);
     await settings.fill('#clip-editor [name=name]', 'Intro');
     const clip = settings.waitForResponse(root + '/api/v1/clips');
     await settings.click('#clip-editor .white');

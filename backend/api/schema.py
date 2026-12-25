@@ -362,10 +362,13 @@ def document():
     replies["202"]["headers"] = {"Location": {"schema": string}, "Retry-After": {"schema": integer}}
     batch = obj(processed=integer, queued=integer, cached=integer, joined=integer, message=string, retry_after=integer)
     route("/downloads/batch", "Queue video downloads in order", dict(batch, required=["processed", "queued", "cached", "joined"]),
-          method="post", scope="downloads:write", payload=record(video_ids=dict(selection, maxItems=DOWNLOAD_BATCH)),
+          method="post", scope="downloads:write",
+          payload=dict(obj(video_ids=dict(selection, maxItems=DOWNLOAD_BATCH),
+                           mode=choice("normal", "up_next", "background")), required=["video_ids"]),
           example={"video_ids": ["nv:sm9", "11111111111"]},
-          note="Skip local media. Resume at index processed after retry_after seconds. A message without "
-               "retry_after indicates a configured limit.")
+          note="Skip local media. Mode up_next keeps the first ID at normal priority and queues the rest in the "
+               "background. Use background for subsequent batches. Resume at index processed after retry_after "
+               "seconds. A message without retry_after indicates a configured limit.")
     route("/jobs", "Browse visible jobs", collection(ref("Job")), query=paging, scope="downloads:write")
     route("/jobs/availability", "Check availability of recent and active video downloads",
           obj(user=integer, videos={"type": "object", "additionalProperties": string}), scope="downloads:write")

@@ -22,8 +22,11 @@ VISIBLE_JOB = """(:admin OR j.user_id = :uid OR EXISTS (
 
 def init_jobs():
     schema = Path(__file__).with_suffix(".sql").read_text(encoding="utf-8")
-    db = database()
-    if any(col["name"] == "user_id" and col["notnull"] for col in db.execute("PRAGMA table_info(jobs)")):
+    with transaction() as db:
+        columns = {col["name"]: col for col in db.execute("PRAGMA table_info(jobs)")}
+        if columns and "background" not in columns:
+            db.execute("ALTER TABLE jobs ADD COLUMN background INTEGER NOT NULL DEFAULT 0")
+    if columns and columns["user_id"]["notnull"]:
         # Rebuild the old foreign key so account deletion leaves shared jobs,
         # worker leases and pooled category usage intact.
         db.executescript("""
@@ -116,7 +119,7 @@ def throttle(db, uid, category):
                 raise FormError(f"{label} download limit reached ({row[key]} per {window}).")
 
 
-def enqueue(db, uid, category, kind, params, *, daily=False):
+def enqueue(db, uid, category, kind, params, *, daily=False, background=False):
     """Join or create work for a permitted account inside the caller's transaction."""
     payload = json.dumps(params, sort_keys=True)
     if daily and db.execute("""
@@ -126,12 +129,15 @@ def enqueue(db, uid, category, kind, params, *, daily=False):
     existing = db.execute(f"SELECT id FROM jobs WHERE kind = ? AND payload = ? AND {ACTIVE}",
                           (kind, payload)).fetchone()
     if existing:
+        # Opening a suggestion or choosing it for Next promotes the same pending job.
+        if not background:
+            db.execute("UPDATE jobs SET background = 0 WHERE id = ? AND background = 1", (existing[0],))
         db.execute("INSERT OR IGNORE INTO job_followers VALUES (?, ?)", (existing[0], uid))
         return existing[0], True
     throttle(db, uid, category)
     job_id = db.execute("""
-        INSERT INTO jobs (user_id, category_id, kind, payload) VALUES (?, ?, ?, ?)
-    """, (uid, category, kind, payload)).lastrowid
+        INSERT INTO jobs (user_id, category_id, kind, payload, background) VALUES (?, ?, ?, ?, ?)
+    """, (uid, category, kind, payload, background)).lastrowid
     return job_id, False
 
 
@@ -202,6 +208,7 @@ def queue_entries():
         ), ordered AS (
             SELECT j.id, count(*) FILTER (WHERE state = 'queued') OVER () AS waiting,
                    row_number() OVER (ORDER BY state = 'running' DESC, state = 'queued' DESC,
+                                      CASE WHEN state = 'queued' THEN j.background END,
                                       CASE WHEN state = 'queued' THEN j.id ELSE -j.id END) AS position
             FROM visible JOIN jobs j USING (id)
         )
@@ -250,7 +257,9 @@ def claim(lane):
         """)
         if db.execute(f"SELECT 1 FROM jobs WHERE state = 'running' AND {lane}").fetchone():
             return None
-        row = db.execute(f"SELECT * FROM jobs WHERE state = 'queued' AND {lane} ORDER BY id LIMIT 1").fetchone()
+        row = db.execute(f"""
+            SELECT * FROM jobs WHERE state = 'queued' AND {lane} ORDER BY background, id LIMIT 1
+        """).fetchone()
         if row:
             db.execute("""
                 UPDATE jobs SET state = 'running', heartbeat = CURRENT_TIMESTAMP, attempt = attempt + 1

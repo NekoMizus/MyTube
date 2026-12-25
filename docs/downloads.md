@@ -106,8 +106,7 @@ do not change YouTube.js or YouNiverse imports.
 
 Enter a YouTube ID or a Nico video ID such as `sm9`. You can also open
 `/watch?nv=sm9` or use `nv:sm9` to distinguish an ambiguous 11-character
-ID from YouTube. Nico downloads use the prefix `nv`. Only a watch visit
-fetches missing media.
+ID from YouTube. Nico downloads use the prefix `nv`.
 
 Watch shows saved details or a listing immediately. On a first visit,
 the title, description, thumbnail and related videos appear as they become
@@ -115,6 +114,14 @@ available. The player shows **Downloading video…** until the file is ready.
 Playback controls appear without reloading the page, even while FFmpeg
 builds seek previews (up to 720 frames). If the video download fails,
 **Retry** reuses saved details. Missing thumbnails can be repaired separately.
+
+When playback starts, the web client queues every missing recommendation,
+including those below the first 50. This requires **Add videos**. The next
+video gets priority over background recommendations. In a playlist, that’s
+the next playlist entry. Each new download uses storage and counts toward
+your [download limits](#queue-and-limits). If the queue fills up, the page
+retries while it stays open. Leaving stops further submissions and keeps
+accepted jobs.
 
 Expand the description, enter a language code such as `es` or `pt-BR`, and
 choose **Get subtitles** or **Get dub**. Only tracks offered by the source
@@ -227,8 +234,8 @@ conflicts before retrying.
 
 Open **Settings → Download queue** to check your jobs and any shared
 requests you joined. Admins see all jobs. The page refreshes every two seconds
-while work is active. It shows running jobs first, followed by queued jobs
-in submission order and recent results. Up to 100 jobs appear at once.
+while work is active. It shows running jobs first, then regular requests,
+background recommendations and recent results. Up to 100 jobs appear at once.
 
 Each running job shows its current step. For media transfers, the progress
 bar tracks the current stream. Video and audio may download separately.
@@ -242,8 +249,9 @@ open until all requests are submitted. Each new video counts separately
 toward your limits. See the [selection guide](https://github.com/NekoMizus/MyTube-client/blob/main/docs/browsing.md#download-or-organize-several-videos).
 
 The browser submits a request once and checks its status in the background.
-Closing a tab leaves the job running. The server processes jobs in order,
-shares identical pending work, checks permissions again when starting, and
+Closing a tab leaves the job running. The server uses submission order
+within each priority. Opening a queued recommendation moves it to regular
+priority. The server shares identical pending work, rechecks permissions and
 reclaims interrupted jobs after two minutes without a worker heartbeat.
 
 **Admin panel → Download limits** lets you set separate account and pooled

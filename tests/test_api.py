@@ -3,6 +3,7 @@ import re
 from unittest.mock import patch
 
 from backend.accounts import PERMISSIONS, database, digest
+from backend.jobs import claim
 from api_support import CHANNEL, PASSWORD, ROOT, SessionTest, entry
 
 VIDEO = "Abc-d_12345"
@@ -331,6 +332,27 @@ class ApiTest(SessionTest):
             self.assertNotIn("retry_after", result)
             result = self.send(path, {"video_ids": remaining}, headers=self.owner).json
             self.assertEqual(result, {"processed": 1, "queued": 1, "joined": 0, "cached": 0})
+
+    def test_watch_batch_promotes_next_and_keeps_other_recommendations_in_the_background(self):
+        self.headers = self.owner
+        path = "/downloads/batch"
+        first, other, upcoming, manual, last = [f"{i:011}" for i in range(5)]
+        with patch.object(self.app.extensions["downloads"], "start"):
+            self.assertEqual(self.send(path, {"video_ids": [last], "mode": "bad"}).status_code, 400)
+            result = self.send(path, {"video_ids": [first, other, upcoming, manual], "mode": "up_next"})
+            self.assertEqual(result.json["queued"], 4)
+            result = self.send(path, {"video_ids": [upcoming, last], "mode": "up_next"})
+            self.assertEqual(result.json["joined"], 1)
+            self.assertTrue(self.send("/downloads", {"kind": "video", "video_id": manual}).json["joined"])
+            self.send(path, {"video_ids": [upcoming], "mode": "background"})
+        order = [first, upcoming, manual, other, last]
+        self.assertEqual([row["target"] for row in self.get("/queue").json["items"]], order)
+        with self.app.app_context(), database() as db:
+            for key in order:
+                row = claim(self.app.extensions["downloads"].lane)
+                self.assertEqual(json.loads(row["payload"])["video_id"], key)
+                with db:
+                    db.execute("UPDATE jobs SET state = 'done' WHERE id = ?", (row["id"],))
 
     def test_selected_playlist_entries_keep_order_and_rollback_together(self):
         self.local()

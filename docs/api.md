@@ -320,6 +320,13 @@ ID. If `retry_after` is present, wait that many seconds and send only the
 remaining IDs. A `message` without `retry_after` means a configured limit
 stopped the batch. Accepted jobs stay in the queue.
 
+The optional `mode` defaults to `normal`. For Watch recommendations, put
+the next video first and use `up_next`. This gives the first ID normal
+priority and queues the rest in the background. Use `background` for
+later batches and retries once the first ID has been processed. If the
+next video is already local, send only the remaining IDs in `background`
+mode. A normal request promotes an existing background job.
+
 `GET /jobs/availability` maps video IDs to their latest active or recent
 download state for thumbnail badges. A full session can also read
 `GET /queue` for up to 100 visible requests, including shared jobs.

@@ -68,20 +68,26 @@ def download():
 def download_batch():
     """Commit the accepted prefix so the caller can resume at the first blocked video."""
     require("downloads:write")
-    keys = video_ids(body("video_ids").get("video_ids"), DOWNLOAD_BATCH)
+    data = body("video_ids", "mode")
+    keys = video_ids(data.get("video_ids"), DOWNLOAD_BATCH)
+    mode = data.get("mode", "normal")
+    if mode not in ("normal", "up_next", "background"):
+        abort(400)
     uid = g.user["id"]
     result = {"processed": 0, "queued": 0, "joined": 0, "cached": 0}
     with transaction() as db:
         user = permitted(db, uid, "watch")
         if not user:
             abort(403)
-        for key in keys:
+        for index, key in enumerate(keys):
             key = canonical_id(db, key)
             if db.execute("SELECT 1 FROM videos WHERE id = ? AND original IS NOT NULL", (key,)).fetchone():
                 result["cached"] += 1
             else:
                 try:
-                    _, joined = enqueue(db, uid, user["category_id"], "watch", {"video_id": key})
+                    background = mode == "background" or (mode == "up_next" and index > 0)
+                    _, joined = enqueue(db, uid, user["category_id"], "watch", {"video_id": key},
+                                        background=background)
                 except FormError as exc:
                     result["message"] = str(exc)
                     if isinstance(exc, QueueBusy):

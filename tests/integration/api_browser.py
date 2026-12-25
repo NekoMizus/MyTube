@@ -48,7 +48,14 @@ def run():
             base = folder / folder.name
             shutil.copyfile(fixture, base.with_suffix(".webm"))
             title = {"yt11111111111": "My local demo", "yt00000000050": "Episode 50"}.get(folder.name, "Website download")
-            base.with_suffix(".info.json").write_text(json.dumps({"title": title, "channel": "Test"}))
+            info = {"title": title, "channel": "Test"}
+            if folder.name == "yt33333333333":
+                info.update(channel="Series", related=[
+                    {"id": "44444444444", "title": "Extra"},
+                    {"id": "55555555555", "title": "Website download sequel", "channel": "Series"},
+                    {"id": "66666666666", "title": "Bonus"},
+                ])
+            base.with_suffix(".info.json").write_text(json.dumps(info))
             base.with_suffix(".en.vtt").write_text("WEBVTT\n\n00:00:00.000 --> 00:00:03.000\nHello!\n")
 
         def download(folder):

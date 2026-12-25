@@ -325,6 +325,9 @@ class RecommendationTest(SignedInTest):
         self.assertEqual(counts(self.viewer), (200, 50))
         post(self.viewer, self.settings, shuffle_count=7, page_size=3)
         self.assertEqual(counts(self.viewer), (7, 3))
+        watch = page_data(self.viewer.get("/watch?v=11111111111"), "recommendation")
+        self.assertEqual(watch["weights"]["shuffle_count"], 7)
+        self.assertNotIn("page_size", watch["weights"])
         self.assertEqual(counts(self.client), (200, 50))
         form = self.viewer.get(self.settings).text
         self.assertIn('name="shuffle_count" aria-label="Shuffle count" type="number"', form)
@@ -475,6 +478,8 @@ class RecommendationTest(SignedInTest):
             self.assertEqual(response.json["videos"], page_data(client.get("/"))["videos"])
         self.assertEqual([v["id"] for v in self.viewer.get(url).json["videos"]], ["1" * 11])
         post(self.viewer, self.settings, random=1, tags=0, channel=-2)
+        watch = page_data(self.viewer.get("/watch?v=44444444444"), "recommendation")
+        self.assertEqual(watch["weights"]["random"], 1)
         preview = self.viewer.get(url).json
         self.assertEqual(preview["videos"], [])
         self.assertEqual(preview["weights"]["channel"], -2)

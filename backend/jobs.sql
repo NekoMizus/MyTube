@@ -25,13 +25,15 @@ CREATE TABLE IF NOT EXISTS jobs (
     heartbeat TEXT,
     attempt INTEGER NOT NULL DEFAULT 0,
     result TEXT,
-    status INTEGER
+    status INTEGER,
+    background INTEGER NOT NULL DEFAULT 0
 );
 CREATE UNIQUE INDEX IF NOT EXISTS active_job ON jobs(kind, payload) WHERE state IN ('queued','running');
 CREATE INDEX IF NOT EXISTS channel_requests ON jobs(payload, created) WHERE kind = 'channel';
 CREATE INDEX IF NOT EXISTS jobs_by_user ON jobs(user_id, created);
 CREATE INDEX IF NOT EXISTS jobs_by_category ON jobs(category_id, created);
 CREATE INDEX IF NOT EXISTS job_order ON jobs(state, id);
+CREATE INDEX IF NOT EXISTS queued_order ON jobs(state, background, id) WHERE state = 'queued';
 CREATE TABLE IF NOT EXISTS job_followers (
     job_id INTEGER NOT NULL REFERENCES jobs ON DELETE CASCADE,
     user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
