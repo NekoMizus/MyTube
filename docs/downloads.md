@@ -181,7 +181,8 @@ Removing a registration leaves files on disk.
 ### Set storage for specific videos
 
 As an admin, open a video’s **⋯** menu and choose **Set storage**. On a
-channel or playlist, use **Set storage** on the page itself. Pick a label
+channel or playlist, use **Set storage** on the page itself for the whole
+list or **Select videos** to pick a subset first. Pick a label
 such as **Art** or **Default library**, then confirm.
 
 The job moves each video’s entire folder for everyone. Videos without
@@ -198,6 +199,11 @@ conflicts before retrying.
 
 Open **Settings → Download queue** to check your jobs and any shared
 requests you joined. Admins see all jobs.
+On a channel or playlist, **Download all** queues missing videos from the
+saved list. **Select videos** lets you choose a subset. Leave the dialog
+open until all requests are submitted. Each new video counts separately
+toward your limits. See the [selection guide](https://github.com/NekoMizus/MyTube-client/blob/main/docs/browsing.md#download-or-organize-several-videos).
+
 The browser submits a request once and checks its status in the background.
 Closing a tab leaves the job running. The server processes jobs in order,
 shares identical pending work, checks permissions again when starting, and

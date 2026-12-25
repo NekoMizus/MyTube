@@ -87,6 +87,10 @@ def set_limits(user_id, category_id, limits):
         abort(404)
 
 
+class QueueBusy(FormError):
+    """Short-term backpressure, distinct from configured account and category limits."""
+
+
 def throttle(db, uid, category):
     if uid == 1:
         return None
@@ -95,7 +99,7 @@ def throttle(db, uid, category):
     """, (uid,)).fetchone()[0]
     if recent >= 10 or db.execute(f"SELECT count(*) FROM jobs WHERE user_id = ? AND {ACTIVE}",
                                   (uid,)).fetchone()[0] >= 5:
-        return "Too many downloads at once. Wait a minute and try again."
+        raise QueueBusy("Too many downloads at once. Wait a minute and try again.")
     for row in db.execute("SELECT * FROM download_limits WHERE user_id = ? OR category_id = ?", (uid, category)):
         field, value, label = ("user_id", uid, "Account") if row["user_id"] else ("category_id", category, "Category")
         for key, window in WINDOWS.items():
@@ -105,8 +109,7 @@ def throttle(db, uid, category):
                 SELECT count(*) FROM jobs WHERE {field} = ? AND created > datetime('now', ?)
             """, (value, "-" + window)).fetchone()[0]
             if used >= row[key]:
-                return f"{label} download limit reached ({row[key]} per {window})."
-    return None
+                raise FormError(f"{label} download limit reached ({row[key]} per {window}).")
 
 
 def enqueue(db, uid, category, kind, params, *, daily=False):
@@ -121,9 +124,7 @@ def enqueue(db, uid, category, kind, params, *, daily=False):
     if existing:
         db.execute("INSERT OR IGNORE INTO job_followers VALUES (?, ?)", (existing[0], uid))
         return existing[0], True
-    reason = throttle(db, uid, category)
-    if reason:
-        raise FormError(reason)
+    throttle(db, uid, category)
     job_id = db.execute("""
         INSERT INTO jobs (user_id, category_id, kind, payload) VALUES (?, ?, ?, ?)
     """, (uid, category, kind, payload)).lastrowid
@@ -180,6 +181,8 @@ def queue_entries():
         params = json.loads(item.pop("payload"))
         target = (params.get("video_id") or params.get("key") or params.get("expected_id")
                   or params.get("url") or params.get("dataset") or params.get("target"))
+        if params.get("scope") == "selection":
+            target = f"{len(target)} selected videos"
         entries.append({**item, "target": target, "language": params.get("language")})
     return entries
 

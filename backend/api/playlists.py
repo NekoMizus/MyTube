@@ -8,7 +8,7 @@ from ..library import sync_library
 from ..playlists import (can_edit, create_playlist, creator_link, directory, edit_playlist, get_playlist, mine,
                          order_for, playlist_items, playlist_size, save_order)
 from .catalog import summary
-from .common import api, body, bounds, error, page, require
+from .common import api, body, bounds, error, page, require, video_ids
 
 FIELDS = ("title", "description", "creator", "creator_id", "view_count")
 
@@ -77,18 +77,22 @@ def snapshot(key):
 
 def values(*fields):
     require("playlists:write")
-    request.max_content_length = 65_536
+    request.max_content_length = 1_048_576 if "video_ids" in fields else 65_536
     data = body(*fields)
     if "view_count" in data and type(data["view_count"]) is int:
         data["view_count"] = str(data["view_count"])
-    if not data or not all(isinstance(v, str) for v in data.values()):
+    if "video_ids" in data:
+        if "video_id" in data:
+            abort(400)
+        video_ids(data["video_ids"])
+    if not data or not all(isinstance(v, str) for k, v in data.items() if k != "video_ids"):
         abort(400)
     return data
 
 
 @api.post("/v1/playlists")
 def create():
-    key = create_playlist(values(*FIELDS, "video_id"))
+    key = create_playlist(values(*FIELDS, "video_id", "video_ids"))
     return metadata(get_playlist(key)), 201, {"Location": url_for(".playlist", key=key)}
 
 
@@ -107,8 +111,9 @@ def delete(key):
 
 @api.post("/v1/playlists/<key>/items")
 def add(key):
-    entry_id = edit_playlist(key, "add", values("video_id"))
-    return {"entry_id": entry_id}, 201
+    data = values("video_id", "video_ids")
+    result = edit_playlist(key, "add", data)
+    return {"entry_ids" if "video_ids" in data else "entry_id": result}, 201
 
 
 @api.delete("/v1/playlists/<key>/items/<int:entry_id>")

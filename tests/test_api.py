@@ -305,6 +305,52 @@ class ApiTest(SessionTest):
             self.assertIn("error", response.json)
         self.assertEqual(self.get("/jobs").json["items"], [])
 
+    def test_batch_downloads_skip_cached_join_active_and_resume_after_limits(self):
+        self.local()
+        path = "/downloads/batch"
+        keys = [VIDEO, "nv:sm9", "nv:sm9", *[f"{i:011}" for i in range(5)]]
+        data = {"video_ids": keys}
+        self.assertEqual(self.send(path, data).status_code, 403)
+        member = self.downloader()
+        with patch.object(self.app.extensions["downloads"], "start") as start:
+            for invalid in ([], [VIDEO, None], ["nv:sm9", "../"], keys * 32):
+                self.assertEqual(self.send(path, {"video_ids": invalid}, headers=member).status_code, 400)
+            start.assert_not_called()
+            partial = self.send(path, data, headers=member).json
+            self.assertEqual((partial["cached"], partial["joined"], partial["queued"]), (1, 1, 5))
+            self.assertEqual(partial["retry_after"], 60)
+            remaining = keys[partial["processed"]:]
+            self.assertEqual(remaining, ["00000000004"])
+            start.assert_called_once()
+            with self.app.app_context(), database() as db:
+                db.execute("UPDATE jobs SET state = 'done', result = '{}', status = 200")
+                db.execute("INSERT INTO download_limits(user_id, daily) VALUES (2, 5)")
+            result = self.send(path, {"video_ids": remaining}, headers=member).json
+            self.assertEqual(result["processed"], 0)
+            self.assertIn("limit reached", result["message"])
+            self.assertNotIn("retry_after", result)
+            result = self.send(path, {"video_ids": remaining}, headers=self.owner).json
+            self.assertEqual(result, {"processed": 1, "queued": 1, "joined": 0, "cached": 0})
+
+    def test_selected_playlist_entries_keep_order_and_rollback_together(self):
+        self.local()
+        with self.app.app_context(), database() as db:
+            db.execute("INSERT INTO videos(id, title) VALUES ('nv:sm9', 'Second')")
+        data = {"video_ids": [VIDEO, "nv:sm9", VIDEO]}
+        self.assertEqual(self.send("/playlists", dict(data, title="Test")).status_code, 403)
+        self.headers = self.owner
+        created = self.send("/playlists", dict(data, title="Test"))
+        path = created.location.removeprefix(ROOT)
+        items = path + "/items"
+        self.assertEqual(self.send(items, data, headers=self.member()).status_code, 403)
+        for bad in (dict(data, video_id=VIDEO), {"video_ids": [VIDEO, "nv:sm10"]}, {"video_ids": []}):
+            self.assertEqual(self.send(items, bad).status_code, 400)
+        added = self.send(items, data).json["entry_ids"]
+        result = self.get(path).json
+        self.assertEqual(result["revision"], created.json["revision"] + 1)
+        self.assertEqual([row["id"] for row in result["items"]], data["video_ids"] * 2)
+        self.assertEqual([row["entry_id"] for row in result["items"][3:]], added)
+
     def test_quota_and_failed_job(self):
         member = self.downloader()
         self.headers = self.token(["downloads:write"], member)

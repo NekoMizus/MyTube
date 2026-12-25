@@ -328,6 +328,12 @@ def add_entry(db, key, video_id):
     """, (key, video_id, key)).lastrowid
 
 
+def add_entries(db, key, values):
+    if "video_ids" in values:
+        return [add_entry(db, key, video_id) for video_id in values["video_ids"]]
+    return add_entry(db, key, values.get("video_id", "").strip())
+
+
 def mine():
     return {"playlists": [dict(row) for row in database().execute("""
         SELECT id, title FROM playlists WHERE owner_id = ? ORDER BY title COLLATE NOCASE
@@ -341,8 +347,8 @@ def create_playlist(values):
             INSERT INTO playlists (id, source, owner_id, title, description, creator, creator_id, view_count)
             VALUES (?, 'local', ?, ?, ?, ?, ?, ?)
         """, (key, g.user["id"], *fields(values)))
-        if video_id := values.get("video_id", "").strip():
-            add_entry(db, key, video_id)
+        if "video_ids" in values or values.get("video_id", "").strip():
+            add_entries(db, key, values)
     return key
 
 
@@ -364,7 +370,7 @@ def edit_playlist(key, action, values):
         elif action in ("add", "remove"):
             entry_id = None
             if action == "add":
-                entry_id = add_entry(db, key, values.get("video_id", "").strip())
+                entry_id = add_entries(db, key, values)
             elif not db.execute("DELETE FROM playlist_items WHERE id = ? AND playlist_id = ?",
                                 (values.get("entry_id"), key)).rowcount:
                 abort(404)

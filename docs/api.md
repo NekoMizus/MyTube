@@ -300,6 +300,13 @@ Stop on either terminal state. Check `error.message` for failures. Video
 jobs may report `downloaded: true` before previews finish. See
 [queue limits](downloads.md#queue-and-limits).
 
+To queue up to 250 videos in order, send `{"video_ids":["nv:sm9","11111111111"]}`
+to `POST /downloads/batch`. The response counts `queued`, `joined` and
+`cached` videos. Their sum, `processed`, is the index of the first unprocessed
+ID. If `retry_after` is present, wait that many seconds and send only the
+remaining IDs. A `message` without `retry_after` means a configured limit
+stopped the batch. Accepted jobs stay in the queue.
+
 `GET /jobs/availability` maps video IDs to their latest active or recent
 download state for thumbnail badges. A full session can also read
 `GET /queue` for the last 100 visible requests, including shared jobs.
@@ -311,6 +318,10 @@ Create a shared list with `POST /playlists` and `{"title":"Weekend"}`.
 Use `GET /me/playlists` for a title-sorted picker of your own lists.
 Use the returned `id` as the playlist key. Append a library video by
 posting `{"video_id":"nv:sm9"}` to `/playlists/{key}/items`.
+For several entries, supply `video_ids` instead of `video_id` on creation
+or append. Send 1 to 10,000 IDs in order, including any repeats. The
+append response returns `entry_ids` in that order. If one entry fails,
+the whole playlist change rolls back.
 Remove an occurrence with `DELETE /playlists/{key}/items/{entry_id}`.
 Only local owners and the admin can edit local playlist contents.
 

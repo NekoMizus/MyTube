@@ -22,6 +22,62 @@ async function setStorage(page, from, to) {
   assert.match(await page.textContent('#toast'), /for 1 video$/);
 }
 
+async function checkSelection(page, playlistUrl) {
+  const button = name => page.getByRole('button', {name, exact:true});
+  await page.goto(root + '/?channel=UC' + 'b'.repeat(22));
+  await button('Download all').click();
+  assert.match(await page.textContent('.selection-dialog'), /50 videos/);
+  await button('Cancel').click();
+  await button('Select videos').click();
+  await checkWidths(page);
+  assert.ok(await button('Download selected').isDisabled());
+  await page.check('.selection-bar input');
+  assert.equal(await page.textContent('.selection-bar strong'), '49 selected');
+  await button('Clear selection').click();
+  await page.locator('.video-choice input').first().focus();
+  await page.keyboard.press('Space');
+  await page.click('#channel-videos button:text("Oldest")');
+  await page.click('[data-section=shorts]');
+  await page.click('.video-choice');
+  assert.equal(await page.textContent('.selection-bar strong'), '2 selected');
+  await button('Add to playlist').click();
+  const saved = page.waitForResponse(response => response.url().endsWith('/items'));
+  await page.click('#dialog-body button:text("First list")');
+  assert.equal((await saved).status(), 201);
+  await page.goto(playlistUrl);
+  await button('Select videos').click();
+  await checkWidths(page);
+  await page.check('.selection-bar input');
+  assert.equal(await page.locator('.video-choice input:checked').count(), 4);
+  await button('Clear selection').click();
+  await page.locator('.video-choice').first().click();
+  assert.equal(await page.locator('.video-choice input:checked').count(), 1);
+  assert.ok(await button('Download selected').isDisabled());
+  await button('Set storage').click();
+  await setStorage(page, '0', '1');
+  await button('Set storage').click();
+  await setStorage(page, '1', '0');
+  await button('Clear selection').click();
+  await page.getByLabel('Select Episode 50', {exact:true}).check();
+  await button('Add to playlist').click();
+  await button('New playlist').click();
+  await page.fill('.selection-create input', 'Just Shorts');
+  const created = page.waitForResponse(root + '/api/v1/playlists');
+  await button('Create playlist').click();
+  assert.equal((await created).status(), 201);
+  await button('Download selected').click();
+  const job = page.waitForResponse(root + '/api/v1/downloads/batch');
+  await button('Download').click();
+  assert.deepEqual((await job).request().postDataJSON(), {video_ids:['00000000050']});
+  await button('Done').click();
+  await button('Cancel selection').click();
+  await button('Download all').click();
+  const all = page.waitForResponse(root + '/api/v1/downloads/batch');
+  await button('Download').click();
+  assert.deepEqual((await all).request().postDataJSON().video_ids.sort(), ['00000000001', '00000000050']);
+  await button('Done').click();
+}
+
 async function save(page, button, endpoint, expected = 204) {
   const [response] = await Promise.all([
     page.waitForResponse(root + '/api/v1' + endpoint),
@@ -264,6 +320,10 @@ async function checkSyncPermissions(browser, owner, errors) {
   await member.fill('[name=password]', 'test password 123');
   await save(member, '.auth .primary', '/auth/login', 200);
   await save(member, '#sync-connect', '/me/sync', 200);
+  await member.goto(root + '/?channel=UC' + 'a'.repeat(22));
+  await member.getByRole('button', {name:'Select videos'}).click();
+  assert.equal(await member.locator('.selection-controls [aria-label="Download all"]').count(), 0);
+  assert.deepEqual(await member.locator('.selection-bar .selection-actions button').allTextContents(), ['Add to playlist']);
   await member.goto(root + '/watch?v=11111111111');
   await member.waitForSelector('#composer textarea');
   const sync = root + '/api/v1/me/sync';
@@ -416,6 +476,7 @@ async function run() {
     await settings.getByRole('button', {name:'More options for My local demo'}).click();
     await settings.click('#popup :text("Set storage")');
     await setStorage(settings, '1', '0');
+    await checkSelection(settings, playlistUrl);
     await settings.goto(root + '/settings/storage');
     await save(settings, '[data-storage] .danger', '/admin/storage/1');
     await settings.goto(root + '/settings/downloader?config=watch');

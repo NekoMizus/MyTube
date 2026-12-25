@@ -10,10 +10,13 @@ from itsdangerous import BadData, URLSafeTimedSerializer
 
 from ..accounts import FormError, database, digest, load_account
 from ..links import website_asset
+from ..sources import VIDEO_ID
 from .access import available_scopes
 
 api = Blueprint("api", __name__, url_prefix="/api")
 MEDIA_LIFETIME = 3600
+SELECTION_LIMIT = 10_000
+DOWNLOAD_BATCH = 250
 
 
 def require(scope):
@@ -184,6 +187,14 @@ def body(*fields, required=()):
     check_json(value)
     # Adapters may remove or rename fields. Leave Flask's cached request intact.
     return value.copy()
+
+
+def video_ids(value, limit=SELECTION_LIMIT):
+    if not isinstance(value, list) or not value or len(value) > limit:
+        raise FormError(f"Choose between 1 and {limit:,} videos.")
+    if any(not isinstance(key, str) or not VIDEO_ID.fullmatch(key) for key in value):
+        raise FormError("Invalid video ID in selection.")
+    return value
 
 
 def strings(*fields, required=None):

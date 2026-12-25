@@ -72,6 +72,30 @@ class StorageAssignmentTest(SessionTest):
             self.assertEqual(video_folder("22222222222", topic="Art").parent, self.root)
             self.assertEqual(video_folder("11111111111").parent, self.archive)
 
+    def test_selection_moves_only_chosen_videos_and_pins_future_downloads(self):
+        path = "/admin/storage/selection"
+        data = {"video_ids": ["11111111111", "nv:sm9", "nv:sm9"]}
+        member = self.member()
+        worker = self.app.extensions["downloads"]
+        with patch.object(worker, "start") as start:
+            self.assertEqual(self.send(path + "/options", data, headers=member).status_code, 403)
+            self.assertEqual(self.send(path, dict(data, id=1), headers=member).status_code, 403)
+            self.assertEqual(self.send(path, {"video_ids": ["nv:sm9", "bad"], "id": 1}).status_code, 400)
+            self.assertEqual(self.send(path, dict(data, id=True)).status_code, 400)
+            start.assert_not_called()
+            options = self.send(path + "/options", data).json
+            self.assertEqual(options["total"], 2)
+            self.assertIsNone(options["current"])
+            response = self.send(path, dict(data, id=self.location))
+            self.assertEqual(response.status_code, 202)
+        worker.drain()
+        self.assertEqual(self.send(path + "/options", data).json["current"], self.location)
+        self.assertEqual(self.get("/queue").json["items"][0]["target"], "2 selected videos")
+        self.assertTrue((self.archive / self.folder.name).exists())
+        with self.app.app_context():
+            self.assertEqual(video_folder("nv:sm9").parent, self.archive)
+            self.assertEqual(video_folder("22222222222").parent, self.root)
+
     def test_search_result_pin_survives_import_and_overrides_rules(self):
         path = "/admin/storage/video/nv:sm9"
         self.assertIsNone(self.get(path).json["current"])

@@ -9,7 +9,7 @@ from ..playlists import NV_LIST, YT_LIST
 from ..sources import VIDEO_ID
 from ..sync import BATCH_SIZE, HISTORIES, PREVIEW_FLAGS, PREVIEW_NUMBERS, PREVIEW_TEXT
 from .access import SCOPES
-from .common import api
+from .common import DOWNLOAD_BATCH, SELECTION_LIMIT, api
 
 VERSION = "1.3.0"
 
@@ -70,6 +70,7 @@ def variant(required, **fields):
 
 string = {"type": "string"}
 video_id = dict(string, pattern=f"^{VIDEO_ID.pattern}$")
+selection = dict(array(video_id), minItems=1, maxItems=SELECTION_LIMIT)
 language = dict(string, pattern=f"^{LANGUAGE.pattern}$", **{"not": {"pattern": "^[aA][lL][lL]$"}})
 playlist_id = dict(string, pattern=f"^(?:yt{YT_LIST.pattern}|nv{NV_LIST.pattern})$")
 nullable = {"type": ["string", "null"]}
@@ -324,13 +325,16 @@ def document():
           note="Items are in source order. Match the ordering arrays by entry_id, including repeated videos.")
     write = "playlists:write"
     route("/playlists", "Create a shared local playlist", ref("Playlist"), method="post", scope=write,
-          status=201, payload=dict(obj(**schemas["PlaylistInput"]["properties"], video_id=string), required=["title"]),
+          status=201, payload=dict(obj(**schemas["PlaylistInput"]["properties"], video_id=string, video_ids=selection),
+                                   required=["title"], **{"not": {"required": ["video_id", "video_ids"]}}),
           example={"title": "Weekend"})
     route(base, "Edit a local playlist", None, method="patch", scope=write, status=204,
           payload=ref("PlaylistInput"), example={"title": "Weekend picks"})
     route(base, "Delete a local playlist", None, method="delete", scope=write, status=204)
-    route(base + "/items", "Append a video", obj(entry_id=integer), method="post", status=201, scope=write,
-          payload=dict(obj(video_id=string), required=["video_id"]), example={"video_id": "nv:sm9"})
+    route(base + "/items", "Append one or more videos in order",
+          {"oneOf": [record(entry_id=integer), record(entry_ids=array(integer))]}, method="post", status=201, scope=write,
+          payload={"oneOf": [variant(["video_id"], video_id=string), variant(["video_ids"], video_ids=selection)]},
+          example={"video_id": "nv:sm9"})
     route(base + "/items/{entry_id}", "Remove one occurrence", None, method="delete", status=204, scope=write)
     route(base + "/order", "Save playlist order", None, method="put", status=204, scope=write,
           payload=dict(obj(scope=choice("mine", "shared"), revision=dict(integer, minimum=0),
@@ -350,6 +354,12 @@ def document():
                          "Use channel for channel imports and playlist_id for playlists. Poll the returned URL on 202.")
     replies["202"] = response(record(id=integer, url=string, joined=boolean), "Queued or joined an active job")
     replies["202"]["headers"] = {"Location": {"schema": string}, "Retry-After": {"schema": integer}}
+    batch = obj(processed=integer, queued=integer, cached=integer, joined=integer, message=string, retry_after=integer)
+    route("/downloads/batch", "Queue video downloads in order", dict(batch, required=["processed", "queued", "cached", "joined"]),
+          method="post", scope="downloads:write", payload=record(video_ids=dict(selection, maxItems=DOWNLOAD_BATCH)),
+          example={"video_ids": ["nv:sm9", "11111111111"]},
+          note="Skip local media. Resume at index processed after retry_after seconds. A message without "
+               "retry_after indicates a configured limit.")
     route("/jobs", "Browse visible jobs", collection(ref("Job")), query=paging, scope="downloads:write")
     route("/jobs/availability", "Check availability of recent and active video downloads",
           obj(user=integer, videos={"type": "object", "additionalProperties": string}), scope="downloads:write")
@@ -657,14 +667,21 @@ def configuration_routes(admin):
           payload=dict(rule, required=["id", "purpose"]), example={"id": 1, "purpose": "topic", "topic": "Nature"},
           note="Use ID 0 to clear a rule. Include topic only for the topic purpose.")
     assignment = "storage/{scope}/{target}"
-    admin(assignment, "List storage labels for a video, channel or playlist",
-          record(total=integer, current=nullable_integer, locations=array(record(id=integer, label=string))),
+    choices = record(total=integer, current=nullable_integer, locations=array(record(id=integer, label=string)))
+    admin("storage/selection/options", "List storage labels for selected videos", choices, method="post",
+          payload=record(video_ids=selection), example={"video_ids": ["nv:sm9"]})
+    selected = admin("storage/selection", "Set storage for selected videos",
+                     record(id=integer, url=string, joined=boolean), method="post", status=202,
+                     payload=record(id=dict(integer, minimum=0), video_ids=selection),
+                     example={"id": 1, "video_ids": ["nv:sm9"]})
+    admin(assignment, "List storage labels for a video, channel or playlist", choices,
           note="Use a catalog ID. Current is null for mixed or unassigned videos and 0 for the default library.")
     replies = admin(assignment, "Set storage for all videos in the selection",
                     record(id=integer, url=string, joined=boolean), method="post", status=202,
                     payload=record(id=dict(integer, minimum=0)), example={"id": 1},
                     note="Use 0 for the default library. Poll the returned URL for the processed video count.")
     replies["202"]["headers"] = {"Location": {"schema": string}, "Retry-After": {"schema": integer}}
+    selected["202"]["headers"] = replies["202"]["headers"]
     targets = choice("category", "user")
     listing = collection(obj(target=integer, name=string, **windows))
     listing["properties"].update(target=targets, windows=mapping(string))

@@ -1,6 +1,7 @@
 """Move whole video folders in the same queue as downloads."""
 
 import errno
+import json
 from pathlib import Path
 import shutil
 import sqlite3
@@ -21,6 +22,12 @@ def targets(scope, target):
         # Remote search results can be assigned before the first download.
         target = canonical_id(db, target)
         selection = "SELECT ? AS id"
+    elif scope == "selection" and isinstance(target, list):
+        target = json.dumps(target)
+        selection = """
+            SELECT DISTINCT coalesce(m.kept_id, t.value) AS id FROM json_each(?) t
+            LEFT JOIN video_merges m ON m.source_id = t.value
+        """
     elif scope == "playlist" and db.execute("SELECT 1 FROM playlists WHERE id = ?", (target,)).fetchone():
         selection = "SELECT DISTINCT video_id AS id FROM playlist_items WHERE playlist_id = ?"
     elif scope == "channel" and db.execute("SELECT 1 FROM channels WHERE id = ?", (target,)).fetchone():

@@ -4,14 +4,14 @@ import json
 
 from flask import abort, g, url_for
 
-from ..accounts import FormError, database
+from ..accounts import FormError, database, transaction
 from ..channels import request_channel
 from ..download import request_video
-from ..jobs import VISIBLE_JOB, availability, queue_entries, request_job, worker_for
+from ..jobs import QueueBusy, VISIBLE_JOB, availability, enqueue, permitted, queue_entries, request_job, worker_for
 from ..library import canonical_id
 from ..playlists import request_playlist
 from ..sources import VIDEO_ID
-from .common import api, body, bounds, error, page, require
+from .common import DOWNLOAD_BATCH, api, body, bounds, error, page, require, video_ids
 
 VIDEO_KINDS = ("video", "metadata", "comments", "thumbnail", "subtitles", "dub")
 
@@ -61,6 +61,36 @@ def download():
         abort(400)
     if isinstance(result, dict):
         return {"cached": True, "result": result}
+    return result
+
+
+@api.post("/v1/downloads/batch")
+def download_batch():
+    """Commit the accepted prefix so the caller can resume at the first blocked video."""
+    require("downloads:write")
+    keys = video_ids(body("video_ids").get("video_ids"), DOWNLOAD_BATCH)
+    uid = g.user["id"]
+    result = {"processed": 0, "queued": 0, "joined": 0, "cached": 0}
+    with transaction() as db:
+        user = permitted(db, uid, "watch")
+        if not user:
+            abort(403)
+        for key in keys:
+            key = canonical_id(db, key)
+            if db.execute("SELECT 1 FROM videos WHERE id = ? AND original IS NOT NULL", (key,)).fetchone():
+                result["cached"] += 1
+            else:
+                try:
+                    _, joined = enqueue(db, uid, user["category_id"], "watch", {"video_id": key})
+                except FormError as exc:
+                    result["message"] = str(exc)
+                    if isinstance(exc, QueueBusy):
+                        result["retry_after"] = 60
+                    break
+                result["joined" if joined else "queued"] += 1
+            result["processed"] += 1
+    if result["queued"] or result["joined"]:
+        worker_for("watch").start()
     return result
 
 

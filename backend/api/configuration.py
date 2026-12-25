@@ -12,7 +12,7 @@ from ..providers import PROVIDERS, preferred, set_preferred
 from ..relocation import check_destination, storage_options, targets
 from ..storage import PURPOSES, add_location, assign_location, remove_location, storage_settings
 from ..youniverse import FILES, request_import
-from .common import admin_only, api, body, error, page, strings
+from .common import admin_only, api, body, error, page, strings, video_ids
 from .downloads import queue
 
 
@@ -49,6 +49,23 @@ def storage_rule():
 @admin_only
 def storage_choices(scope, target):
     return storage_options(scope, target)
+
+
+@api.post("/v1/admin/storage/selection/options")
+@admin_only
+def selection_choices():
+    request.max_content_length = 1_048_576
+    return storage_options("selection", video_ids(body("video_ids").get("video_ids")))
+
+
+@api.post("/v1/admin/storage/selection")
+@admin_only
+def set_selection_storage():
+    request.max_content_length = 1_048_576
+    data = body("id", "video_ids", required=("id", "video_ids"))
+    check_destination(data["id"])
+    keys = sorted(set(video_ids(data["video_ids"])))
+    return queue("storage", scope="selection", target=keys, location=data["id"])
 
 
 @api.post("/v1/admin/storage/<scope>/<target>")

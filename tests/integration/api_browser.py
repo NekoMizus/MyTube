@@ -46,7 +46,7 @@ def run():
             folder.mkdir()
             base = folder / folder.name
             shutil.copyfile(fixture, base.with_suffix(".webm"))
-            title = "Website download" if folder.name == "yt33333333333" else "My local demo"
+            title = {"yt11111111111": "My local demo", "yt00000000050": "Episode 50"}.get(folder.name, "Website download")
             base.with_suffix(".info.json").write_text(json.dumps({"title": title, "channel": "Test"}))
             base.with_suffix(".en.vtt").write_text("WEBVTT\n\n00:00:00.000 --> 00:00:03.000\nHello!\n")
 
@@ -61,6 +61,13 @@ def run():
             db.execute("INSERT INTO channels (id, name, metadata_updated) VALUES (?, 'Test', CURRENT_TIMESTAMP)",
                        ("UC" + "a" * 22,))
             db.execute("UPDATE videos SET channel_id = ? WHERE id = '11111111111'", ("UC" + "a" * 22,))
+            channel = "UC" + "b" * 22
+            db.execute("INSERT INTO channels (id, name, metadata_updated) VALUES (?, 'Studio', CURRENT_TIMESTAMP)",
+                       (channel,))
+            db.executemany("""
+                INSERT INTO videos(id, title, channel_id, channel, list_position, is_short)
+                VALUES (?, ?, ?, 'Studio', ?, ?)
+            """, [(f"{i:011}", f"Episode {i}", channel, i, i == 50) for i in range(1, 51)])
         stack.enter_context(patch("backend.app.download", download))
         stack.enter_context(patch("backend.api.catalog.sponsor_segments", return_value=[]))
         stack.enter_context(patch.dict(case.app.extensions["downloads"].handlers, thumbnail=lambda **params: None))

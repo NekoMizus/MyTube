@@ -109,6 +109,11 @@ POST `{"id": 1}` to the same path to [set storage](downloads.md#set-storage-for-
 ID 0 selects the default library. Poll the returned job URL for
 `result.processed` or an error.
 
+For selected videos, POST `{"video_ids":["nv:sm9","11111111111"]}` to
+`/admin/storage/selection/options` to get the same choices. Include the
+chosen `id` alongside `video_ids` and POST to `/admin/storage/selection`
+to queue the move. Send 1 to 10,000 IDs. Repeats count once.
+
 Use `GET /admin/limits?target=category` or `?target=user` to read rolling
 download limits. The `target` on each item is its numeric ID. Replace
 all four windows with `PUT /admin/limits` and exactly one of `category_id`
