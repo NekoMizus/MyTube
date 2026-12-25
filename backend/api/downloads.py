@@ -6,7 +6,7 @@ from flask import abort, g, url_for
 
 from ..accounts import FormError, database, transaction
 from ..channels import request_channel
-from ..download import request_video
+from ..download import request_video, watch_cached
 from ..jobs import QueueBusy, VISIBLE_JOB, availability, enqueue, permitted, queue_entries, request_job, worker_for
 from ..library import canonical_id
 from ..playlists import request_playlist
@@ -75,13 +75,17 @@ def download_batch():
         abort(400)
     uid = g.user["id"]
     result = {"processed": 0, "queued": 0, "joined": 0, "cached": 0}
+    # Check each destination once, outside the queue's write lock. A merge can
+    # change the destination before enqueue, so resolve IDs again in the transaction.
+    destinations = {canonical_id(database(), key) for key in keys}
+    cached = {key for key in destinations if watch_cached(key)}
     with transaction() as db:
         user = permitted(db, uid, "watch")
         if not user:
             abort(403)
         for index, key in enumerate(keys):
             key = canonical_id(db, key)
-            if db.execute("SELECT 1 FROM videos WHERE id = ? AND original IS NOT NULL", (key,)).fetchone():
+            if key in cached:
                 result["cached"] += 1
             else:
                 try:

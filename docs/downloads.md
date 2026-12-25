@@ -232,6 +232,10 @@ rules. A channel includes all its merged sources and Shorts. Playlists
 count repeated videos once. The job covers videos known when it starts.
 Run it again to include later additions.
 
+When merging duplicate videos, the kept page retains its files and storage
+choice. If it has neither, it inherits the other page’s pending destination.
+Merging leaves existing folders on disk.
+
 Check **Settings → Download queue** for progress. Keep both drives mounted.
 MyTube skips conflicting folders and keeps completed moves. Resolve any
 conflicts before retrying.

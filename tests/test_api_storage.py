@@ -6,6 +6,7 @@ from unittest.mock import patch
 from api_support import CHANNEL, SessionTest
 from backend.accounts import database
 from backend.app import create_api_app
+from backend.duplicates import merge_videos
 from backend.library import index_download, read_comments, sync_library
 from backend.storage import video_folder
 
@@ -132,6 +133,48 @@ class StorageAssignmentTest(SessionTest):
         self.assertEqual(self.get("/admin/storage").json["locations"][0]["total"], 1)
         self.assertEqual(self.assign(path, 0)["state"], "done")
         self.assertEqual(self.send("/admin/storage/1", method="DELETE").status_code, 204)
+
+    def test_merged_assignment_can_be_released_without_moving_kept_files(self):
+        other = "22222222222"
+        path = "/admin/storage/video/" + other
+        with self.app.app_context(), database() as db:
+            db.execute("INSERT INTO videos(id, title, list_position) VALUES (?, 'Other', 0)", (other,))
+        self.assertEqual(self.assign(path)["state"], "done")
+        report = self.send("/duplicates", {"kind": "video", "first_id": "11111111111", "second_id": other})
+        self.assertTrue(report.json["reported"])
+        merge = self.send("/admin/duplicates/video/1", {"decision": "merge", "keep": "11111111111"})
+        self.assertEqual(merge.status_code, 200)
+        self.assertEqual(self.get(path).json["current"], 0)
+        self.assertEqual(self.assign(path, 0)["state"], "done")
+        self.assertEqual(self.send("/admin/storage/1", method="DELETE").status_code, 204)
+        self.assertEqual((self.folder / "yt11111111111.mp4").read_bytes(), b"media")
+
+    def test_chained_merges_inherit_pending_storage_unless_already_assigned(self):
+        first, second, third = "22222222222", "33333333333", "44444444444"
+        self.assign("/admin/storage/video/" + first)
+        self.assign("/admin/storage/video/" + third, 0)
+        with self.app.app_context(), database() as db:
+            db.executemany("INSERT INTO videos(id) VALUES (?)", [(first,), (second,), (third,)])
+            merge_videos(db, second, first)
+            self.assertEqual(video_folder(second).parent, self.archive)
+            merge_videos(db, third, second)
+            self.assertEqual([tuple(row) for row in db.execute("SELECT * FROM pending_storage")], [(third, None)])
+        self.assertEqual(self.get("/admin/storage/video/" + first).json["current"], 0)
+
+    def test_startup_repairs_old_pending_assignments_idempotently(self):
+        with self.app.app_context(), database() as db:
+            db.executescript("""
+                INSERT INTO videos(id) VALUES ('22222222222'), ('33333333333'), ('44444444444');
+                INSERT INTO video_merges VALUES ('22222222222', '11111111111'), ('33333333333', '44444444444');
+                INSERT INTO pending_storage VALUES ('22222222222', 1), ('33333333333', 1), ('nv:sm9', NULL);
+            """)
+        for _ in range(2):
+            with create_api_app(self.app.config).app_context():
+                self.assertEqual(dict(database().execute("SELECT * FROM pending_storage")),
+                                 {"44444444444": self.location, "nv:sm9": None})
+                self.assertEqual(video_folder("11111111111"), self.folder)
+                self.assertEqual(video_folder("44444444444").parent, self.archive)
+                self.assertFalse(database().execute("PRAGMA foreign_key_check").fetchall())
 
     def test_channel_continues_past_conflict_and_retries_only_unfinished_videos(self):
         with self.app.app_context(), database() as db:

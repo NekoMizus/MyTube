@@ -83,8 +83,16 @@ def known_info(key):
     return database().execute("SELECT * FROM videos WHERE id = ? AND has_info", (key,)).fetchone()
 
 
-def watch_cached(folder):
-    return bool(original(folder) and known_info(folder_key(folder)))
+def request_folder(video_id):
+    try:
+        return video_folder(video_id)
+    except ValueError:
+        abort(404)
+
+
+def watch_cached(video_id):
+    folder = request_folder(video_id)
+    return bool(known_info(video_id) and original(folder))
 
 
 def publish_images(stage, folder):
@@ -286,14 +294,11 @@ def track(video_id, track_type, language):
 
 
 def request_video(video_id, asset, language, queue):
-    try:
-        folder = video_folder(video_id)
-    except ValueError:
-        abort(404)
     if asset == "watch":
-        if watch_cached(folder):
+        if watch_cached(video_id):
             return None
         return queue("watch", video_id=video_id)
+    folder = request_folder(video_id)
     if asset == "metadata":
         return queue("metadata", video_id=video_id, update=True)
     if not database().execute("SELECT 1 FROM videos WHERE id = ?", (video_id,)).fetchone():

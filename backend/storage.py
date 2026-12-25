@@ -14,6 +14,29 @@ from .sources import VIDEO_ID, folder_name, source
 PURPOSES = {"stage": "Working directory", "yt": "YouTube videos", "nv": "Nico videos"}
 
 
+def merge_storage(db, keep, other):
+    """Inherit a pending destination only if the kept page has no files or assignment."""
+    db.execute("""
+        UPDATE OR IGNORE pending_storage SET video_id = :keep
+        WHERE video_id = :other
+        AND NOT EXISTS (SELECT 1 FROM imports WHERE video_id = :keep)
+        AND NOT EXISTS (SELECT 1 FROM video_locations WHERE video_id = :keep)
+        AND NOT EXISTS (SELECT 1 FROM videos WHERE id = :keep AND original IS NOT NULL)
+    """, {"keep": keep, "other": other})
+    db.execute("DELETE FROM pending_storage WHERE video_id = ?", (other,))
+
+
+def repair_merged_storage():
+    # Older merges could leave several choices for an unassigned page. Prefer the latest.
+    with transaction() as db:
+        rows = db.execute("""
+            SELECT m.kept_id, m.source_id FROM video_merges m
+            JOIN pending_storage p ON p.video_id = m.source_id ORDER BY p.rowid DESC
+        """).fetchall()
+        for keep, other in rows:
+            merge_storage(db, keep, other)
+
+
 def storage_settings():
     db = database()
     locations = db.execute("""

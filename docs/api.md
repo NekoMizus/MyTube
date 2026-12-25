@@ -320,7 +320,9 @@ to `POST /downloads/batch`. The response counts `queued`, `joined` and
 `cached` videos. Their sum, `processed`, is the index of the first unprocessed
 ID. If `retry_after` is present, wait that many seconds and send only the
 remaining IDs. A `message` without `retry_after` means a configured limit
-stopped the batch. Accepted jobs stay in the queue.
+stopped the batch. Accepted jobs stay in the queue. Single and batch video
+requests count a cache hit only when the original media file is present
+and its metadata is available in the catalog.
 
 The optional `mode` defaults to `normal`. For Watch recommendations, put
 the next video first and use `up_next`. This gives the first ID normal

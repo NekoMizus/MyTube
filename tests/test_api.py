@@ -333,6 +333,27 @@ class ApiTest(SessionTest):
             result = self.send(path, {"video_ids": remaining}, headers=self.owner).json
             self.assertEqual(result, {"processed": 1, "queued": 1, "joined": 0, "cached": 0})
 
+    def test_batch_checks_media_and_metadata_before_counting_cache_hits(self):
+        self.local()
+        self.headers = self.owner
+        folder = self.root / ("yt" + VIDEO)
+        media = folder / (folder.name + ".webm")
+        path = "/downloads/batch"
+        data = {"video_ids": [VIDEO, VIDEO]}
+        with patch.object(self.app.extensions["downloads"], "start") as start:
+            self.assertEqual(self.send(path, data).json["cached"], 2)
+            start.assert_not_called()
+            folder.rename(self.root.parent / "removed")
+            self.assertEqual(self.send(path, data).json, {"processed": 2, "cached": 0, "queued": 1, "joined": 1})
+            (self.root.parent / "removed").rename(folder)
+            media.unlink()
+            self.assertEqual(self.send(path, data).json["joined"], 2)
+            media.write_bytes(b"restored")
+            with self.app.app_context(), database() as db:
+                db.execute("UPDATE videos SET has_info = 0 WHERE id = ?", (VIDEO,))
+            self.assertEqual(self.send(path, data).json["joined"], 2)
+            self.assertTrue(self.send("/downloads", {"kind": "video", "video_id": VIDEO}).json["joined"])
+
     def test_watch_batch_promotes_next_and_keeps_other_recommendations_in_the_background(self):
         self.headers = self.owner
         path = "/downloads/batch"

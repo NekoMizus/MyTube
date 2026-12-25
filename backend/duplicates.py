@@ -6,6 +6,7 @@ from .accounts import FormError, database, transaction
 from .library import VISIBLE_CARDS, cached_image, card, sync_library
 from .links import channel_link
 from .sources import VIDEO_ID
+from .storage import merge_storage
 from .sync import merge_targets
 
 
@@ -137,4 +138,5 @@ def merge_videos(db, keep, other):
     db.execute("INSERT INTO video_merges (source_id, kept_id) VALUES (?, ?)", (other, keep))
     db.execute("UPDATE playlist_items SET video_id = ? WHERE video_id = ?", (keep, other))
     db.execute("UPDATE clips SET video_id = ? WHERE video_id = ?", (keep, other))
+    merge_storage(db, keep, other)
     merge_targets(db, keep, other, channel=False)

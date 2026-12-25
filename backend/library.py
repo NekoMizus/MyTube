@@ -15,7 +15,7 @@ from .links import watch_link
 from .recommendations import filter_suggestions, visible_suggestions
 from .rules import effective
 from .sources import folder_name, remote_thumbnail
-from .storage import storage_paths
+from .storage import repair_merged_storage, storage_paths
 from .youniverse import seed_cards, seeded_listing, title_matches
 
 EXTRAS = Path(__file__).resolve().parents[1] / "src" / "extras"
@@ -33,6 +33,7 @@ def init_library(app):
             if not any(row["name"] == "live_chat" for row in db.execute("PRAGMA table_info(imports)")):
                 db.execute("ALTER TABLE imports ADD COLUMN live_chat INTEGER DEFAULT -1")
         sync_library(force=True)
+        repair_merged_storage()
 
     @app.cli.command("import-library")
     def import_downloads():

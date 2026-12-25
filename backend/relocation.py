@@ -105,6 +105,7 @@ def relocate(scope, target, location):
             updated = db.executemany("""
                 INSERT OR REPLACE INTO pending_storage (video_id, storage_id)
                 SELECT ?1, ?2 WHERE NOT EXISTS (SELECT 1 FROM active_imports WHERE video_id = ?1)
+                AND NOT EXISTS (SELECT 1 FROM video_merges WHERE source_id = ?1)
             """, pending)
             if updated.rowcount != len(pending):
                 raise FormError("The library changed during assignment. Retry to include new files.")
