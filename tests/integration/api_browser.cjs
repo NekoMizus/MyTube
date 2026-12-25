@@ -469,6 +469,30 @@ async function run() {
     await settings.click('#clip');
     settings.off('request', recordBatch);
     assert.deepEqual(batches, [{mode:'up_next', video_ids:order}]);
+    const editor = settings.locator('#clip-editor');
+    for (const width of [320, 1280]) {
+      await settings.setViewportSize({width, height:830});
+      assert.ok(await editor.evaluate(panel =>
+        panel.getBoundingClientRect().top >= document.querySelector('#player').getBoundingClientRect().bottom &&
+        panel.scrollWidth <= panel.clientWidth));
+    }
+    for (const [point, time] of [['start', 1.25], ['end', 4]]) {
+      const input = editor.getByLabel(point === 'start' ? 'Start' : 'End', {exact:true});
+      const before = await input.inputValue();
+      await editor.getByRole('button', {name:'Pick ' + point}).press('Enter');
+      await settings.locator('#video').evaluate((video, t) => video.currentTime = t, time);
+      assert.equal(await input.inputValue(), before);
+      await editor.getByRole('button', {name:'Set ' + point}).click();
+      assert.equal(await input.inputValue(), point === 'start' ? '0:01.250' : '0:04');
+    }
+    await editor.getByRole('button', {name:'Preview'}).click();
+    await settings.waitForSelector('#stop-loop:visible');
+    await editor.getByRole('button', {name:'Pick start'}).click();
+    assert.ok(await settings.isHidden('#stop-loop'));
+    await editor.getByRole('button', {name:'Pick end'}).click();
+    assert.ok(await editor.getByRole('button', {name:'Pick start'}).isVisible());
+    await settings.locator('#video').evaluate(video => video.currentTime = 5);
+    await editor.getByRole('button', {name:'Set end'}).click();
     await settings.fill('#clip-editor [name=name]', 'Intro');
     const clip = settings.waitForResponse(root + '/api/v1/clips');
     await settings.click('#clip-editor .white');
