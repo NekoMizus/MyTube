@@ -230,13 +230,15 @@ def apply_change(db, uid, item, merge):
     identity = (uid, kind, target, comment_id)
     if remove:
         if kind == "comment":
-            # UNION visits each ID once, even if edits created a cycle.
+            # UNION visits each ID once, even if edits created a cycle. CROSS JOIN
+            # keeps the parent first so SQLite can look up its replies by index.
             db.execute("""
                 WITH RECURSIVE thread(id) AS (
                     VALUES (:id)
                     UNION
-                    SELECT c.comment_id FROM thread t JOIN sync_items c ON json_extract(c.payload, '$.parent') = t.id
+                    SELECT c.comment_id FROM thread t CROSS JOIN sync_items c
                     WHERE c.user_id = :uid AND c.kind = 'comment' AND c.target = :video
+                    AND json_extract(c.payload, '$.parent') = t.id
                 )
                 DELETE FROM sync_items WHERE user_id = :uid AND kind = 'comment' AND target = :video
                 AND comment_id IN thread

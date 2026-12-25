@@ -216,8 +216,15 @@ def search_keys(db, query, allow_download, offset, limit):
     if not allow_download:
         return db.execute(local + first + " LIMIT ? OFFSET ?", (False, limit, offset))
 
+    # One word can come from the creator and the rest from the title or topic.
+    # The imported query still checks all words against the displayed fields.
     titles, params = title_matches(query)
-    creator = "%" + query + "%"
+    # SQLite LIKE folds ASCII only. Keep the common path entirely in SQLite.
+    if not query.isascii():
+        db.create_function("casefold", 1, str.casefold, deterministic=True)
+    name = "name" if query.isascii() else "casefold(name)"
+    creator_terms = ["%" + word + "%" for word in words]
+    creator_match = " OR ".join(f"{name} LIKE ?" for _ in creator_terms)
     return db.execute(local + f""",
         imported AS NOT MATERIALIZED (
             SELECT s.id, s.sequence, s.channel_id FROM seed_videos s
@@ -229,7 +236,8 @@ def search_keys(db, query, allow_download, offset, limit):
         ),
         exact AS (SELECT id FROM imported WHERE id = ?),
         titles(seq) AS NOT MATERIALIZED ({titles}),
-        creators AS (SELECT id FROM seed_channels WHERE name LIKE ? UNION SELECT id FROM channels WHERE name LIKE ?),
+        creators AS (SELECT id FROM seed_channels WHERE {creator_match}
+                     UNION SELECT id FROM channels WHERE {creator_match}),
         suggestions AS NOT MATERIALIZED (
             SELECT video_id, position, id FROM library_related
             WHERE matches_query(title, channel, topic, id, uploader_id)
@@ -258,7 +266,7 @@ def search_keys(db, query, allow_download, offset, limit):
             ORDER BY r.video_id, r.position
         )
         LIMIT ? OFFSET ?
-    """, (True, query, *params, creator, creator, limit, offset))
+    """, (True, query, *params, *creator_terms, *creator_terms, limit, offset))
 
 
 def search_library(query, allow_download, offset=0, size=24):
@@ -267,23 +275,22 @@ def search_library(query, allow_download, offset=0, size=24):
     with database() as db:
         db.execute("BEGIN")
         keys = search_keys(db, query, allow_download, offset, size + 1).fetchall()
-        groups = {"local": [], "seed": [], "related": []}
-        for source, key, video_id, position in keys[:size]:
-            groups[source].append((video_id, position) if source == "related" else key)
-        items = {}
-        if groups["local"]:
-            for row in library_cards(allow_download, ids=groups["local"]):
-                items[row["id"]] = card(row)
-        if groups["seed"]:
-            for item in seed_cards(ids=groups["seed"]):
+        # Historical names can match a download even after its title changes.
+        page = keys[:size]
+        ids = [key for _, key, _, _ in page]
+        items = {row["id"]: card(row) for row in library_cards(allow_download, ids=ids)}
+        seeds = [key for source, key, _, _ in page if source == "seed" and key not in items]
+        related = [(video, pos) for source, key, video, pos in page if source == "related" and key not in items]
+        if seeds:
+            for item in seed_cards(ids=seeds):
                 items[item["id"]] = item
-        if groups["related"]:
+        if related:
             for row in db.execute("""
                 SELECT * FROM library_related WHERE (video_id, position) IN (
                     SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?))
-            """, (json.dumps(groups["related"]),)):
+            """, (json.dumps(related),)):
                 items[row["id"]] = card(row, suggestion=True)
-        return {"videos": [items[key] for _, key, _, _ in keys[:size]], "more": len(keys) > size}
+        return {"videos": [items[key] for key in ids], "more": len(keys) > size}
 
 
 def creator_aliases(handles):

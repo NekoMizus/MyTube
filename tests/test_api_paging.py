@@ -46,6 +46,51 @@ class PagingTest(SessionTest):
                 self.assertEqual(self.get("/search?q=Sparrow&offset=302").json["items"], [])
         self.assertEqual([v["id"] for v in self.pages("/search?q=Sparrow", headers=self.member())], [keys[42]])
 
+    def test_historical_search_matches_use_current_downloads_and_previews(self):
+        keys = ["11111111111", "22222222222"]
+        for key in keys:
+            folder = self.root / ("yt" + key)
+            folder.mkdir()
+            (folder / (folder.name + ".mp4")).write_bytes(b"movie")
+            (folder / (folder.name + ".info.json")).write_text(json.dumps({"title": "Current " + key}))
+        self.assertEqual(len(self.pages("/search?q=Current")), 2)
+        with self.app.app_context(), database() as db:
+            db.executescript("""
+                INSERT INTO seed_videos(id, channel_id, title, tags)
+                    VALUES ('11111111111', 'studio', 'Historical title', '[]');
+                INSERT INTO related_videos(video_id, position, id, title) VALUES
+                    ('22222222222', 0, '11111111111', 'Historical repeat'),
+                    ('11111111111', 1, '22222222222', 'Historical suggestion');
+            """)
+        results = self.pages("/search?q=Historical", 1)
+        self.assertEqual([v["id"] for v in results], keys)
+        for item in results:
+            self.assertEqual(item["title"], "Current " + item["id"])
+            self.assertTrue(item["downloaded"])
+            with self.remote.get(item["preview_url"]) as preview:
+                self.assertEqual(preview.data, b"movie")
+        self.assertEqual(self.pages("/search?q=Historical", headers=self.member()), [])
+
+    def test_imported_search_combines_words_across_creator_title_and_topic(self):
+        with self.app.app_context(), database() as db:
+            db.executescript("""
+                INSERT INTO seed_channels(id, name) VALUES ('a', 'Example Films CAFÉ'), ('b', 'Other');
+                INSERT INTO channels(id, name) VALUES ('b', 'Example Studio');
+                INSERT INTO seed_videos(id, title, topic, channel_id, tags) VALUES
+                    ('11111111111', 'Sparrow', 'Birds', 'b', '[]'),
+                    ('22222222222', 'Sparrow', 'Birds', 'a', '[]'),
+                    ('33333333333', 'Finch', 'Birds', 'a', '[]'),
+                    ('44444444444', 'Sparrow', 'Birds', 'other', '[]');
+            """)
+        for indexed in {self.app.extensions["seed_fts"], False}:
+            with patch.dict(self.app.extensions, seed_fts=indexed):
+                for query in ("Example+Sparrow", "Sparrow+Example", "BIRDS+example+Sparrow", "sparrow+birds+example"):
+                    with self.subTest(indexed=indexed, query=query):
+                        items = self.pages("/search?q=" + query, 1)
+                        self.assertEqual([v["id"] for v in items], ["22222222222", "11111111111"])
+                self.assertEqual(self.pages("/search?q=Example+Sparrow+missing"), [])
+                self.assertEqual([v["id"] for v in self.pages("/search?q=caf%C3%A9+sparrow")], ["22222222222"])
+
     def test_related_pages_match_watch_across_batches(self):
         with self.app.app_context(), database() as db:
             db.executemany("INSERT INTO videos(id, title, original) VALUES (?, ?, 'a.webm')",

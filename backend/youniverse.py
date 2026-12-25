@@ -215,8 +215,12 @@ def title_matches(query):
     if current_app.extensions["seed_fts"] and words:
         expression = " AND ".join(f'"{word}"*' for word in words[:12])
         return "SELECT rowid FROM seed_search WHERE seed_search MATCH ?", (expression,)
-    term = "%" + query.split()[0] + "%"
-    return "SELECT rowid FROM seed_videos WHERE title LIKE ? OR topic LIKE ?", (term, term)
+    if not query.isascii():
+        return "SELECT rowid FROM seed_videos WHERE matches_query(title, topic, NULL, NULL, NULL)", ()
+    # Keep mixed creator matches in the creator group regardless of word order.
+    terms = ["%" + word + "%" for word in query.split()]
+    where = " AND ".join("(title LIKE ? OR topic LIKE ?)" for _ in terms)
+    return "SELECT rowid FROM seed_videos WHERE " + where, tuple(term for term in terms for _ in range(2))
 
 
 def seed_rows(channel, ids):

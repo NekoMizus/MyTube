@@ -203,8 +203,10 @@ async function play(server, token, id, video) {
   While `pagination.more` is true, advance the offset by the number of
   returned items. Repeated playlist entries each count once.
 - `GET /search?q=...` includes matching local listings and suggestions
-  visible to the account. Pagination extends through all matching
-  YouNiverse listings, beyond Home’s 240-item sample.
+  visible to the account. Words can match across the title, creator and
+  topic in any order. When an older title matches a downloaded video, the
+  result uses the current library details and preview. Pagination extends
+  through all matching YouNiverse listings, beyond Home’s 240-item sample.
   Send `{"q":"demo"}` to `POST /search/youtube`
   or `POST /search/nico` for up to 20 remote results. Search terms are
   limited to 200 characters. A remote result may need a download before
