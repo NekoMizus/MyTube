@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import sqlite3
 from threading import Event, Lock, Thread
+from time import monotonic
 
 from flask import abort, current_app, g
 
@@ -167,31 +168,81 @@ def availability():
     return {"user": g.user["id"], "videos": {k: v for k, v in states.items() if v != "done"}}
 
 
+def report_progress(stage, **metrics):
+    """Keep only the latest snapshot. Completion replaces it with the final result."""
+    if not g or not (job := g.get("running_job")):
+        return
+    now = monotonic()
+    if stage == g.get("last_stage") and now - g.last_update < 0.5:
+        return
+    g.last_stage, g.last_update = stage, now
+    try:
+        db = database()
+        if not db.in_transaction:
+            with db:
+                db.execute("""
+                    UPDATE jobs SET result = ? WHERE id = ? AND attempt = ? AND state = 'running'
+                """, (json.dumps(dict(stage=stage, **metrics)), job["id"], job["attempt"] + 1))
+    except sqlite3.Error:
+        current_app.logger.warning("Could not update download progress")
+
+
 def queue_entries():
+    # A large batch must never push the running job off the page.
     rows = database().execute(f"""
-        SELECT j.id, j.kind, j.created, j.state, j.status, j.payload,
+        WITH recent AS (
+            SELECT j.id FROM jobs j WHERE {VISIBLE_JOB} AND j.state IN ('done','failed')
+            ORDER BY j.id DESC LIMIT 100
+        ), visible AS (
+            SELECT j.id FROM jobs j WHERE {ACTIVE} AND {VISIBLE_JOB}
+            UNION ALL SELECT id FROM recent
+        ), ordered AS (
+            SELECT j.id, count(*) FILTER (WHERE state = 'queued') OVER () AS waiting,
+                   row_number() OVER (ORDER BY state = 'running' DESC, state = 'queued' DESC,
+                                      CASE WHEN state = 'queued' THEN j.id ELSE -j.id END) AS position
+            FROM visible JOIN jobs j USING (id)
+        )
+        SELECT j.id, j.kind, j.created, j.state, j.status, j.payload, j.result, o.waiting,
+               coalesce(v.title, c.name, p.title,
+                        (SELECT title FROM channel_playlists WHERE playlist_id = json_extract(j.payload, '$.key') LIMIT 1),
+                        (SELECT title FROM seed_videos WHERE id = json_extract(j.payload, '$.video_id')),
+                        (SELECT title FROM related_videos WHERE id = json_extract(j.payload, '$.video_id') LIMIT 1)
+               ) AS title,
                CASE WHEN :admin OR j.user_id = :uid THEN u.username END AS username
-        FROM jobs j LEFT JOIN users u ON j.user_id = u.id
-        WHERE {VISIBLE_JOB}
-        ORDER BY j.id DESC LIMIT 100
+        FROM ordered o JOIN jobs j ON j.id = o.id LEFT JOIN users u ON j.user_id = u.id
+        LEFT JOIN videos v ON v.id = coalesce(json_extract(j.payload, '$.video_id'),
+            CASE WHEN json_extract(j.payload, '$.scope') = 'video' THEN json_extract(j.payload, '$.target') END)
+        LEFT JOIN channels c ON c.id = coalesce(json_extract(j.payload, '$.expected_id'),
+            json_extract(j.result, '$.channel_id'),
+            CASE WHEN json_extract(j.payload, '$.scope') = 'channel' THEN json_extract(j.payload, '$.target') END)
+        LEFT JOIN playlists p ON p.id = coalesce(json_extract(j.payload, '$.key'),
+            CASE WHEN json_extract(j.payload, '$.scope') = 'playlist' THEN json_extract(j.payload, '$.target') END)
+        WHERE o.position <= 100 ORDER BY o.position
     """, {"admin": g.admin, "uid": g.user["id"]})
     entries = []
+    waiting = 0
     for row in rows:
         item = dict(row)
+        waiting = item.pop("waiting")
         params = json.loads(item.pop("payload"))
+        result = json.loads(item.pop("result") or "null") or {}
+        if item["state"] == "running" and result:
+            item["progress"] = result
+        if item["state"] == "failed":
+            item["error"] = result.get("error")
         target = (params.get("video_id") or params.get("key") or params.get("expected_id")
                   or params.get("url") or params.get("dataset") or params.get("target"))
         if params.get("scope") == "selection":
             target = f"{len(target)} selected videos"
-        entries.append({**item, "target": target, "language": params.get("language")})
-    return entries
+        entries.append({**item, "target": target, "language": params.get("language"), "action": params.get("action")})
+    return {"items": entries, "waiting": waiting, "user": g.user["id"]}
 
 
 def claim(lane):
     """One job runs in each queue across app processes. Recover a stalled worker after two minutes."""
     with transaction() as db:
         db.execute("""
-            UPDATE jobs SET state = 'queued' WHERE state = 'running'
+            UPDATE jobs SET state = 'queued', result = NULL WHERE state = 'running'
             AND heartbeat < datetime('now', '-2 minutes')
         """)
         if db.execute(f"SELECT 1 FROM jobs WHERE state = 'running' AND {lane}").fetchone():
@@ -264,6 +315,7 @@ class DownloadQueue:
             if not permitted(database(), uid, kind):
                 result, code = {"error": "Download permission was revoked."}, 403
             else:
+                g.running_job = job
                 result = self.handlers[kind](**json.loads(job["payload"]))
                 code = 200 if result is not None else 204
         except FormError as exc:
@@ -273,6 +325,7 @@ class DownloadQueue:
             self.app.logger.warning("%s job %d failed (%s)", kind, job["id"], detail)
             result, code = {"error": "Download failed. Check the source and try again."}, 502
         finally:
+            g.pop("running_job", None)
             stop.set()
             heartbeat.join()
         state = "done" if code < 400 else "failed"

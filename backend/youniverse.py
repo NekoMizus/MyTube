@@ -17,6 +17,7 @@ import requests
 from .accounts import FormError, database, transaction
 from .catalog import CHANNEL_ID, number, text
 from .events import record
+from .jobs import report_progress
 from .links import watch_link
 from .sources import YOUTUBE_ID, remote_thumbnail
 
@@ -125,6 +126,7 @@ def import_rows(dataset, stream, limit=0):
                 inserted += db.executemany(insert, valid).rowcount
         processed += len(batch)
         invalid += len(batch) - len(valid)
+        report_progress("Importing rows", completed=processed, total=limit or None)
         if processed % 100000 == 0:
             record("download", f"YouNiverse {dataset}", detail=f"{processed:,} rows processed")
     if processed and processed == invalid:

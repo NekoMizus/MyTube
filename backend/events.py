@@ -37,7 +37,8 @@ def log_request(response):
         kind = "error"
     elif status >= 400:
         kind = "access"
-    elif endpoint in ("api.media", "api.logs", "api.sponsors", "api.job", "api.chat", "api.navigation",
+    elif endpoint in ("api.media", "api.logs", "api.sponsors", "api.job", "api.recent_requests",
+                      "api.chat", "api.navigation",
                       "api.me", "api.info", "api.appearance", "api.recommendations"):
         return response
     elif request.path.startswith("/api/v1/admin/"):

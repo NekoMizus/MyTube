@@ -53,9 +53,9 @@ def download():
     elif kind == "channel":
         action = data.get("action", "add")
         if (data.keys() - {"action", "channel"} or "channel" not in data
-                or action not in ("add", "discover", "shorts", "metadata", "videos")):
+                or action not in ("add", "discover", "shorts", "metadata", "videos", "playlists")):
             abort(400)
-        existing = data["channel"] if action in ("metadata", "videos") else None
+        existing = data["channel"] if action in ("metadata", "videos", "playlists") else None
         result = request_channel(existing, action, data["channel"], queue)
     else:
         abort(400)
@@ -109,7 +109,8 @@ def visible_jobs(job_id=None):
 def job_data(row):
     payload = json.loads(row["payload"])
     item = {field: row[field] for field in ("id", "state", "created")}
-    item["kind"] = {"watch": "video", "shorts": "channel"}.get(row["kind"], row["kind"])
+    kinds = {"watch": "video", "shorts": "channel", "channel_playlists": "channel"}
+    item["kind"] = kinds.get(row["kind"], row["kind"])
     for field in ("video_id", "language", "action", "dataset", "limit"):
         if field in payload:
             item[field] = payload[field]
@@ -117,6 +118,8 @@ def job_data(row):
         item["playlist_id"] = payload["key"]
     if "expected_id" in payload:
         item["channel"] = payload["expected_id"] or payload["url"]
+    if row["state"] == "running" and row["result"]:
+        item["progress"] = json.loads(row["result"])
     if row["state"] == "failed":
         item["status"] = row["status"]
         item["error"] = {"code": "download_failed", "message": json.loads(row["result"])["error"]}
@@ -155,4 +158,4 @@ def job_availability():
 @api.get("/v1/queue")
 def recent_requests():
     require("session")
-    return {"items": queue_entries()}
+    return queue_entries()

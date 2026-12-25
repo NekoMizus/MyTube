@@ -11,6 +11,7 @@ from yt_dlp import YoutubeDL
 from .accounts import FormError, database, transaction
 from .catalog import CHANNEL_ID, flag, number, save_listing_details, summary, text
 from . import nico_channels
+from .jobs import report_progress
 from .providers import listing_options, metadata, youtube_js
 from .sources import YOUTUBE_ID
 
@@ -29,7 +30,7 @@ def channel_url(value):
     if nico := nico_channels.creator_url(path):
         return nico
     path = re.sub(r"^(?:https?://)?(?:(?:www|m)\.)?youtube\.com/", "", path, flags=re.I)
-    path = re.sub(r"/(?:videos|shorts|streams|featured|about)/?$", "", path).rstrip("/")
+    path = re.sub(r"/(?:videos|shorts|streams|featured|playlists|about)/?$", "", path).rstrip("/")
     channel_id = path.removeprefix("channel/")
     if CHANNEL_ID.fullmatch(channel_id):
         return YOUTUBE + "channel/" + channel_id
@@ -136,9 +137,14 @@ def cache_images(pending, entries):
     missing = 0
     with ThreadPoolExecutor(max_workers=4) as pool:
         for start in range(0, len(pending), 24):
+            report_progress("Saving thumbnails", completed=start, total=len(pending))
             batch = pending[start:start + 24]
             results = pool.map(fetch_image, (image_url(entries[key]) for key in batch))
-            images = [(key, *image) for key, image in zip(batch, results) if image]
+            images = []
+            for index, (key, image) in enumerate(zip(batch, results), start + 1):
+                if image:
+                    images.append((key, *image))
+                report_progress("Saving thumbnails", completed=index, total=len(pending))
             missing += len(batch) - len(images)
             with database() as db:
                 save_images(db, images)
@@ -256,6 +262,8 @@ def refresh(url, action, expected_id):
         if cached := cached_profile(url, expected_id):
             return cached
         action = "metadata"
+    report_progress({"videos": "Fetching uploads", "shorts": "Fetching Shorts",
+                     "metadata": "Fetching channel details"}.get(action, "Fetching channel and uploads"))
     shorts_only = action == "shorts"
     if url.startswith(YOUTUBE):
         tab_url = url + "/shorts" if shorts_only else url
@@ -270,9 +278,11 @@ def refresh(url, action, expected_id):
     avatar = banner = None
     update_profile = action != "videos" and not (shorts_only and cached_profile(url, key))
     if update_profile:
+        report_progress("Fetching channel artwork")
         avatar = fetch_image(image_url(info, avatar=True))
         if banner_url := image_url(info, banner=True):
             banner = fetch_image(banner_url)
+    report_progress("Saving channel")
     with transaction() as db:
         if update_profile:
             save_profile(db, key, info, avatar, banner)
@@ -299,9 +309,12 @@ def request_channel(channel_id, action, value, queue):
         elif url.startswith(nico_channels.CHANNEL) and re.fullmatch(r"ch[0-9]+", url.split("/")[-2]):
             channel_id = "nv:" + url.split("/")[-2]
     else:
+        if action == "playlists" and not (CHANNEL_ID.fullmatch(channel_id)
+                                          or re.fullmatch(r"nv:[0-9]{1,18}", channel_id)):
+            abort(404)
         if action == "shorts" and not CHANNEL_ID.fullmatch(channel_id):
             abort(404)
-        if action not in ("metadata", "videos", "shorts") or not database().execute(
+        if action not in ("metadata", "videos", "shorts", "playlists") or not database().execute(
                 "SELECT 1 FROM channels WHERE id = ?", (channel_id,)).fetchone():
             abort(404)
         url = channel_url(channel_id)
@@ -309,7 +322,7 @@ def request_channel(channel_id, action, value, queue):
         abort(404)
     if action == "discover" and (cached := cached_profile(url, channel_id)):
         return cached
-    kind = "shorts" if action == "shorts" else "channel"
+    kind = {"shorts": "shorts", "playlists": "channel_playlists"}.get(action, "channel")
     return queue(kind, url=url, action=action, expected_id=channel_id)
 
 

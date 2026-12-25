@@ -42,12 +42,12 @@ function listing(item) {
   };
 }
 
-async function entries(page, field) {
+async function entries(page, field, convert = listing) {
   const results = [];
   if (mode === 'metadata') return results;
   while (page) {
     const items = page[field];
-    const rows = items.map(listing).filter(Boolean);
+    const rows = items.map(convert).filter(Boolean);
     if (items.length && !rows.length) throw new Error('Unrecognized listing');
     results.push(...rows);
     if (!page.has_continuation) break;
@@ -56,11 +56,30 @@ async function entries(page, field) {
   return results;
 }
 
+function playlistCard(item) {
+  const id = item.content_id || item.id;
+  const title = item.title || item.metadata?.title;
+  if (!id || !title) return;
+  const thumbnail = item.content_image?.primary_thumbnail;
+  const badge = thumbnail?.overlays?.flatMap(overlay => overlay.badges || []).find(b => /videos?/i.test(b.text));
+  return {id, title:title.toString(), creator:item.author?.name,
+    thumbnails:item.thumbnails || thumbnail?.image, playlist_count:count(item.video_count || badge?.text)};
+}
+
 async function channel() {
   const id = key.match(/\/channel\/(UC[\w-]{22})$/)?.[1] || (await yt.resolveURL(key)).payload.browseId;
   if (!/^UC[\w-]{22}$/.test(id)) throw new Error('Unknown channel');
   const profile = await yt.getChannel(id);
   const meta = profile.metadata;
+  if (mode === 'playlists') {
+    const cards = profile.has_playlists ? await entries(await profile.getPlaylists(), 'playlists', playlistCard) : [];
+    cards.push(...profile.playlists.map(playlistCard).filter(Boolean));
+    for (const shelf of profile.shelves) {
+      const browse = shelf.endpoint?.payload?.browseId;
+      if (browse?.startsWith('VL') && shelf.title) cards.push({id:browse.slice(2), title:shelf.title.toString()});
+    }
+    return {channel_id:meta.external_id || id, entries:cards};
+  }
   const header = profile.header?.content;
   const videos = [];
   for (const [present, get] of [['has_videos', 'getVideos'], ['has_shorts', 'getShorts'], ['has_live_streams', 'getLiveStreams']]) {

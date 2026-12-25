@@ -11,7 +11,7 @@ from ..sync import BATCH_SIZE, HISTORIES, PREVIEW_FLAGS, PREVIEW_NUMBERS, PREVIE
 from .access import SCOPES
 from .common import DOWNLOAD_BATCH, SELECTION_LIMIT, api
 
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 
 
 @api.get("/v1/info")
@@ -120,18 +120,21 @@ schemas = {
                                                    modes=mapping(string), mode=string, enabled=boolean, value=integer)),
                         rule_descriptions=mapping(string), lexicon=mapping(array(string))),
     "Error": record(code=string, message=string),
-    "JobResult": obj(video_id=string, channel_id=string, id=string, missing=integer, shorts=integer,
+    "JobProgress": obj(stage=string, completed=integer, total=nullable_integer, downloaded_bytes=integer,
+                       total_bytes=integer, total_bytes_estimate=integer, speed=integer, eta=integer),
+    "JobResult": obj(playlists=integer, video_id=string, channel_id=string, id=string, missing=integer, shorts=integer,
                      processed=integer, inserted=integer, invalid=integer),
     "Job": obj(id=integer, kind=choice(*kind["enum"], "youniverse", "storage"),
                state=choice("queued", "running", "done", "failed"), created=string,
                dataset=choice("channels", "videos"), limit=integer,
                downloaded=boolean, has_info=boolean, video_id=string, channel=string, playlist_id=string,
-               action=string, language=string, result=ref("JobResult"), status=integer, error=ref("Error")),
+               action=string, language=string, progress=ref("JobProgress"),
+               result=ref("JobResult"), status=integer, error=ref("Error")),
     "Download": {"oneOf": [
         variant(["kind", "video_id"], kind=choice("video", "metadata", "thumbnail", "comments"), video_id=video_id),
         variant(["kind", "video_id", "language"], kind=choice("dub", "subtitles"), video_id=video_id, language=language),
         variant(["kind", "channel"], kind=choice("channel"), channel=dict(string, pattern=r"\S"),
-                action=choice("add", "discover", "videos", "metadata", "shorts")),
+                action=choice("add", "discover", "videos", "metadata", "shorts", "playlists")),
         variant(["kind", "playlist_id"], kind=choice("playlist"), playlist_id=playlist_id,
                 action=choice("discover", "videos", "metadata")),
     ]},
@@ -310,6 +313,9 @@ def document():
     route("/channels/{channel_id}", "Get a channel and merged sources", ref("Channel"))
     route("/channels/{channel_id}/videos", "Browse channel uploads", collection(ref("Video")),
           query=dict(paging, **filters))
+    route("/channels/{channel_id}/playlists", "Browse a channel's playlist directory",
+          collection(record(id=string, title=string, creator=nullable, total=nullable_integer, imported=boolean,
+                            cover=nullable)), query=dict(paging, source=string))
     route("/search", "Search locally", collection(ref("Video")), query=dict(paging, q=string))
     route("/search/{provider}", "Search YouTube or Nico", obj(items=array(ref("Video"))), method="post",
           scope="search:remote", payload=dict(obj(q=string), required=["q"]), example={"q": "nature"},
@@ -363,9 +369,11 @@ def document():
     route("/jobs", "Browse visible jobs", collection(ref("Job")), query=paging, scope="downloads:write")
     route("/jobs/availability", "Check availability of recent and active video downloads",
           obj(user=integer, videos={"type": "object", "additionalProperties": string}), scope="downloads:write")
-    route("/queue", "Get the last 100 visible download requests", obj(items=array(obj(
-          id=integer, kind=string, state=string, created=string, target=nullable, username=nullable,
-          status=nullable_integer, language=nullable))), scope="session")
+    entry = obj(id=integer, kind=string, state=string, created=string, target=nullable, username=nullable,
+                status=nullable_integer, language=nullable, action=nullable, title=nullable,
+                error=nullable, progress=ref("JobProgress"))
+    route("/queue", "Get up to 100 visible requests, active jobs first",
+          record(items=array(entry), waiting=integer, user=integer), scope="session")
     route("/me/playlists", "List your own playlists by title", obj(playlists=array(obj(id=string, title=string))),
           scope="playlists:write")
     route("/jobs/{job_id}", "Check a job", ref("Job"), scope="downloads:write")

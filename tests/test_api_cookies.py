@@ -10,7 +10,7 @@ from backend import nico_channels
 from backend.download import extract
 from backend.providers import listing_options, youtube_js
 from backend.search import youtube_search
-from backend.yt_worker import Download, run
+from backend.yt_worker import Download, run, transfer_hooks
 
 COOKIES = ("# Netscape HTTP Cookie File\n"
            "#HttpOnly_.youtube.com\tTRUE\t/\tTRUE\t0\tSID\tyoutube-secret\n"
@@ -93,6 +93,19 @@ class DownloaderCookiesTest(SessionTest):
                 fetch.return_value.json.return_value = {"data": {}}
                 nico_channels.api("v2/search/video")
                 self.assertEqual(fetch.call_args.kwargs["headers"]["Cookie"], "user_session=nico-secret")
+
+    def test_transfer_stats_exclude_private_extractor_details(self):
+        output = self.root.parent / "transfer.json"
+        with patch("backend.yt_worker.Download") as worker:
+            transfer_hooks(worker, output)
+            hook = worker.add_progress_hook.call_args.args[0]
+            hook({"status": "downloading", "info_dict": {"vcodec": "none", "url": "secret"},
+                  "downloaded_bytes": 1000, "total_bytes_estimate": 3000, "speed": 200.5,
+                  "eta": float("nan"), "filename": "private"})
+            self.assertEqual(json.loads(output.read_text()), {
+                "stage": "Downloading audio", "downloaded_bytes": 1000, "total_bytes_estimate": 3000, "speed": 200})
+            worker.add_postprocessor_hook.call_args.args[0]({"status": "started", "postprocessor": "Merger"})
+            self.assertEqual(json.loads(output.read_text()), {"stage": "Merging video and audio"})
 
     def test_worker_uses_stdin_and_strips_cookies_only_from_saved_metadata(self):
         def download(ydl, urls):

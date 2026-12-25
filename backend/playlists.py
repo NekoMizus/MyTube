@@ -12,6 +12,7 @@ from .accounts import FormError, database, transaction
 from .catalog import CHANNEL_ID, number, public_asset, save_listing_details, summary, text
 from .channels import MAX_IMAGE, cache_images, save_images
 from .features import sort_entries
+from .jobs import report_progress
 from .library import canonical_id, card, related_listing, video_thumbnail
 from .links import channel_link, playlist_link, watch_link
 from .providers import listing_options, metadata, youtube_js
@@ -108,6 +109,8 @@ def refresh_playlist(key, action):
     if action == "discover" and get_playlist(key):
         return {"id": key, "missing": 0}
 
+    report_progress("Fetching playlist details" if action == "metadata" else "Fetching playlist videos")
+
     def from_dlp():
         return validate_playlist(key, action, extract_playlist(key, action))
 
@@ -116,6 +119,7 @@ def refresh_playlist(key, action):
             key, action, youtube_js("playlist", key[2:], action)))
     else:
         info, items = from_dlp()
+    report_progress("Saving playlist")
     with transaction() as db:
         if action != "videos":
             db.execute("""

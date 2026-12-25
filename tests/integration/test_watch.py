@@ -183,6 +183,10 @@ class WatchTest(SignedInTest):
                 (stage / self.video.name).write_bytes(b"partial")
                 (stage / (self.base.name + ".info.json")).write_text('{"title":"Ready","url":"private"}')
                 (stage / (self.base.name + ".jpg")).write_bytes(b"image")
+                (Path(cwd) / "transfer.json").write_text(json.dumps({
+                    "stage": "Downloading audio", "downloaded_bytes": 1024, "total_bytes": 4096,
+                    "speed": 512, "eta": 6,
+                }))
                 (Path(cwd) / command[index + 2]).touch()
                 ready.set()
                 release.wait(5)
@@ -198,12 +202,16 @@ class WatchTest(SignedInTest):
             self.assertTrue(ready.wait(2))
             for _ in range(100):
                 pending = self.client.get(job.location)
-                if pending.json.get("has_info"):
+                queue = self.client.get("/settings/queue?rows=1")
+                if pending.json.get("has_info") and "25%" in queue.text:
                     break
                 time.sleep(.02)
             self.assertEqual(pending.status_code, 202)
             self.assertTrue(pending.json["has_info"])
             self.assertFalse(pending.json["local"])
+            self.assertIn("Ready", queue.text)
+            self.assertIn("Downloading audio · 25% · 1.0 KiB of 4.0 KiB · 512 B/s · 6s left", queue.text)
+            self.assertNotIn("private", queue.text)
             page = self.client.get("/watch?v=" + self.id, headers={"Accept": "application/json"})
             self.assertEqual(page.json["video"]["title"], "Ready")
             self.assertNotIn("private", page.text)
@@ -216,6 +224,7 @@ class WatchTest(SignedInTest):
                     break
                 time.sleep(.02)
         self.assertEqual(self.client.get(job.location).status_code, 502)
+        self.assertNotIn("Downloading audio", self.client.get("/settings/queue").text)
         self.assertEqual(self.page("/watch?v=" + self.id)["video"]["title"], "Ready")
         self.assertEqual(self.download(self.id).status_code, 204)
         self.assertEqual(self.video.read_bytes(), b"complete")

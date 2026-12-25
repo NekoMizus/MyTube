@@ -6,6 +6,7 @@ from flask import Flask
 
 from .accounts import init_accounts, purge_expired_accounts, transaction
 from .api import init_api
+from .channel_playlists import refresh_playlists
 from .channels import refresh
 from .download import comments, download, thumbnail, track
 from .events import log_request, record
@@ -57,8 +58,8 @@ def create_api_app(config=None):
             download(folder)
 
     DownloadQueue(app, {"watch": watch_job, "metadata": watch_job, "channel": refresh, "shorts": refresh,
-                        "thumbnail": thumbnail, "comments": comments, "playlist": refresh_playlist,
-                        "subtitles": track, "dub": track, "storage": relocate})
+                        "channel_playlists": refresh_playlists, "thumbnail": thumbnail, "comments": comments,
+                        "playlist": refresh_playlist, "subtitles": track, "dub": track, "storage": relocate})
 
     DownloadQueue(app, {"youniverse": remote_import}, bulk=True)
     init_notifications(app)

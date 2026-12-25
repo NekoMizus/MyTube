@@ -14,6 +14,7 @@ from .catalog import IMAGE_TYPES, nico_comments, normalize_info, read_json, text
 from .channels import fetch_image, image_url, save_images
 from .downloader import config_args
 from .downloader_cookies import cookie_text
+from .jobs import report_progress
 from .library import index_download
 from .prepare import original, previews
 from .providers import metadata, youtube_js
@@ -48,6 +49,32 @@ def extract(temp, folder, kind, *args, stdout=subprocess.DEVNULL, suffix=""):
     return Path(temp) / folder.name
 
 
+def start_transfer(worker, temp, folder, kind, *args, **kwargs):
+    app = current_app._get_current_object()
+    (Path(temp) / "transfer.json").write_text("{}", encoding="utf-8")
+
+    def run():
+        with app.app_context():
+            return extract(temp, folder, kind, *args, **kwargs)
+
+    return worker.submit(run)
+
+
+def finish_transfer(pending, temp):
+    path = Path(temp) / "transfer.json"
+    previous = {}
+    while not pending.done():
+        try:
+            snapshot = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            snapshot = {}
+        if snapshot and snapshot != previous:
+            report_progress(**snapshot)
+            previous = snapshot
+        wait([pending], timeout=.5)
+    return pending.result()
+
+
 def known_info(key):
     return database().execute("SELECT * FROM videos WHERE id = ? AND has_info", (key,)).fetchone()
 
@@ -72,13 +99,7 @@ def fetch_metadata(temp, folder, *, video_worker=None):
     def from_dlp():
         pending = None
         if video_worker:
-            app = current_app._get_current_object()
-
-            def first_watch():
-                with app.app_context():
-                    extract(temp, folder, "watch")
-
-            pending = video_worker.submit(first_watch)
+            pending = start_transfer(video_worker, temp, folder, "watch")
             marker = Path(temp) / "metadata.ready"
             while not pending.done() and not marker.exists():
                 wait([pending], timeout=.2)
@@ -125,6 +146,7 @@ def download(folder, *, update=False):
         stage = Path(temp) / folder.name
         pending = None
         if not info:
+            report_progress("Fetching video details")
             info, pending = fetch_metadata(temp, folder, video_worker=worker if needs_video else None)
             # A pasted ID may reveal its topic only after the first extraction.
             if not folder.exists():
@@ -134,16 +156,18 @@ def download(folder, *, update=False):
             publish(stage / (folder.name + ".info.json"), folder)
             index_download(folder, info)
         if needs_video:
-            if pending:
-                pending.result()
-            else:
-                extract(temp, folder, "video")
+            report_progress("Starting video transfer")
+            if not pending:
+                pending = start_transfer(worker, temp, folder, "video")
+            finish_transfer(pending, temp)
+            report_progress("Saving video")
             media = original(stage)
             if not media or not media.stat().st_size:
                 raise OSError("Missing video")
             ensure_folder(folder)
             publish(media, folder)
             index_download(folder)
+            report_progress("Building seek previews")
             previews(folder, info["duration"])
             index_download(folder)
 
@@ -165,6 +189,7 @@ def thumbnail(video_id):
     """Recover just a missing thumbnail, reusing the metadata already in SQLite."""
     if thumbnail_cached(video_id):
         return
+    report_progress("Fetching thumbnail")
     folder = video_folder(video_id)
     if source(video_id) == "yt":
         image = fetch_image(f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg")
@@ -183,6 +208,7 @@ def thumbnail(video_id):
 
 
 def comments(video_id):
+    report_progress("Fetching comments and replay")
     folder = video_folder(video_id)
     ensure_folder(folder)
     with staging() as temp:
@@ -210,6 +236,7 @@ def comments(video_id):
                 raise OSError("Invalid comments")
             if chat and chat.is_file() and chat.stat().st_size:
                 publish(chat, folder)
+        report_progress("Saving comments")
         publish(output, folder)
     index_download(folder, comment_update=rows)
 
@@ -240,8 +267,13 @@ def track(video_id, track_type, language):
     else:
         raise ValueError("Unknown track")
     if not track_cached(folder, track_type, language):
-        with staging() as temp:
-            stage = extract(temp, folder, track_type, *args, suffix=suffix)
+        report_progress("Fetching subtitles" if track_type == "subtitles" else "Fetching dubbed audio")
+        with staging() as temp, ThreadPoolExecutor(max_workers=1) as worker:
+            if track_type == "dub":
+                pending = start_transfer(worker, temp, folder, track_type, *args, suffix=suffix)
+                stage = finish_transfer(pending, temp)
+            else:
+                stage = extract(temp, folder, track_type, *args, suffix=suffix)
             asset = stage / name
             if not asset.is_file() or not asset.stat().st_size:
                 raise OSError("Track unavailable")

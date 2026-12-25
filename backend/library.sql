@@ -345,3 +345,15 @@ FROM channels c LEFT JOIN channel_merges m ON m.source_id = c.id;
 CREATE VIEW IF NOT EXISTS local_channel_pages AS
 SELECT DISTINCT s.page_id FROM channel_sources s
 WHERE EXISTS (SELECT 1 FROM videos WHERE channel_id = s.id AND original IS NOT NULL);
+
+-- A channel can feature another creator's playlist without importing its videos.
+CREATE TABLE IF NOT EXISTS channel_playlists (
+    channel_id TEXT NOT NULL REFERENCES channels ON DELETE CASCADE,
+    playlist_id TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    creator TEXT,
+    video_count INTEGER,
+    PRIMARY KEY (channel_id, playlist_id)
+);
+CREATE INDEX IF NOT EXISTS featured_playlist ON channel_playlists(playlist_id);

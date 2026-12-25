@@ -22,6 +22,35 @@ async function setStorage(page, from, to) {
   assert.match(await page.textContent('#toast'), /for 1 video$/);
 }
 
+async function checkChannelPlaylists(page) {
+  const channel = root + '/?channel=UC' + 'b'.repeat(22);
+  await page.goto(channel);
+  await page.focus('[data-section=playlists]');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.directory-message:text("Select Get playlists")');
+  assert.ok(await page.isHidden('.selection-controls'));
+  const accepted = page.waitForResponse(root + '/api/v1/downloads');
+  await page.click('#get-playlists');
+  assert.equal((await accepted).status(), 202);
+  const queue = await page.context().newPage();
+  await queue.goto(root + '/settings/queue');
+  await queue.waitForSelector('.job-progress:has-text("40%")');
+  assert.equal(await queue.getAttribute('#queue progress', 'value'), '40');
+  assert.equal(await queue.textContent('#queue [data-state=running] .job-title'), 'Studio');
+  await checkWidths(queue);
+  await queue.waitForSelector('#queue [data-state=done]:has-text("Channel playlists")', {timeout:8000});
+  await queue.close();
+  await page.waitForSelector('.playlist-grid .list-card');
+  await checkWidths(page);
+  assert.equal(await page.textContent('.list-count'), '1 video');
+  await page.click('.list-card');
+  await page.waitForSelector('#playlist .list-items [data-entry]');
+  await page.goto(channel + '&tab=playlists');
+  await page.waitForSelector('.list-card:has-text("View full playlist")');
+  await page.click('[data-section=videos]');
+  await page.waitForSelector('#grid .video-card');
+}
+
 async function checkSelection(page, playlistUrl) {
   const button = name => page.getByRole('button', {name, exact:true});
   await page.goto(root + '/?channel=UC' + 'b'.repeat(22));
@@ -351,7 +380,7 @@ async function run() {
   const browser = await chromium.launch();
   const errors = [];
   try {
-    const settings = await browser.newPage();
+    const settings = await (await browser.newContext()).newPage();
     await settings.route('https://**', route => route.abort());
     settings.on('pageerror', error => errors.push(error.message));
     settings.setDefaultTimeout(7000);
@@ -476,6 +505,7 @@ async function run() {
     await settings.getByRole('button', {name:'More options for My local demo'}).click();
     await settings.click('#popup :text("Set storage")');
     await setStorage(settings, '1', '0');
+    await checkChannelPlaylists(settings);
     await checkSelection(settings, playlistUrl);
     await settings.goto(root + '/settings/storage');
     await save(settings, '[data-storage] .danger', '/admin/storage/1');

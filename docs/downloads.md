@@ -198,7 +198,16 @@ conflicts before retrying.
 ## Queue and limits
 
 Open **Settings → Download queue** to check your jobs and any shared
-requests you joined. Admins see all jobs.
+requests you joined. Admins see all jobs. The page refreshes every two seconds
+while work is active. It shows running jobs first, followed by queued jobs
+in submission order and recent results. Up to 100 jobs appear at once.
+
+Each running job shows its current step. For media transfers, the progress
+bar tracks the current stream. Video and audio may download separately.
+When available, the queue shows the size, speed and estimated time left.
+An animated bar without a percentage means the total is unknown. A video
+can be ready to watch while MyTube builds seek previews.
+
 On a channel or playlist, **Download all** queues missing videos from the
 saved list. **Select videos** lets you choose a subset. Leave the dialog
 open until all requests are submitted. Each new video counts separately
@@ -214,8 +223,9 @@ category limits over the last hour, day, 7 days or 30 days. Blank means
 unlimited. Zero blocks requests. Limits count accepted jobs, including
 failed attempts. Cache hits and joining an active job do not use another
 slot. Members can have five outstanding jobs and submit ten per
-minute. Admins bypass these limits. A channel refresh, playlist refresh
-or **Get Shorts** job counts as one request.
+minute. Admins bypass these limits. A channel refresh, playlist refresh,
+**Get playlists** or **Get Shorts** job counts as one request. Importing
+an individual playlist is a separate request.
 
 ## YouNiverse batch import
 

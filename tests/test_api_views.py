@@ -188,6 +188,28 @@ class ViewsTest(ViewFixture):
         self.assertEqual(self.get(path + "/snapshot", self.token()).status_code, 403)
         self.assertFalse(self.get(path + "/snapshot", self.member()).json["editable"])
 
+    def test_running_job_visible_ahead_of_large_batch(self):
+        with self.app.app_context(), database() as db:
+            db.execute("""
+                INSERT INTO jobs (user_id, kind, payload, state, result)
+                VALUES (1, 'watch', ?, 'running', ?)
+            """, (json.dumps({"video_id": VIDEO}), json.dumps({"stage": "Downloading video", "downloaded_bytes": 3})))
+            db.executemany("INSERT INTO jobs (user_id, kind, payload) VALUES (1, 'watch', ?)",
+                           [(json.dumps({"video_id": f"{i:011}"}),) for i in range(125)])
+        queue = self.get("/queue").json
+        self.assertEqual(queue["waiting"], 125)
+        self.assertEqual(len(queue["items"]), 100)
+        active, first = queue["items"][:2]
+        self.assertEqual(active["title"], "Local")
+        self.assertEqual(first["target"], "00000000000")
+        with patch.object(self.app.extensions["downloads"], "start"):
+            job = self.get("/jobs/" + str(active["id"])).json
+        self.assertEqual(job["progress"], active["progress"])
+        self.assertEqual(job["progress"]["downloaded_bytes"], 3)
+        self.assertNotIn("result", job)
+        self.assertNotIn("progress", first)
+        self.assertEqual(self.get("/queue", self.member()).json["waiting"], 0)
+
     def test_personal_lists_queue_and_availability(self):
         self.send("/playlists", {"title": "Mine", "video_id": VIDEO})
         self.assertEqual(self.get("/me/playlists").json["playlists"][0]["title"], "Mine")

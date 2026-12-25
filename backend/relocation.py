@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 from flask import abort, current_app
 
 from .accounts import FormError, database, transaction
+from .jobs import report_progress
 from .library import canonical_id, sync_library
 from .sources import VIDEO_ID, folder_name
 from .storage import ensure_root, storage_paths
@@ -82,7 +83,8 @@ def relocate(scope, target, location):
         raise FormError("There are no videos to assign yet.")
     pending = []
     failed = []
-    for key, previous, imported in rows:
+    for index, (key, previous, imported) in enumerate(rows):
+        report_progress("Setting storage", completed=index, total=len(rows))
         if previous == location:
             continue
         try:

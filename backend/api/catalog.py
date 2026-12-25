@@ -6,6 +6,7 @@ from flask import abort, g, request
 
 from ..accounts import database
 from ..catalog import COMMENT_FLAGS
+from ..channel_playlists import directory as playlist_directory
 from ..channels import cached_artwork
 from ..library import (WATCH_FIELDS, canonical_id, card, channel_profiles, chapters, library_cards, preview_card,
                        media_url, read_comments, related_listing, related_page, search_library, sync_library,
@@ -200,6 +201,13 @@ def channel(channel_id):
     if not profiles:
         abort(404)
     return profile(profiles[0])
+
+
+@api.get("/v1/channels/<channel_id>/playlists")
+def channel_playlists(channel_id):
+    limit, offset = bounds()
+    rows = playlist_directory(channel_key(channel_id), request.args.get("source"), limit + 1, offset)
+    return page(rows, sliced=True)
 
 
 @api.get("/v1/search")

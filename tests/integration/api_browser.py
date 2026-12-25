@@ -14,6 +14,7 @@ from unittest.mock import patch
 from werkzeug.serving import make_server
 
 from backend.accounts import database
+from backend.jobs import report_progress
 from backend.library import index_download
 from support import SignedInTest
 from website.app import create_app as create_website
@@ -68,6 +69,14 @@ def run():
                 INSERT INTO videos(id, title, channel_id, channel, list_position, is_short)
                 VALUES (?, ?, ?, 'Studio', ?, ?)
             """, [(f"{i:011}", f"Episode {i}", channel, i, i == 50) for i in range(1, 51)])
+        def playlists(url, expected_id):
+            report_progress("Saving thumbnails", completed=2, total=5)
+            time.sleep(3)
+            return {"ytPL1": {"title": "Studio's picks", "playlist_count": 1}}
+
+        stack.enter_context(patch("backend.channel_playlists.extract_cards", playlists))
+        stack.enter_context(patch("backend.playlists.extract_playlist", return_value={
+            "id": "PL1", "title": "Studio's picks", "entries": [{"id": "11111111111", "title": "My local demo"}]}))
         stack.enter_context(patch("backend.app.download", download))
         stack.enter_context(patch("backend.api.catalog.sponsor_segments", return_value=[]))
         stack.enter_context(patch.dict(case.app.extensions["downloads"].handlers, thumbnail=lambda **params: None))

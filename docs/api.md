@@ -284,6 +284,7 @@ Send a JSON object to `POST /downloads`. Choose one of these requests.
 | Thumbnail or comments | `{"kind":"thumbnail","video_id":"nv:sm9"}` or use `comments` |
 | Subtitles or dub | `{"kind":"subtitles","video_id":"nv:sm9","language":"en"}` or use `dub` |
 | Import a channel | `{"kind":"channel","channel":"@example","action":"add"}` |
+| Find channel playlists | `{"kind":"channel","channel":"UCaaaaaaaaaaaaaaaaaaaaaa","action":"playlists"}` |
 | Import a playlist | `{"kind":"playlist","playlist_id":"ytPL123","action":"discover"}` |
 
 Comments also require `comments:read`. Channel actions include `add`
@@ -292,13 +293,25 @@ For playlists, prefix YouTube IDs with `yt` and Nico IDs with `nv`.
 Playlist discovery is the default. Refresh an existing channel or playlist
 using its stored ID and action `metadata` or `videos`.
 
+For an existing YouTube channel or Nico user, `playlists` refreshes the
+directory without importing playlist contents. Read the saved cards with
+`GET /channels/{channel_id}/playlists`. Use `source` to limit a merged
+channel to one source ID. Each card includes an `id` for playlist discovery,
+`imported`, a title and any available creator, cover and video count.
+Viewers without download permission see only imported lists with local videos.
+
 A cached request returns 200 with `cached: true`. A new or joined job
 returns 202 with `id`, `url`, `joined`, `Location` and `Retry-After`. Poll that
 URL with the same token, waiting the indicated seconds. The status request
 returns 200 with `state` set to `queued`, `running`, `done` or `failed`.
 Stop on either terminal state. Check `error.message` for failures. Video
-jobs may report `downloaded: true` before previews finish. See
-[queue limits](downloads.md#queue-and-limits).
+jobs may report `downloaded: true` before previews finish.
+
+Running jobs can include `progress.stage` and optional counts (`completed`,
+`total`) or stream measurements (`downloaded_bytes`, `total_bytes` or
+`total_bytes_estimate`, `speed` in bytes per second and `eta` in seconds).
+Measurements apply to the current step and reset when the stream changes.
+See [queue limits](downloads.md#queue-and-limits).
 
 To queue up to 250 videos in order, send `{"video_ids":["nv:sm9","11111111111"]}`
 to `POST /downloads/batch`. The response counts `queued`, `joined` and
@@ -309,7 +322,9 @@ stopped the batch. Accepted jobs stay in the queue.
 
 `GET /jobs/availability` maps video IDs to their latest active or recent
 download state for thumbnail badges. A full session can also read
-`GET /queue` for the last 100 visible requests, including shared jobs.
+`GET /queue` for up to 100 visible requests, including shared jobs.
+Running jobs come first, then waiting jobs in queue order, then recent
+results. The `waiting` count includes queued jobs beyond the first 100.
 The original requester's name is omitted for other members.
 
 ## Manage playlists
