@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 from werkzeug.serving import make_server
 
+from backend.accounts import database
 from backend.library import index_download
 from support import SignedInTest
 from website.app import create_app as create_website
@@ -55,6 +56,11 @@ def run():
             index_download(folder)
 
         write(case.root / "yt11111111111")
+        with case.app.app_context(), database() as db:
+            index_download(case.root / "yt11111111111")
+            db.execute("INSERT INTO channels (id, name, metadata_updated) VALUES (?, 'Test', CURRENT_TIMESTAMP)",
+                       ("UC" + "a" * 22,))
+            db.execute("UPDATE videos SET channel_id = ? WHERE id = '11111111111'", ("UC" + "a" * 22,))
         stack.enter_context(patch("backend.app.download", download))
         stack.enter_context(patch("backend.api.catalog.sponsor_segments", return_value=[]))
         stack.enter_context(patch.dict(case.app.extensions["downloads"].handlers, thumbnail=lambda **params: None))

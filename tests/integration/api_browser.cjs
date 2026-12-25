@@ -9,6 +9,19 @@ async function checkWidths(page) {
   }
 }
 
+async function setStorage(page, from, to) {
+  const select = page.getByLabel('Storage label');
+  await select.waitFor();
+  assert.equal(await select.inputValue(), from);
+  assert.ok(await page.isDisabled('.storage-form button'));
+  await checkWidths(page);
+  await select.selectOption(to);
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#toast:text("Storage set to")');
+  assert.match(await page.textContent('#toast'), /for 1 video$/);
+}
+
 async function save(page, button, endpoint, expected = 204) {
   const [response] = await Promise.all([
     page.waitForResponse(root + '/api/v1' + endpoint),
@@ -305,6 +318,7 @@ async function run() {
     await settings.fill('.add-entry input[name=video_id]', '11111111111');
     await settings.click('.add-entry button');
     await settings.waitForSelector('.list-items li:nth-child(2)');
+    const playlistUrl = settings.url();
     await settings.selectOption('#order-mode', 'oldest');
     const ordered = settings.waitForResponse(response => response.url().endsWith('/order'));
     await settings.click('#save-order');
@@ -385,6 +399,24 @@ async function run() {
       await save(settings, location + ' button', '/admin/storage/rules');
       assert.equal(await settings.inputValue(location + ' select'), id);
     }
+    await settings.goto(playlistUrl);
+    await settings.click('#playlist-storage');
+    await setStorage(settings, '0', '1');
+    await settings.goto(root + '/watch?v=11111111111');
+    await settings.waitForFunction(() => document.querySelector('#video').readyState >= 2);
+    await settings.click('#more');
+    await settings.click('#popup :text("Set storage")');
+    await setStorage(settings, '1', '0');
+    await settings.goto(root + '/?channel=UC' + 'a'.repeat(22));
+    await settings.click('#channel-storage');
+    await settings.waitForSelector('.storage-form select');
+    assert.match(await settings.textContent('.storage-form'), /1 video in this channel/);
+    await setStorage(settings, '0', '1');
+    await settings.goto(root + '/?feed=downloads');
+    await settings.getByRole('button', {name:'More options for My local demo'}).click();
+    await settings.click('#popup :text("Set storage")');
+    await setStorage(settings, '1', '0');
+    await settings.goto(root + '/settings/storage');
     await save(settings, '[data-storage] .danger', '/admin/storage/1');
     await settings.goto(root + '/settings/downloader?config=watch');
     await settings.fill('input[name=socket_timeout]', '48');

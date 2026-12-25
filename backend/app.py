@@ -15,6 +15,7 @@ from .notifications import init_notifications
 from .playlists import refresh_playlist
 from .prepare import VIDEOS
 from .recommendations import init_recommendations
+from .relocation import relocate
 from .storage import video_folder
 from .youniverse import init_youniverse, remote_import
 
@@ -57,7 +58,7 @@ def create_api_app(config=None):
 
     DownloadQueue(app, {"watch": watch_job, "metadata": watch_job, "channel": refresh, "shorts": refresh,
                         "thumbnail": thumbnail, "comments": comments, "playlist": refresh_playlist,
-                        "subtitles": track, "dub": track})
+                        "subtitles": track, "dub": track, "storage": relocate})
 
     DownloadQueue(app, {"youniverse": remote_import}, bulk=True)
     init_notifications(app)

@@ -1,0 +1,160 @@
+import errno
+from pathlib import Path
+from unittest.mock import patch
+
+from api_support import CHANNEL, SessionTest
+from backend.accounts import database
+from backend.library import sync_library
+from backend.storage import video_folder
+
+
+class StorageAssignmentTest(SessionTest):
+    video = "/admin/storage/video/11111111111"
+
+    def setUp(self):
+        super().setUp()
+        self.archive = self.root.parent / "art"
+        self.archive.mkdir()
+        self.location = self.send("/admin/storage", {"label": "Art", "path": str(self.archive)}).json["id"]
+        self.folder = self.root / "yt11111111111"
+        self.folder.mkdir()
+        (self.folder / "yt11111111111.mp4").write_bytes(b"media")
+        (self.folder / "yt11111111111.info.json").write_text('{"title":"Still life"}')
+        with self.app.app_context():
+            sync_library(force=True)
+
+    def assign(self, path, location=1):
+        worker = self.app.extensions["downloads"]
+        with patch.object(worker, "start"):
+            response = self.send(path, {"id": location})
+            self.assertEqual(response.status_code, 202, response.text)
+        worker.drain()
+        return self.remote.get(response.location, headers=self.owner).json
+
+    def test_move_whole_folder_and_return_to_default(self):
+        options = self.get(self.video).json
+        self.assertEqual(options["current"], 0)
+        self.assertEqual(options["locations"], [{"id": self.location, "label": "Art"}])
+        for location, root in [(self.location, self.archive), (self.location, self.archive), (0, self.root)]:
+            job = self.assign(self.video, location)
+            self.assertEqual(job["state"], "done")
+            self.assertEqual(job["result"]["processed"], 1)
+            self.assertEqual(self.get(self.video).json["current"], location)
+            with self.app.app_context():
+                sync_library(force=True)
+                self.assertEqual(video_folder("11111111111"), root / self.folder.name)
+            self.assertTrue((root / self.folder.name / "yt11111111111.info.json").exists())
+            self.assertEqual(self.folder.exists(), location == 0)
+            self.assertEqual((self.archive / self.folder.name).exists(), location != 0)
+            with self.get("/media/11111111111/yt11111111111.mp4") as media:
+                self.assertEqual(media.data, b"media")
+
+    def test_channel_and_playlist_cover_distinct_videos_and_future_downloads(self):
+        with self.app.app_context(), database() as db:
+            db.execute("INSERT INTO channels(id, name) VALUES (?, 'Artist'), ('nv:42', 'Studio')", (CHANNEL,))
+            db.execute("INSERT INTO channel_merges VALUES ('nv:42', ?, 'tabs')", (CHANNEL,))
+            db.execute("UPDATE videos SET channel_id = ?", (CHANNEL,))
+            db.execute("INSERT INTO videos(id, channel_id) VALUES ('nv:sm9', 'nv:42'), ('22222222222', NULL)")
+            db.execute("INSERT INTO playlists(id, source, title) VALUES ('ytPL1', 'yt', 'Drawing')")
+            db.executemany("INSERT INTO playlist_items(playlist_id, video_id, position) VALUES ('ytPL1', ?, ?)",
+                           [('nv:sm9', 0), ('22222222222', 1), ('nv:sm9', 2)])
+        channel = "/admin/storage/channel/" + CHANNEL
+        self.assertEqual(self.get(channel).json["total"], 2)
+        self.assertEqual(self.assign(channel)["result"]["processed"], 2)
+        self.assertEqual(self.get(channel).json["current"], self.location)
+        with self.app.app_context():
+            self.assertEqual(video_folder("nv:sm9").parent, self.archive)
+            self.assertEqual(video_folder("22222222222").parent, self.root)
+        self.send("/admin/storage/rules", {"id": self.location, "purpose": "yt"}, "PUT")
+        self.assertEqual(self.assign("/admin/storage/playlist/ytPL1", 0)["result"]["processed"], 2)
+        with self.app.app_context():
+            self.assertEqual(video_folder("nv:sm9").parent, self.root)
+            self.assertEqual(video_folder("22222222222", topic="Art").parent, self.root)
+            self.assertEqual(video_folder("11111111111").parent, self.archive)
+
+    def test_search_result_pin_survives_import_and_overrides_rules(self):
+        path = "/admin/storage/video/nv:sm9"
+        self.assertIsNone(self.get(path).json["current"])
+        self.assertEqual(self.assign(path)["state"], "done")
+        self.assertEqual(self.send("/admin/storage/1", method="DELETE").status_code, 400)
+        with self.app.app_context():
+            folder = video_folder("nv:sm9", topic="Other")
+            self.assertEqual(folder, self.archive / "nvsm9")
+            self.assertFalse(folder.exists())
+            folder.mkdir()
+            (folder / "nvsm9.mp4").write_bytes(b"media")
+            sync_library(force=True)
+            self.assertFalse(database().execute("SELECT * FROM pending_storage").fetchall())
+        self.assertEqual(self.get("/admin/storage").json["locations"][0]["total"], 1)
+        self.assertEqual(self.assign(path, 0)["state"], "done")
+        self.assertEqual(self.send("/admin/storage/1", method="DELETE").status_code, 204)
+
+    def test_channel_continues_past_conflict_and_retries_only_unfinished_videos(self):
+        with self.app.app_context(), database() as db:
+            db.execute("INSERT INTO channels(id, name) VALUES (?, 'Art')", (CHANNEL,))
+            db.execute("UPDATE videos SET channel_id = ?", (CHANNEL,))
+            db.executemany("INSERT INTO videos(id, channel_id, list_position) VALUES (?, ?, ?)",
+                           [(f"{n:011}", CHANNEL, n) for n in range(150)])
+        path = "/admin/storage/channel/" + CHANNEL
+        link = self.archive / self.folder.name
+        link.symlink_to(self.folder, target_is_directory=True)
+        job = self.assign(path)
+        self.assertEqual(job["state"], "failed")
+        self.assertIn("11111111111", job["error"]["message"])
+        self.assertTrue(link.is_symlink())
+        self.assertTrue(self.folder.exists())
+        self.assertEqual(self.get("/admin/storage").json["locations"][0]["total"], 150)
+        link.unlink()
+        self.assertEqual(self.assign(path)["result"]["processed"], 151)
+        self.assertEqual(self.get(path).json["current"], self.location)
+
+    def test_cross_device_copy_failure_and_retry(self):
+        rename = Path.rename
+
+        def cross_device(folder, target):
+            if folder == self.folder:
+                raise OSError(errno.EXDEV, "Separate devices")
+            return rename(folder, target)
+
+        with patch.object(Path, "rename", cross_device):
+            with patch("backend.relocation.shutil.copytree", side_effect=OSError("Full disk")):
+                self.assertEqual(self.assign(self.video)["state"], "failed")
+                self.assertEqual(list(self.archive.iterdir()), [])
+                self.assertEqual(self.get(self.video).json["current"], 0)
+            self.assertEqual(self.assign(self.video)["state"], "done")
+        self.assertFalse(self.folder.exists())
+        self.assertEqual((self.archive / self.folder.name / "yt11111111111.mp4").read_bytes(), b"media")
+
+    def test_offline_source_cannot_be_reassigned_as_a_new_download(self):
+        self.assertEqual(self.assign(self.video)["state"], "done")
+        self.archive.rename(self.archive.with_name("offline"))
+        self.assertEqual(self.assign(self.video, 0)["state"], "failed")
+        self.assertEqual(self.get(self.video).json["current"], self.location)
+        self.assertFalse(self.folder.exists())
+
+    def test_destination_conflict_and_offline_drive_preserve_source(self):
+        target = self.archive / self.folder.name
+        target.mkdir()
+        (target / "keep").write_bytes(b"untouched")
+        self.assertEqual(self.assign(self.video)["state"], "failed")
+        self.assertEqual((target / "keep").read_bytes(), b"untouched")
+        self.archive.rename(self.archive.with_name("offline"))
+        self.assertEqual(self.assign(self.video)["state"], "failed")
+        self.assertFalse(self.archive.exists())
+        self.assertEqual((self.folder / "yt11111111111.mp4").read_bytes(), b"media")
+        self.assertEqual(self.get(self.video).json["current"], 0)
+
+    def test_reject_invalid_destinations_and_non_admin_access(self):
+        member = self.member()
+        app = self.token(["downloads:write"])
+        with patch.object(self.app.extensions["downloads"], "start") as start:
+            for headers in (member, app):
+                self.assertEqual(self.get(self.video, headers).status_code, 403)
+                self.assertEqual(self.send(self.video, {"id": 1}, headers=headers).status_code, 403)
+            for key in (-1, True, "1", 500, None, 2**64):
+                self.assertEqual(self.send(self.video, {"id": key}).status_code, 400)
+            for target in ("channel/missing", "playlist/missing", "video/bad", "path/other"):
+                self.assertEqual(self.send("/admin/storage/" + target, {"id": 1}).status_code, 404)
+            start.assert_not_called()
+        job = self.assign(self.video)
+        self.assertEqual(self.get("/jobs/" + str(job["id"]), app).status_code, 404)

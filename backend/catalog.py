@@ -367,6 +367,7 @@ def import_video(folder, extras, *, info=None, location=0, comment_update=None):
                 ON CONFLICT(id) DO UPDATE SET original = excluded.original,
                     thumbnail = excluded.thumbnail, avatar = excluded.avatar
             """, (video_id, source.name if source else None, thumb, avatar))
+            db.execute("DELETE FROM pending_storage WHERE video_id = ?", (video_id,))
             if location:
                 db.execute("INSERT OR REPLACE INTO video_locations VALUES (?, ?)", (video_id, location))
             db.execute("DELETE FROM video_files WHERE video_id = ?", (video_id,))
@@ -400,7 +401,7 @@ def import_video(folder, extras, *, info=None, location=0, comment_update=None):
 def import_library(roots, extras):
     db = database()
     previous = {row[0] for row in db.execute("SELECT video_id FROM imports")}
-    locations = dict(db.execute("SELECT video_id, storage_id FROM video_locations"))
+    locations = dict(db.execute("SELECT video_id, storage_id FROM video_storage"))
     seen = set()
     for location, root in roots.items():
         try:

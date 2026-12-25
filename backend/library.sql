@@ -192,6 +192,16 @@ CREATE TABLE IF NOT EXISTS video_locations (
 );
 CREATE INDEX IF NOT EXISTS location_lookup ON video_locations(storage_id);
 
+-- A suggestion can be assigned before it has a catalog row. NULL pins the built-in library.
+CREATE TABLE IF NOT EXISTS pending_storage (
+    video_id TEXT PRIMARY KEY NOT NULL,
+    storage_id INTEGER REFERENCES storage
+);
+CREATE INDEX IF NOT EXISTS pending_location ON pending_storage(storage_id);
+CREATE VIEW IF NOT EXISTS video_storage AS
+SELECT video_id, storage_id FROM video_locations
+UNION ALL SELECT video_id, coalesce(storage_id, 0) FROM pending_storage;
+
 CREATE TABLE IF NOT EXISTS video_details (
     video_id TEXT PRIMARY KEY REFERENCES videos ON DELETE CASCADE,
     tags TEXT NOT NULL DEFAULT '[]',

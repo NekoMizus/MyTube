@@ -102,6 +102,13 @@ of `stage`, `yt`, `nv` or `topic`. For the last one, also send `topic`.
 ID 0 clears a rule. Existing files stay in place.
 `DELETE /admin/storage/{storage_id}` only forgets unused locations.
 
+Use `GET /admin/storage/{scope}/{target}` with `video`, `channel` or
+`playlist` and its ID to get labels, the distinct video count and the
+current location ID. A null `current` means mixed or unassigned storage.
+POST `{"id": 1}` to the same path to [set storage](downloads.md#set-storage-for-specific-videos).
+ID 0 selects the default library. Poll the returned job URL for
+`result.processed` or an error.
+
 Use `GET /admin/limits?target=category` or `?target=user` to read rolling
 download limits. The `target` on each item is its numeric ID. Replace
 all four windows with `PUT /admin/limits` and exactly one of `category_id`

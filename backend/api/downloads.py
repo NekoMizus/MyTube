@@ -69,10 +69,11 @@ def visible_jobs(job_id=None):
     limit, offset = bounds() if job_id is None else (1, 0)
     return database().execute(f"""
         SELECT j.id, j.kind, j.state, j.created, j.payload, j.result, j.status FROM jobs j
-        WHERE {VISIBLE_JOB} AND (:bulk OR j.kind != 'youniverse') AND (:comments OR j.kind != 'comments')
+        WHERE {VISIBLE_JOB} AND (:admin_jobs OR j.kind NOT IN ('youniverse', 'storage'))
+          AND (:comments OR j.kind != 'comments')
           AND (:job IS NULL OR j.id = :job) ORDER BY j.id DESC LIMIT :limit OFFSET :offset
     """, {"uid": g.user["id"], "admin": g.admin, "comments": "comments:read" in g.scopes,
-          "bulk": g.admin and "session" in g.scopes, "job": job_id, "limit": limit + 1, "offset": offset})
+          "admin_jobs": g.admin and "session" in g.scopes, "job": job_id, "limit": limit + 1, "offset": offset})
 
 
 def job_data(row):

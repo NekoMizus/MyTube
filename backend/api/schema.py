@@ -121,7 +121,7 @@ schemas = {
     "Error": record(code=string, message=string),
     "JobResult": obj(video_id=string, channel_id=string, id=string, missing=integer, shorts=integer,
                      processed=integer, inserted=integer, invalid=integer),
-    "Job": obj(id=integer, kind=choice(*kind["enum"], "youniverse"),
+    "Job": obj(id=integer, kind=choice(*kind["enum"], "youniverse", "storage"),
                state=choice("queued", "running", "done", "failed"), created=string,
                dataset=choice("channels", "videos"), limit=integer,
                downloaded=boolean, has_info=boolean, video_id=string, channel=string, playlist_id=string,
@@ -249,6 +249,7 @@ def document():
            "storage_id", "device_id")
     parameters = dict.fromkeys(ids, integer)
     parameters["provider"] = provider
+    parameters["scope"] = choice("video", "channel", "playlist")
 
     def route(path, summary, output, *, method="get", query=None, scope="library:read",
               status=200, payload=None, example=None, note=""):
@@ -655,6 +656,15 @@ def configuration_routes(admin):
     admin("storage/rules", "Assign a storage location", method="put", status=204,
           payload=dict(rule, required=["id", "purpose"]), example={"id": 1, "purpose": "topic", "topic": "Nature"},
           note="Use ID 0 to clear a rule. Include topic only for the topic purpose.")
+    assignment = "storage/{scope}/{target}"
+    admin(assignment, "List storage labels for a video, channel or playlist",
+          record(total=integer, current=nullable_integer, locations=array(record(id=integer, label=string))),
+          note="Use a catalog ID. Current is null for mixed or unassigned videos and 0 for the default library.")
+    replies = admin(assignment, "Set storage for all videos in the selection",
+                    record(id=integer, url=string, joined=boolean), method="post", status=202,
+                    payload=record(id=dict(integer, minimum=0)), example={"id": 1},
+                    note="Use 0 for the default library. Poll the returned URL for the processed video count.")
+    replies["202"]["headers"] = {"Location": {"schema": string}, "Retry-After": {"schema": integer}}
     targets = choice("category", "user")
     listing = collection(obj(target=integer, name=string, **windows))
     listing["properties"].update(target=targets, windows=mapping(string))

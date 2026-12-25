@@ -1,4 +1,4 @@
-"""Admin-managed library roots and staging. Existing downloads keep their location."""
+"""Admin-managed library roots, download destinations and staging."""
 
 from pathlib import Path
 import os
@@ -18,7 +18,7 @@ def storage_settings():
     db = database()
     locations = db.execute("""
         SELECT s.id, s.label, s.path, count(l.video_id) AS total FROM storage s
-        LEFT JOIN video_locations l ON l.storage_id = s.id GROUP BY s.id ORDER BY label
+        LEFT JOIN video_storage l ON l.storage_id = s.id GROUP BY s.id ORDER BY label
     """).fetchall()
     rules = dict(db.execute("SELECT purpose, storage_id FROM storage_rules"))
     return locations, rules
@@ -108,16 +108,18 @@ def video_folder(key, *, topic=None):
     if not VIDEO_ID.fullmatch(key):
         raise ValueError("Unknown video")
     row = database().execute("""
-        SELECT s.path, i.video_id, v.topic FROM videos v
-        LEFT JOIN imports i ON i.video_id = v.id
-        LEFT JOIN video_locations l ON l.video_id = v.id
-        LEFT JOIN storage s ON s.id = l.storage_id WHERE v.id = ?
+        SELECT s.path, v.topic, coalesce(i.video_id, p.video_id) AS pinned FROM (SELECT ? AS id) k
+        LEFT JOIN videos v ON v.id = k.id
+        LEFT JOIN imports i ON i.video_id = k.id
+        LEFT JOIN video_locations l ON l.video_id = k.id
+        LEFT JOIN pending_storage p ON p.video_id = k.id
+        LEFT JOIN storage s ON s.id = coalesce(l.storage_id, p.storage_id)
     """, (key,)).fetchone()
     root = Path(current_app.config["VIDEOS"])
-    if row and row["path"]:
+    if row["path"]:
         root = Path(row["path"])
-    elif not row or not row["video_id"]:
-        topic = topic or (row["topic"] if row else None)
+    elif not row["pinned"]:
+        topic = topic or row["topic"]
         by_topic = rule_path("topic:" + topic.strip().casefold()) if topic else None
         root = by_topic or rule_path(source(key)) or root
     folder = root / folder_name(key)
@@ -126,11 +128,17 @@ def video_folder(key, *, topic=None):
     return folder
 
 
-def ensure_folder(folder):
+def ensure_root(root):
     # Never create a replacement mount point on the system drive if a disk disappears.
-    if folder.parent == Path(current_app.config["VIDEOS"]):
-        folder.parent.mkdir(parents=True, exist_ok=True)
-    if folder.parent.is_symlink() or folder.is_symlink():
+    if root == Path(current_app.config["VIDEOS"]):
+        root.mkdir(parents=True, exist_ok=True)
+    if root.is_symlink() or not root.is_dir():
+        raise OSError("Invalid library path")
+
+
+def ensure_folder(folder):
+    ensure_root(folder.parent)
+    if folder.is_symlink():
         raise OSError("Invalid library path")
     folder.mkdir(exist_ok=True)
 

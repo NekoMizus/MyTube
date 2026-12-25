@@ -178,6 +178,22 @@ Keep the original directories mounted. To remove an unused directory,
 first reset its assignments.
 Removing a registration leaves files on disk.
 
+### Set storage for specific videos
+
+As an admin, open a video’s **⋯** menu and choose **Set storage**. On a
+channel or playlist, use **Set storage** on the page itself. Pick a label
+such as **Art** or **Default library**, then confirm.
+
+The job moves each video’s entire folder for everyone. Videos without
+files use the chosen location when downloaded, ahead of topic and source
+rules. A channel includes all its merged sources and Shorts. Playlists
+count repeated videos once. The job covers videos known when it starts.
+Run it again to include later additions.
+
+Check **Settings → Download queue** for progress. Keep both drives mounted.
+MyTube skips conflicting folders and keeps completed moves. Resolve any
+conflicts before retrying.
+
 ## Queue and limits
 
 Open **Settings → Download queue** to check your jobs and any shared

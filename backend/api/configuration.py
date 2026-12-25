@@ -4,10 +4,12 @@ from dataclasses import asdict
 
 from flask import abort, request
 
+from ..accounts import FormError
 from ..downloader import CONFIGS, overrides, save_options
 from ..downloader_cookies import cookie_path, save_cookies
 from ..jobs import WINDOWS, limit_targets, set_limits
 from ..providers import PROVIDERS, preferred, set_preferred
+from ..relocation import check_destination, storage_options, targets
 from ..storage import PURPOSES, add_location, assign_location, remove_location, storage_settings
 from ..youniverse import FILES, request_import
 from .common import admin_only, api, body, error, page, strings
@@ -41,6 +43,22 @@ def storage_rule():
     data = body("id", "purpose", "topic", required=("id", "purpose"))
     assign_location(data["id"], data["purpose"], data.get("topic", ""))
     return "", 204
+
+
+@api.get("/v1/admin/storage/<scope>/<target>")
+@admin_only
+def storage_choices(scope, target):
+    return storage_options(scope, target)
+
+
+@api.post("/v1/admin/storage/<scope>/<target>")
+@admin_only
+def set_storage(scope, target):
+    location = body("id", required=("id",))["id"]
+    check_destination(location)
+    if not targets(scope, target):
+        raise FormError("There are no videos to assign yet.")
+    return queue("storage", scope=scope, target=target, location=location)
 
 
 @api.get("/v1/admin/limits")

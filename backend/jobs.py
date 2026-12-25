@@ -46,7 +46,7 @@ def permitted(db, uid, kind):
         FROM users u LEFT JOIN categories c ON c.id = u.category_id WHERE u.id = ?
         AND NOT EXISTS (SELECT 1 FROM account_deletions WHERE user_id = u.id)
     """, (uid,)).fetchone()
-    if kind == "youniverse" and uid != 1:
+    if kind in ("youniverse", "storage") and uid != 1:
         return None
     if row and (uid == 1 or (row["watch"] and row["download"] and (kind != "comments" or row["comments"]))):
         return row
@@ -179,7 +179,7 @@ def queue_entries():
         item = dict(row)
         params = json.loads(item.pop("payload"))
         target = (params.get("video_id") or params.get("key") or params.get("expected_id")
-                  or params.get("url") or params.get("dataset"))
+                  or params.get("url") or params.get("dataset") or params.get("target"))
         entries.append({**item, "target": target, "language": params.get("language")})
     return entries
 
@@ -263,6 +263,8 @@ class DownloadQueue:
             else:
                 result = self.handlers[kind](**json.loads(job["payload"]))
                 code = 200 if result is not None else 204
+        except FormError as exc:
+            result, code = {"error": str(exc)}, 400
         except Exception as exc:
             detail = type(exc).__name__
             self.app.logger.warning("%s job %d failed (%s)", kind, job["id"], detail)

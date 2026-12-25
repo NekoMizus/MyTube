@@ -55,6 +55,9 @@ def sync_library(*, force=False):
 
 def index_download(folder, info=None, *, comment_update=None):
     with current_app.extensions["library_lock"]:
+        # A queued move can finish between a watch request's lookup and this lock.
+        if not folder.is_dir():
+            return
         locations = {path: key for key, path in storage_paths().items()}
         import_video(folder, EXTRAS, info=info, location=locations[folder.parent], comment_update=comment_update)
 
