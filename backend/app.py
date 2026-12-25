@@ -9,6 +9,7 @@ from .api import init_api
 from .channel_playlists import refresh_playlists
 from .channels import refresh
 from .download import comments, download, thumbnail, track
+from .duplicates import repair_channel_merges
 from .events import log_request, record
 from .jobs import DownloadQueue, init_jobs
 from .library import index_download, init_library
@@ -44,6 +45,7 @@ def create_api_app(config=None):
         init_jobs()
         with transaction() as db:
             purge_expired_accounts(db)
+            repair_channel_merges(db)
         record("system", "Library initialized")
     app.after_request(log_request)
     init_api(app)

@@ -31,36 +31,61 @@ def notification_summary():
     return {"user": g.user["id"], "channels": channels, "unread": unread}
 
 
+def bell_sources(db, channel_id, all_sources):
+    return db.execute("""
+        SELECT id, videos_updated > datetime('now', '-1 day') AS fresh
+        FROM channel_sources c WHERE page_id = (SELECT page_id FROM channel_sources WHERE id = ?)
+            AND (? OR EXISTS (SELECT 1 FROM videos WHERE channel_id = c.id AND original IS NOT NULL))
+    """, (channel_id, all_sources)).fetchall()
+
+
+def add_bell(db, uid, key):
+    return db.execute("INSERT OR IGNORE INTO channel_bells (user_id, channel_id) VALUES (?, ?)",
+                      (uid, key)).rowcount
+
+
 def update_bell(channel_id, enabled):
     uid = g.user["id"]
     needs_check = False
     with transaction() as db:
-        # Each provider needs its own refresh job and unread baseline. A new
-        # bell choice applies to the whole page without rewriting old alerts.
-        sources = db.execute("""
-            SELECT id, videos_updated > datetime('now', '-1 day') AS fresh
-            FROM channel_sources c WHERE page_id = (SELECT page_id FROM channel_sources WHERE id = ?)
-                AND (? OR EXISTS (SELECT 1 FROM videos WHERE channel_id = c.id AND original IS NOT NULL))
-        """, (channel_id, not enabled or "download" in g.permissions)).fetchall()
+        sources = bell_sources(db, channel_id, not enabled or "download" in g.permissions)
         if enabled:
             if not sources:
                 abort(404)
-            for source in sources:
-                key = source["id"]
+            for key, fresh in sources:
                 if not channel_url(key):
                     abort(404)
-                inserted = db.execute("INSERT OR IGNORE INTO channel_bells (user_id, channel_id) VALUES (?, ?)",
-                                      (uid, key)).rowcount
-                if inserted and source["fresh"]:
-                    record_uploads(db, key)
-                elif inserted and "download" in g.permissions:
-                    needs_check = True
+                if add_bell(db, uid, key):
+                    if fresh:
+                        record_uploads(db, key)
+                    elif "download" in g.permissions:
+                        needs_check = True
         else:
             db.executemany("DELETE FROM channel_bells WHERE user_id = ? AND channel_id = ?",
-                           ((uid, source["id"]) for source in sources))
+                           ((uid, key) for key, _ in sources))
     if needs_check:
         current_app.extensions["channel_checks"].set()
     return notification_summary()
+
+
+def merge_bells(db, page):
+    """Extend existing bells without resetting any source's read history."""
+    listeners = db.execute("""
+        SELECT DISTINCT b.user_id FROM channel_bells b JOIN channel_sources s ON s.id = b.channel_id
+        WHERE s.page_id = ?
+    """, (page,)).fetchall()
+    if not listeners:
+        return
+    sources = {access: bell_sources(db, page, access) for access in (False, True)}
+    baseline = set()
+    for uid, in listeners:
+        # Use the listener's download access, never the reviewing admin's.
+        for key, fresh in sources[bool(permitted(db, uid, "channel"))]:
+            if channel_url(key) and add_bell(db, uid, key) and fresh:
+                baseline.add(key)
+    # Stale sources establish their baseline at the next full channel check.
+    for key in baseline:
+        record_uploads(db, key)
 
 
 def inbox(*, mark_read=False):

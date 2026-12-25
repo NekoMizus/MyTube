@@ -44,13 +44,26 @@ def init_youniverse(app):
         # FTS5 is optional in SQLite distributions.
         app.extensions["seed_fts"] = bool(db.execute(
             "SELECT sqlite_compileoption_used('ENABLE_FTS5')").fetchone()[0])
-        if app.extensions["seed_fts"]:
-            db.executescript("""
-                CREATE VIRTUAL TABLE IF NOT EXISTS seed_search USING fts5(title, topic, content='seed_videos');
-                CREATE TRIGGER IF NOT EXISTS index_seed AFTER INSERT ON seed_videos BEGIN
-                    INSERT INTO seed_search(rowid, title, topic) VALUES (new.rowid, new.title, new.topic);
-                END;
-            """)
+        with transaction() as db:
+            # A database can move between SQLite builds. The versioned trigger
+            # marks an index that includes rows imported before FTS was available.
+            db.execute("DROP TRIGGER IF EXISTS index_seed")
+            if not app.extensions["seed_fts"]:
+                db.execute("DROP TRIGGER IF EXISTS index_seed_v2")
+            elif db.execute("""
+                SELECT count(*) FROM sqlite_master WHERE (type = 'trigger' AND name = 'index_seed_v2')
+                    OR (type = 'table' AND name = 'seed_search')
+            """).fetchone()[0] != 2:
+                db.execute("DROP TRIGGER IF EXISTS index_seed_v2")
+                db.execute("""
+                    CREATE VIRTUAL TABLE IF NOT EXISTS seed_search USING fts5(title, topic, content='seed_videos')
+                """)
+                db.execute("INSERT INTO seed_search(seed_search) VALUES ('rebuild')")
+                db.execute("""
+                    CREATE TRIGGER index_seed_v2 AFTER INSERT ON seed_videos BEGIN
+                        INSERT INTO seed_search(rowid, title, topic) VALUES (new.rowid, new.title, new.topic);
+                    END
+                """)
 
     @app.cli.command("import-youniverse")
     @click.argument("dataset", type=click.Choice(list(FILES)))

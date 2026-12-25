@@ -181,3 +181,19 @@ class PagingTest(SessionTest):
                     self.assertEqual([i["entry_id"] for i in items], snapshot["playback_order"])
                     self.assertEqual([i["entry_id"] for i in self.pages("/playlists/yt2?order=source", 2, headers)],
                                      [i["entry_id"] for i in snapshot["items"]])
+
+    def test_upgrade_indexes_preexisting_imports_once(self):
+        from backend.youniverse import init_youniverse
+
+        if not self.app.extensions["seed_fts"]:
+            self.skipTest("SQLite lacks FTS5")
+        with self.app.app_context(), database() as db:
+            db.execute("DROP TRIGGER index_seed_v2")
+            db.execute("INSERT INTO seed_videos(id,title,channel_id,tags) VALUES ('11111111111','Sparrow','a','[]')")
+        with patch.dict(self.app.extensions, seed_fts=False):
+            self.assertEqual(len(self.pages("/search?q=Sparrow")), 1)
+        init_youniverse(self.app)
+        with self.app.app_context(), database() as db:
+            db.execute("INSERT INTO seed_videos(id,title,channel_id,tags) VALUES ('22222222222','Sparrow','b','[]')")
+        init_youniverse(self.app)
+        self.assertEqual([item["id"] for item in self.pages("/search?q=Sparrow")], ["11111111111", "22222222222"])

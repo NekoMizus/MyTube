@@ -9,7 +9,7 @@ from ..catalog import COMMENT_FLAGS
 from ..channel_playlists import directory as playlist_directory
 from ..channels import cached_artwork
 from ..library import (WATCH_FIELDS, canonical_id, card, channel_profiles, chapters, library_cards, preview_card,
-                       media_url, read_comments, related_listing, related_page, search_library, sync_library,
+                       media_url, read_comments, refresh_playback, related_listing, related_page, search_library, sync_library,
                        watch_card, watch_data)
 from ..playback import chat_messages, serve_media, stream_stats
 from ..search import SOURCES, checked_query, provider_search
@@ -81,10 +81,12 @@ def visible_video(value, *, local=False):
     return None
 
 
-def video_key(value, *, local=False):
+def video_key(value, *, local=False, refresh=False):
     if not VIDEO_ID.fullmatch(value):
         abort(404)
     sync_library()
+    if refresh:
+        refresh_playback(canonical_id(database(), value))
     key = visible_video(value, local=local)
     if not key:
         abort(404)
@@ -119,7 +121,7 @@ def video(video_id):
 
 @api.get("/v1/videos/<video_id>/playback")
 def playback(video_id):
-    key = video_key(video_id)
+    key = video_key(video_id, refresh=True)
     data = watch_data(key, allow_download="download" in g.permissions, allow_comments=False, player_only=True)
     if not data:
         abort(404)

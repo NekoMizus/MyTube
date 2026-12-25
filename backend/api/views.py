@@ -3,14 +3,13 @@
 from flask import abort, g, request
 
 from ..accounts import database
-from ..library import (canonical_id, first_video, home_data, index_download, library_choices,
+from ..library import (canonical_id, first_video, home_data, library_choices, refresh_playback,
                        sidebar_data, sync_library, watch_data)
 from ..notifications import notification_summary
 from ..playback import shared_clip, shorts_data
 from ..playlists import playback as playlist_playback
 from ..recommendations import feed_settings, scoring_settings
 from ..sources import VIDEO_ID, YOUTUBE_ID
-from ..storage import video_folder
 from .catalog import flag
 from .common import api, require
 
@@ -84,12 +83,7 @@ def home():
 def watch_view(video_id, mode):
     if not VIDEO_ID.fullmatch(video_id):
         abort(404)
-    try:
-        folder = video_folder(video_id)
-    except ValueError:
-        abort(404)
-    if folder.is_dir():
-        index_download(folder)
+    refresh_playback(video_id)
     can_download = "download" in g.permissions
     clip = shared_clip(video_id, request.args["clip"]) if "clip" in request.args else None
     data = watch_data(video_id, allow_download=can_download, allow_comments="comments" in g.permissions,

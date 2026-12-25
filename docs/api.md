@@ -393,6 +393,12 @@ An admin can compare the pages via `GET /admin/duplicates` and post a
 leave both pages available. To merge, include the ID to `keep` and choose
 `merge` for videos or `tabs` or `combined` for channels.
 
+A channel merge combines synced subscriptions under the kept channel ID.
+Old source IDs still work for sync changes. If a viewer had alerts on for
+either channel, the bell covers all merged sources available to that viewer.
+Each source keeps its own read history. To unsubscribe in a client, turn
+off the bell and remove the subscription.
+
 ## Handle failures
 
 Read `error.code` and `error.message` on HTTP errors. Check your input

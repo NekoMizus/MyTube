@@ -345,6 +345,17 @@ CREATE VIEW IF NOT EXISTS channel_sources AS
 SELECT c.*, coalesce(m.kept_id, c.id) AS page_id, m.mode
 FROM channels c LEFT JOIN channel_merges m ON m.source_id = c.id;
 
+-- Only exact, unambiguous handles can stand in for a merged channel ID.
+CREATE INDEX IF NOT EXISTS channel_handle ON channels(handle);
+CREATE VIEW IF NOT EXISTS subscription_redirects AS
+SELECT source_id AS target, kept_id FROM channel_merges
+UNION ALL
+SELECT s.handle, s.page_id FROM channel_sources s
+WHERE s.handle IS NOT NULL AND s.handle != ''
+  AND EXISTS (SELECT 1 FROM channel_merges WHERE kept_id = s.page_id)
+  AND NOT EXISTS (SELECT 1 FROM channels c WHERE c.handle = s.handle AND c.id != s.id)
+  AND NOT EXISTS (SELECT 1 FROM channels c WHERE c.id = s.handle);
+
 CREATE VIEW IF NOT EXISTS local_channel_pages AS
 SELECT DISTINCT s.page_id FROM channel_sources s
 WHERE EXISTS (SELECT 1 FROM videos WHERE channel_id = s.id AND original IS NOT NULL);

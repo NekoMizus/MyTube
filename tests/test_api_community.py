@@ -85,3 +85,33 @@ class CommunityTest(SessionTest):
             self.assertEqual(self.get(path, app).status_code, 403)
         for path in ("/duplicates", "/notifications/read", "/clips", "/admin/duplicates/video/1"):
             self.assertEqual(self.send(path, {}, headers=app).status_code, 403)
+
+    def test_playback_refreshes_existing_folder_before_visibility_check(self):
+        path = f"/videos/{VIDEO}/playback"
+        media = self.root / ("yt" + VIDEO) / ("yt" + VIDEO + ".webm")
+        self.assertTrue(self.get(path, self.viewer).json["downloaded"])
+        offline = media.rename(media.with_suffix(".offline"))
+        self.assertEqual(self.get(path, self.viewer).status_code, 404)
+        self.assertEqual(self.get(path).json["sources"], [])
+        offline.rename(media)
+        source, = self.get(path, self.viewer).json["sources"]
+        with self.remote.get(source["url"]) as response:
+            self.assertEqual(response.data, b"video")
+
+    def test_merge_extends_bell_and_preserves_unread(self):
+        path = f"/channels/{CHANNEL}/notifications"
+        with self.app.app_context(), database() as db:
+            db.execute("INSERT INTO channels(id,name) VALUES ('nv:42','Nico')")
+            save_uploads(db, CHANNEL, {VIDEO: entry()})
+            save_uploads(db, "nv:42", {"nv:sm1": {"title": "Old"}})
+        self.send(path, {"enabled": True}, "PUT")
+        with self.app.app_context(), database() as db:
+            save_uploads(db, CHANNEL, {OTHER: entry(OTHER), VIDEO: entry()})
+        self.send("/duplicates", dict(kind="channel", first_id=CHANNEL, second_id="nv:42"))
+        self.assertEqual(self.send("/admin/duplicates/channel/1", dict(decision="tabs", keep="nv:42")).status_code, 200)
+        self.assertEqual(self.get("/notifications").json["unread"], 1)
+        with self.app.app_context(), database() as db:
+            save_uploads(db, "nv:42", {"nv:sm2": {"title": "New"}, "nv:sm1": {"title": "Old"}})
+        self.assertEqual(self.get("/notifications").json["unread"], 2)
+        self.assertEqual(self.get("/notifications", self.viewer).json["channels"], [])
+        self.assertEqual(self.send(path, {"enabled": False}, "PUT").json["channels"], [])

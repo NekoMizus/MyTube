@@ -5,7 +5,7 @@ from itertools import chain, islice
 from pathlib import Path
 from threading import Lock
 
-from flask import current_app, g, url_for
+from flask import abort, current_app, g, url_for
 
 from .accounts import database, transaction
 from .catalog import (AUDIO, CAPTIONS, COMMENT_FLAGS, QUALITY, SUMMARY, import_library,
@@ -15,7 +15,7 @@ from .links import watch_link
 from .recommendations import filter_suggestions, visible_suggestions
 from .rules import effective
 from .sources import folder_name, remote_thumbnail
-from .storage import repair_merged_storage, storage_paths
+from .storage import repair_merged_storage, storage_paths, video_folder
 from .youniverse import seed_cards, seeded_listing, title_matches
 
 EXTRAS = Path(__file__).resolve().parents[1] / "src" / "extras"
@@ -61,6 +61,15 @@ def index_download(folder, info=None, *, comment_update=None):
             return
         locations = {path: key for key, path in storage_paths().items()}
         import_video(folder, EXTRAS, info=info, location=locations[folder.parent], comment_update=comment_update)
+
+
+def refresh_playback(video_id):
+    try:
+        folder = video_folder(video_id)
+    except ValueError:
+        abort(404)
+    if folder.is_dir():
+        index_download(folder)
 
 
 def media_url(video_id, filename=None):

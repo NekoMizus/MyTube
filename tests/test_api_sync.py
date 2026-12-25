@@ -200,3 +200,47 @@ class SyncTest(SessionTest):
         self.assertEqual(self.write(WATCH, batch="").status_code, 400)
         self.assertEqual(self.write(dict(WATCH, remove=True), merge=True).status_code, 400)
         self.assertEqual(self.get(PATH).json["items"], [])
+
+    def test_merged_subscriptions_keep_distinct_handles_and_follow_repeated_merges(self):
+        self.enable()
+
+        def sub(key):
+            return dict(kind="subscription", channel=key)
+
+        self.write(sub("@Example"), sub("@example"), sub("old"), sub("@shared"), sub("@kept"))
+        with self.app.app_context():
+            with database() as db:
+                db.executemany("INSERT INTO channels(id, name, handle) VALUES (?, 'Test', ?)", [
+                    ("old", "@Example"), ("other", "@example"), ("new", "@kept"),
+                    ("last", "@shared"), ("distinct", "@shared")])
+                db.execute("INSERT INTO channel_reports(first_id, second_id) VALUES ('new','old'), ('last','new')")
+            review_report(1, "tabs", "new", channel=True)
+            review_report(2, "combined", "last", channel=True)
+        self.assertCountEqual(self.get(PATH).json["items"], [sub("last"), sub("@example"), sub("@shared")])
+        self.write(dict(sub("@example"), remove=True))
+        self.assertCountEqual(self.get(PATH).json["items"], [sub("last"), sub("@shared")])
+        self.write(dict(sub("old"), remove=True))
+        self.assertEqual(self.get(PATH).json["items"], [sub("@shared")])
+        self.write(sub("old"), sub("@Example"), sub("@kept"))
+        self.assertCountEqual(self.get(PATH).json["items"], [sub("last"), sub("@shared")])
+
+    def test_startup_repairs_existing_groups_for_each_subscriber(self):
+        from backend.app import create_api_app
+
+        accounts = [self.owner, self.member(), self.register("third", "open"), self.register("fourth", "open")]
+        for headers, targets in zip(accounts, [("old",), ("kept",), ("old", "kept"), ()]):
+            generation = self.send(PATH, {"enabled": True}, "PUT", headers).json["generation"]
+            if targets:
+                changes = [dict(kind="subscription", channel=key) for key in targets]
+                self.assertEqual(self.send(PATH, dict(generation=generation, changes=changes),
+                                           "PATCH", headers).status_code, 200)
+        with self.app.app_context(), database() as db:
+            db.executescript("""
+                INSERT INTO channels(id, name) VALUES ('old','Old'), ('kept','New');
+                INSERT INTO channel_merges VALUES ('old','kept','combined');
+            """)
+        self.app = create_api_app(self.app.config)
+        self.remote = self.app.test_client(use_cookies=False)
+        for headers in accounts[:3]:
+            self.assertEqual(self.get(PATH, headers).json["items"], [dict(kind="subscription", channel="kept")])
+        self.assertEqual(self.get(PATH, accounts[3]).json["items"], [])

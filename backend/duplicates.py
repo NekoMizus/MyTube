@@ -7,7 +7,8 @@ from .library import VISIBLE_CARDS, cached_image, card, sync_library
 from .links import channel_link
 from .sources import VIDEO_ID
 from .storage import merge_storage
-from .sync import merge_targets
+from .notifications import merge_bells
+from .sync import move_entries
 
 
 def file_report(first, second, *, channel):
@@ -85,6 +86,17 @@ def pending_reports(limit, offset):
     return reports, len(rows) > limit
 
 
+def consolidate_channel(db, keep):
+    for alias, in db.execute("SELECT target FROM subscription_redirects WHERE kept_id = ?", (keep,)):
+        move_entries(db, keep, alias, channel=True)
+    merge_bells(db, keep)
+
+
+def repair_channel_merges(db):
+    for keep, in db.execute("SELECT DISTINCT kept_id FROM channel_merges"):
+        consolidate_channel(db, keep)
+
+
 def review_report(report_id, decision, keep, *, channel):
     table = "channel_reports" if channel else "duplicate_reports"
     allowed = ("dismiss", "combined", "tabs") if channel else ("dismiss", "merge")
@@ -108,7 +120,7 @@ def review_report(report_id, decision, keep, *, channel):
                        (keep, decision, keep, other))
             db.execute("INSERT INTO channel_merges (source_id, kept_id, mode) VALUES (?, ?, ?)",
                        (other, keep, decision))
-            merge_targets(db, keep, other, channel=True)
+            consolidate_channel(db, keep)
         else:
             merge_videos(db, keep, other)
 
@@ -139,4 +151,4 @@ def merge_videos(db, keep, other):
     db.execute("UPDATE playlist_items SET video_id = ? WHERE video_id = ?", (keep, other))
     db.execute("UPDATE clips SET video_id = ? WHERE video_id = ?", (keep, other))
     merge_storage(db, keep, other)
-    merge_targets(db, keep, other, channel=False)
+    move_entries(db, keep, other, channel=False)

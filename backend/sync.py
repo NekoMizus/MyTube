@@ -79,17 +79,8 @@ def export_sync(db, uid):
     return {"enabled": bool(g.user["sync_generation"]), "items": [json.loads(row[0]) for row in rows]}
 
 
-def merge_targets(db, keep, other, *, channel):
-    """Move private entries with a duplicate page. Keep the most recent value on collisions."""
-    if channel:
-        # Subscriptions made before discovery may still use the old handle.
-        handle = db.execute("SELECT handle FROM channels WHERE id = ?", (other,)).fetchone()
-        if handle and handle[0] and handle[0] not in (keep, other):
-            move_entries(db, keep, handle[0], channel=True)
-    move_entries(db, keep, other, channel=channel)
-
-
 def move_entries(db, keep, other, *, channel):
+    """Consolidate private entries, keeping the most recent value on collisions."""
     kinds = ("subscription",) if channel else VIDEO_KINDS
     field = "$.channel" if channel else "$.video_id"
     for kind in kinds:
@@ -219,10 +210,9 @@ def apply_change(db, uid, item, merge):
             item = dict(item, video_id=target)
     elif kind == "subscription":
         row = db.execute("""
-            SELECT m.kept_id FROM channel_merges m JOIN channels c ON c.id = m.source_id
-            WHERE (m.source_id = :key OR c.handle = :key COLLATE NOCASE)
+            SELECT m.kept_id FROM subscription_redirects m
+            WHERE m.target = :key
             AND (:download OR m.kept_id IN (SELECT page_id FROM local_channel_pages))
-            ORDER BY m.source_id = :key DESC LIMIT 1
         """, {"key": target, "download": "download" in g.permissions}).fetchone()
         if row:
             target = row[0]
