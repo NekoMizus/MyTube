@@ -56,6 +56,8 @@ OPTIONS = {
     "random": Rule("Randomize Home", "Shuffle all videos together to ignore points and the shuffle count.", 0, 0, 1),
     "shuffle_count": Rule("Shuffle count", "Shuffle this many ranked videos at a time. Use 1 to keep rank order.", 200, 1, 10000),
     "page_size": Rule("Videos per page", "How many Home recommendations to show at a time.", 50, 1, 500),
+    "watch_queue_size": Rule("Recommendations to queue on Watch", "Check this many top recommendations for missing "
+                             "downloads when playback starts. Set to 0 to disable automatic queuing.", 1, 0, 50),
     "diversity": Rule("Recommendation diversity", "Lower the scores of repeated creators and tags before shuffling. "
                       "Shuffle all skips this step.", 0, 0, 1),
     **PENALTIES,

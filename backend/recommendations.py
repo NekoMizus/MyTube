@@ -154,7 +154,7 @@ def scoring_settings(rules=None, *, watch=False):
     if rules is None:
         rules = effective()
     if watch:
-        rules = {key: rules[key] for key in (*BASIC, "random", "shuffle_count")
+        rules = {key: rules[key] for key in (*BASIC, "random", "shuffle_count", "watch_queue_size")
                  if key not in ("subscribed", "partial", "unwatched")}
     scoring = BASIC | TELEMETRY
     if not watch and rules["diversity"]["points"] and not rules["random"]["points"]:

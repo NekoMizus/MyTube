@@ -317,6 +317,21 @@ class RecommendationTest(SignedInTest):
         self.assertEqual(settings["score_detail"], "high")
         self.assertEqual(settings["weights"]["channel"], 9)
 
+    def test_watch_queue_size(self):
+        form = self.viewer.get(self.settings).text
+        self.assertIn('name="watch_queue_size" aria-label="Recommendations to queue on Watch" type="number"', form)
+
+        def limit():
+            return page_data(self.viewer.get("/watch?v=11111111111"), "recommendation")["weights"]["watch_queue_size"]
+
+        self.assertEqual(limit(), 1)
+        for value in (50, 3, 0):
+            post(self.viewer, self.settings, watch_queue_size=value)
+            self.assertEqual(limit(), value)
+        for value in (-1, 51):
+            post(self.viewer, self.settings, watch_queue_size=value)
+            self.assertEqual(limit(), 0)
+
     def test_home_shuffle_and_page_size_are_personal_and_validated_together(self):
         def counts(client):
             weights = self.weights(client)
